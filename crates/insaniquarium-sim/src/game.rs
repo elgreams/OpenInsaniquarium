@@ -144,7 +144,7 @@ impl Game {
             profile,
             screen: Screen::Menu(MenuScreen::default()),
             options: None,
-            last_level: (1, 5),
+            last_level: (3, 5),
             music: MusicState::default(),
         };
         g.show_menu();
@@ -517,6 +517,8 @@ mod tests {
             p.finish_level(1, l);
         }
         let mut g = Game::new(p, MtRand::new(1), MtRand::new(2));
+        // Override to end after tank 1 for this test.
+        g.last_level = (1, 5);
         if let Screen::Pets(_) = g.screen {
             g.step_pets(&[PetInput::Continue]);
             g.step_pets(&[PetInput::ConfirmYes]);

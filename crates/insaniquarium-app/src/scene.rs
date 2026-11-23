@@ -37,6 +37,8 @@ pub const HEIGHT: u32 = 480;
 /// Every sheet the tank and hatch screens draw cels from.
 pub const SHEETS: &[&str] = &[
     "IMAGE_AQUARIUM1",
+    "IMAGE_AQUARIUM2",
+    "IMAGE_AQUARIUM3",
     "IMAGE_SMALLSWIM",
     "IMAGE_SMALLTURN",
     "IMAGE_SMALLEAT",
@@ -90,8 +92,13 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_BALLS",
     "IMAGE_WALTER",
     "IMAGE_STARCATCHER",
+    "IMAGE_GRUBBER",
+    "IMAGE_GEKKO",
+    "IMAGE_BEETLE",
     "IMAGE_GUS",
     "IMAGE_DESTRUCTOR",
+    "IMAGE_KIND6",
+    "IMAGE_KIND7",
     "IMAGE_MISSILE",
     "IMAGE_CROSSHAIR",
     "IMAGE_PETBUTTON",
@@ -102,10 +109,14 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_SCL_ITCHY",
     "IMAGE_SCL_PREGO",
     "IMAGE_SCL_ZORF",
+    "IMAGE_SCL_GRUBBER",
+    "IMAGE_SCL_GEKKO",
     "IMAGE_WAVE",
     "IMAGE_WAVESIDE",
     "IMAGE_TANKLIGHTING",
     "IMAGE_TANKMASK1",
+    "IMAGE_TANKMASK2",
+    "IMAGE_TANKMASK3",
     "IMAGE_SMALLDIE",
     "IMAGE_PEARL",
     "IMAGE_SCL_OSCAR",
@@ -162,12 +173,14 @@ pub fn sheets(images: &GameImages, manifest: &Manifest) -> Sheets {
                 | "IMAGE_FOOD"
                 | "IMAGE_MONEY"
         );
-        // Sheets whose grid the manifest omits: 17 warp frames, 20 smoke.
+        // Sheets whose grid the manifest omits: 17 warp frames, 20 smoke,
+        // Larva (IMAGE_BEETLE 5×2).
         let (cols, rows) = match id {
             "IMAGE_WARPHOLE" | "IMAGE_WARPGLOW" => (17, 1),
             "IMAGE_SMOKETINY" | "IMAGE_SMOKESMALL" | "IMAGE_SMOKEMISSILE" => (20, 1),
             "IMAGE_EXPLOSION" | "IMAGE_EXPLOSIONSMALL" | "IMAGE_EXPLOSIONTINY" => (10, 1),
             "IMAGE_CHOMP" => (5, 1),
+            "IMAGE_BEETLE" => (5, 2),
             _ => (cols, rows),
         };
         let (cel, grid) = if ten_across {
@@ -943,6 +956,33 @@ fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<C
                     by + 3,
                     hud_z(0.1),
                 )),
+                // Tank-2 Starcatcher icon (shop-bar.md#button-art, col
+                // offset (8, 1)). `static`.
+                Slot::Starcatcher => cels.push(Cel::new(
+                    "IMAGE_SCL_GRUBBER",
+                    (b.level_ticks / 2) % 10,
+                    0,
+                    bx + 8,
+                    by + 3,
+                    hud_z(0.1),
+                )),
+                // Tank-3 Guppycruncher and Beetlemuncher icons. `static`.
+                Slot::Guppycruncher => cels.push(Cel::new(
+                    "IMAGE_SCL_GRUBBER",
+                    (b.level_ticks / 2) % 10,
+                    0,
+                    bx + 8,
+                    by + 3,
+                    hud_z(0.1),
+                )),
+                Slot::Beetlemuncher => cels.push(Cel::new(
+                    "IMAGE_SCL_GEKKO",
+                    (b.level_ticks / 2) % 10,
+                    0,
+                    bx + 8,
+                    by + 3,
+                    hud_z(0.1),
+                )),
                 _ => {}
             }
         }
@@ -1034,6 +1074,27 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
                 .alpha(dark.clamp(0, 150))
                 .tint(TINT),
         );
+    }
+    // Starcatchers and Guppycrunchers: shadow type 1 (fixed floor y).
+    for s in &b.starcatchers {
+        let dark = (s.widget_y - 50) / 2;
+        cels.push(
+            Cel::new("IMAGE_SHADOW", 0, 0, s.widget_x, s.shadow_y, 0.5)
+                .alpha(dark.clamp(0, 150))
+                .tint(TINT),
+        );
+    }
+    for g in &b.guppycrunchers {
+        let dark = (g.widget_y - 50) / 2;
+        cels.push(
+            Cel::new("IMAGE_SHADOW", 0, 0, g.widget_x, g.shadow_y, 0.5)
+                .alpha(dark.clamp(0, 150))
+                .tint(TINT),
+        );
+    }
+    // Beetlemunchers: shadow type 0 (like Fish, moving). `static`.
+    for f in &b.beetlemunchers {
+        moving(f.widget_x, f.widget_y, false);
     }
 }
 
@@ -1311,28 +1372,40 @@ fn pet_cels(p: &Pet, z: f32, cels: &mut Vec<Cel>) {
 }
 
 /// An alien kind's sprite sheet (`Alien::DrawSprite` @ `0x004dae20`,
-/// `DeadAlien` draw @ `0x004dddb0`): kinds 1–2 Sylvester, 3 Balrog.
-/// TODO(spec): the other kinds' sheets.
+/// `DeadAlien` draw @ `0x004dddb0`).
 fn alien_sheet(kind: i32) -> &'static str {
     match kind {
         3 => "IMAGE_BALROG",
         4 => "IMAGE_GUS",
         5 => "IMAGE_DESTRUCTOR",
+        6 => "IMAGE_KIND6",
+        7 => "IMAGE_KIND7",
         _ => "IMAGE_SYLV",
     }
 }
 
-/// Sylvester and Balrog (alien-sylvester.md#71-alien).
+/// Alien drawing (alien-sylvester.md#71-alien, alien-kind6.md#71,
+/// alien-kind7.md#71).
 fn alien_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
     // Gus's gulp (alien-kind4.md#71): row 2, column = the gulp counter,
     // mirrored by vx even while turning; no white flash.
     let gulp = a.kind == 4 && a.cooldown > 0;
+    // Kind 7 row selection (alien-kind7.md#71): surfaced 0/1, submerged
+    // 2/3, transition 4. `static` for the submerge rows.
     let (row, col, mirror) = if gulp {
         (2, a.cooldown, a.vx >= 0.0)
+    } else if a.kind == 7 && a.fire_anim > 0 {
+        // Transition animation (§3.3): row 4.
+        (4, a.cel, a.vx >= 0.0)
+    } else if a.kind == 6 && a.fire_anim > 0 {
+        // Kind 6 fire animation: row 2 (alien-kind6.md#71). `static`.
+        (2, a.cel, a.vx >= 0.0)
     } else if a.turn != 0 {
-        (1, a.cel, a.turn > 0)
+        let base_row = if a.kind == 7 && a.invulnerable { 3 } else { 1 };
+        (base_row, a.cel, a.turn > 0)
     } else {
-        (0, a.cel, a.vx >= 0.0)
+        let base_row = if a.kind == 7 && a.invulnerable { 2 } else { 0 };
+        (base_row, a.cel, a.vx >= 0.0)
     };
     let base = Cel::new(alien_sheet(a.kind), col, row, a.widget_x, a.widget_y, z).mirror(mirror);
     if a.warp > 0 {
@@ -1348,7 +1421,9 @@ fn alien_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
         return;
     }
     cels.push(base.clone());
-    if a.cooldown > 0 && a.kind != 4 {
+    // Hit flash: white additive (alpha = 25 · cooldown). Skipped for Gus
+    // (kind 4) and when kind 7 is submerged (alien-kind7.md#71). `static`.
+    if a.cooldown > 0 && a.kind != 4 && !(a.kind == 7 && a.invulnerable) {
         cels.push(
             Cel {
                 z: z + 0.0001,
@@ -1653,10 +1728,29 @@ fn hud_z(offset: f32) -> f32 {
 /// `NewDialog` places board dialogs at (143, 142).
 const DIALOG_POS: (f32, f32) = (143.0, 142.0);
 
+/// The aquarium background image for the tank number (1–4).
+fn aquarium_sheet(tank: i32) -> &'static str {
+    match tank {
+        2 => "IMAGE_AQUARIUM2",
+        3 => "IMAGE_AQUARIUM3",
+        // Tank 4 uses IMAGE_AQUARIUM4 when added; fall back to 1.
+        _ => "IMAGE_AQUARIUM1",
+    }
+}
+
+/// The foreground cut-out mask for the tank number (1–4).
+fn tankmask_sheet(tank: i32) -> &'static str {
+    match tank {
+        2 => "IMAGE_TANKMASK2",
+        3 => "IMAGE_TANKMASK3",
+        _ => "IMAGE_TANKMASK1",
+    }
+}
+
 /// `Board::DrawBackdrop` (`board.md#backdrop`): the tank image, the wave
 /// strip, the three light bands and the foreground cut-out over them.
 fn backdrop_cels(b: &Board, cels: &mut Vec<Cel>) {
-    cels.push(Cel::new("IMAGE_AQUARIUM1", 0, 0, 0, 0, 0.0));
+    cels.push(Cel::new(aquarium_sheet(b.tank), 0, 0, 0, 0, 0.0));
     // Wave strip at y = 88, additive: side, two centres, mirrored side.
     // The cel comes from IMAGE_WAVE's animation (rows 12, ping-pong,
     // framedelay 4, begindelay 6) at the level tick.
@@ -1698,7 +1792,7 @@ fn backdrop_cels(b: &Board, cels: &mut Vec<Cel>) {
             );
         }
     }
-    cels.push(Cel::new("IMAGE_TANKMASK1", 0, 0, 0, 365, 0.03));
+    cels.push(Cel::new(tankmask_sheet(b.tank), 0, 0, 0, 365, 0.03));
 }
 
 /// The tank: back to front as in `Board::RebuildZOrder` (board.md).
@@ -1708,23 +1802,28 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
     // Back to front as in Board::RebuildZOrder (board.md): shadows, dead
     // aliens, warps, food, guppies, aliens, pets, shots, coins.
     shadow_cels(b, &mut cels);
-    // Dead fish (`fish-guppy.md#dead-fish`): IMAGE_SMALLDIE, row = stage
-    // (stages above 2 shift down one), sinking (90 − life)/2 as it fades.
+    // Dead fish (`fish-guppy.md#dead-fish`): IMAGE_SMALLDIE for guppies,
+    // carnivores and Beetlemunchers (kinds 0–7); IMAGE_STARCATCHER row 2
+    // for kind 8 (Starcatcher); IMAGE_GRUBBER row 2 for kind 9
+    // (Guppycruncher). Sinking (90 − life)/2 as it fades. `static` for
+    // kinds 7–9.
     for (i, d) in b.dead_fish.iter().enumerate() {
-        let row = if d.kind > 2 { d.kind - 1 } else { d.kind };
         let sink = if d.life < 90 { (90 - d.life) / 2 } else { 0 };
-        cels.push(
-            Cel::new(
-                "IMAGE_SMALLDIE",
-                d.cel,
-                row,
-                d.widget_x,
-                d.widget_y + sink,
-                0.55 + i as f32 * 0.001,
-            )
-            .mirror(d.facing_right)
-            .alpha((d.alpha * 255.0) as i32),
-        );
+        let z = 0.55 + i as f32 * 0.001;
+        let alpha = (d.alpha * 255.0) as i32;
+        let cel = match d.kind {
+            8 => Cel::new("IMAGE_STARCATCHER", d.cel, 2, d.widget_x, d.widget_y + sink, z)
+                .alpha(alpha),
+            9 => Cel::new("IMAGE_GRUBBER", d.cel, 2, d.widget_x, d.widget_y + sink, z)
+                .alpha(alpha),
+            _ => {
+                let row = if d.kind > 2 { d.kind - 1 } else { d.kind };
+                Cel::new("IMAGE_SMALLDIE", d.cel, row, d.widget_x, d.widget_y + sink, z)
+                    .mirror(d.facing_right)
+                    .alpha(alpha)
+            }
+        };
+        cels.push(cel);
     }
     for (i, d) in b.dead_aliens.iter().enumerate() {
         dead_alien_cels(d, 0.6 + i as f32 * 0.001, &mut cels);
@@ -1778,6 +1877,33 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             );
         }
     }
+    // Guppycrunchers (`+0xc4`, after Starcatcher; guppycruncher.md#drawing):
+    // never mirrored; row 0 normal, row 1 hungry. `static`, not frame-checked.
+    for (i, g) in b.guppycrunchers.iter().enumerate() {
+        let hungry = g.hunger < 301 && g.fade == 0;
+        let z = 1.92 + i as f32 * 0.001;
+        cels.push(Cel::new(
+            "IMAGE_GRUBBER",
+            g.cel,
+            i32::from(hungry),
+            g.widget_x,
+            g.widget_y,
+            z,
+        ));
+        if g.fade != 0 {
+            cels.push(
+                Cel::new(
+                    "IMAGE_GRUBBER",
+                    g.cel,
+                    1,
+                    g.widget_x,
+                    g.widget_y,
+                    z + 0.0005,
+                )
+                .alpha(g.fade.clamp(0, 5) * 255 / 5),
+            );
+        }
+    }
     // Guppies, then carnivores (`+0xa4` right after `+0xa0` in z-order).
     for (i, f) in b.guppies.iter().chain(&b.carnivores).enumerate() {
         let (sheet, col, row, mirror) = guppy_cel(f);
@@ -1790,6 +1916,40 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             cels.push(
                 Cel::new(sheet, col, row, f.widget_x, f.widget_y, z + 0.0005)
                     .mirror(mirror)
+                    .alpha(f.fade.clamp(0, 5) * 255 / 5),
+            );
+        }
+    }
+    // Larvae (`+0xc8`, after carnivores; larva.md#drawing): IMAGE_BEETLE,
+    // 5 cols × 2 rows, cel = counter % 10 → (cel%5, cel/5). Never mirrored.
+    // The sim's Larva has no anim counter yet: draw cel 0. `static`.
+    for (i, l) in b.larvae.iter().enumerate() {
+        cels.push(Cel::new(
+            "IMAGE_BEETLE",
+            0,
+            0,
+            l.widget_x,
+            l.widget_y,
+            2.05 + i as f32 * 0.001,
+        ));
+    }
+    // Beetlemunchers (`+0xcc`, after Larvae; beetlemuncher.md#drawing):
+    // IMAGE_GEKKO, never mirrored, direction shows in cel order only
+    // (like Starcatcher). Row 0 normal, row 1 hungry. `static`.
+    for (i, f) in b.beetlemunchers.iter().enumerate() {
+        let hungry = f.hunger < 301 && f.fade == 0;
+        let z = 2.1 + i as f32 * 0.001;
+        cels.push(Cel::new(
+            "IMAGE_GEKKO",
+            f.cel,
+            i32::from(hungry),
+            f.widget_x,
+            f.widget_y,
+            z,
+        ));
+        if f.fade > 0 {
+            cels.push(
+                Cel::new("IMAGE_GEKKO", f.cel, 1, f.widget_x, f.widget_y, z + 0.0005)
                     .alpha(f.fade.clamp(0, 5) * 255 / 5),
             );
         }
@@ -1862,16 +2022,23 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             );
         }
     }
-    // Missiles (`+0xdc`, after the fish pets): Stanley's balls and the
-    // Destructor's missiles (alien-kind5.md#72, `static`).
+    // Missiles (`+0xdc`, after the fish pets): Stanley's balls (kind 2),
+    // the Destructor's missiles (kind 0), and kind-6 alien's missiles
+    // (kind 1). Kind-1 missiles have an additive glow (alien-kind6.md#72).
+    // `static` for the glow.
     for (i, m) in b.missiles.iter().enumerate() {
         let z = 2.77 + i as f32 * 0.001;
-        let sheet = if m.kind == 0 {
-            ("IMAGE_MISSILE", 0)
-        } else {
-            ("IMAGE_BALLS", m.row)
+        let (sheet, row) = match m.kind {
+            0 | 1 => ("IMAGE_MISSILE", 0),
+            _ => ("IMAGE_BALLS", m.row),
         };
-        cels.push(Cel::new(sheet.0, m.cel, sheet.1, m.widget_x, m.widget_y, z));
+        cels.push(Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z));
+        // Kind-1 missiles: additive glow pass for visibility.
+        if m.kind == 1 {
+            cels.push(
+                Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z + 0.0001).additive(),
+            );
+        }
     }
     // The crosshair over a fish with a missile on it.
     for f in b
@@ -1897,12 +2064,16 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
     }
     for (i, c) in b.coins.iter().enumerate() {
         // `IMAGE_MONEY` rows (`0x004dd7a0`, normal game): silver 0, gold 1,
-        // star 2, diamond 3. Other kinds not drawn yet.
+        // star 2, diamond 3, treasure chest 4, beetle king 5. Kinds 8–14
+        // are the Nimbus-elevated versions with the same appearance.
+        // Rows 4 and 5 are `static` (guessed from the standard layout).
         let row = match c.kind {
-            1 | 8 => 0,
+            1 | 8 | 0x12 => 0,
             2 | 9 => 1,
             3 | 10 => 2,
             4 | 5 | 11 | 12 => 3,
+            6 | 13 => 4,
+            7 | 14 => 5,
             _ => continue,
         };
         cels.push(Cel::new(
@@ -1980,6 +2151,43 @@ fn pet_text(pet: i32) -> (&'static str, &'static [&'static str]) {
         4 => (
             "ZORF the Sea Horse",
             &["ZORF gives you a hand in", "keeping your fish fed."],
+        ),
+        5 => (
+            "CLYDE the Jellyfish",
+            &[
+                "CLYDE collects coins just",
+                "like Stinky, but can also",
+                "float off the ground.",
+            ],
+        ),
+        6 => (
+            "VERT the Skeleton",
+            &[
+                "VERT gives a gold coin to",
+                "you at regular intervals.",
+            ],
+        ),
+        7 => (
+            "RUFUS the Crab",
+            &[
+                "RUFUS fights aliens using",
+                "his powerful crab claws.",
+            ],
+        ),
+        8 => (
+            "MERYL the Mermaid",
+            &[
+                "MERYL sings a song that",
+                "makes your fish drop lots",
+                "of coins for a short time.",
+            ],
+        ),
+        9 => (
+            "WADSWORTH the Whale",
+            &[
+                "WADSWORTH protects small",
+                "guppies from aliens.",
+            ],
         ),
         _ => ("", &[]),
     }
