@@ -270,19 +270,6 @@ fn tank4_1_matches_original() {
     if let Some(d) = diff(&rng_only(&expected), &rng_only(&actual)) {
         eprintln!("{name}: first RNG divergence: {d}");
     }
-    // DIAG: print breeder state around first divergence
-    for tick in 14235..=14240 {
-        let exp_s = expected.snapshots.iter().find(|s| s.tick == tick);
-        let act_s = actual.snapshots.iter().find(|s| s.tick == tick);
-        if let (Some(e), Some(a)) = (exp_s, act_s) {
-            let eb = e.state.get("breeders").and_then(|v| v.as_array()).and_then(|a| a.first());
-            let ab = a.state.get("breeders").and_then(|v| v.as_array()).and_then(|a| a.first());
-            if let (Some(eb), Some(ab)) = (eb, ab) {
-                eprintln!("tick {tick} EXP: {}", serde_json::to_string(eb).unwrap());
-                eprintln!("tick {tick} ACT: {}", serde_json::to_string(ab).unwrap());
-            }
-        }
-    }
     if let Some(d) = diff(&expected, &actual) {
         panic!("{name}: {d}");
     }
@@ -500,17 +487,6 @@ fn tank4_1_clean_header() {
         })
         .map(|s| s.tick)
         .collect();
-    // DIAG: dump food state BEFORE masking
-    for tick in [14970u32, 14971, 14972, 14973] {
-        let exp_s = expected.snapshots.iter().find(|s| s.tick == tick);
-        let act_s = actual.snapshots.iter().find(|s| s.tick == tick);
-        if let (Some(e), Some(a)) = (exp_s, act_s) {
-            let ef = e.state.get("foods").and_then(|v| v.as_array());
-            let af = a.state.get("foods").and_then(|v| v.as_array());
-            eprintln!("tick {tick} EXP foods: {:?}", ef.map(|v| serde_json::to_string(v).unwrap()));
-            eprintln!("tick {tick} ACT foods: {:?}", af.map(|v| serde_json::to_string(v).unwrap()));
-        }
-    }
     for s in &mut actual.snapshots {
         mask(s);
         if breeder_gone.contains(&s.tick) {
@@ -551,25 +527,6 @@ fn tank4_1_clean_header() {
     };
     if let Some(d) = diff(&rng_only(&expected), &rng_only(&actual)) {
         eprintln!("{name}: first RNG divergence: {d}");
-    }
-    // DIAG: print breeder+food state around divergence
-    for tick in [15239u32, 15240, 15241, 15242, 15243, 15244] {
-        let exp_s = expected.snapshots.iter().find(|s| s.tick == tick);
-        let act_s = actual.snapshots.iter().find(|s| s.tick == tick);
-        if let (Some(e), Some(a)) = (exp_s, act_s) {
-            let eb = e.state.get("breeders").and_then(|v| v.as_array()).and_then(|a| a.first());
-            let ab = a.state.get("breeders").and_then(|v| v.as_array()).and_then(|a| a.first());
-            let ef = e.state.get("foods").and_then(|v| v.as_array());
-            let af = a.state.get("foods").and_then(|v| v.as_array());
-            if let (Some(eb), Some(ab)) = (eb, ab) {
-                eprintln!("tick {tick} EXP br: {}", serde_json::to_string(eb).unwrap());
-                eprintln!("tick {tick} ACT br: {}", serde_json::to_string(ab).unwrap());
-            }
-            if let (Some(ef), Some(af)) = (ef, af) {
-                eprintln!("tick {tick} EXP food({}): {}", ef.len(), serde_json::to_string(ef).unwrap());
-                eprintln!("tick {tick} ACT food({}): {}", af.len(), serde_json::to_string(af).unwrap());
-            }
-        }
     }
     if let Some(d) = diff(&expected, &actual) {
         panic!("{name}: {d}");

@@ -283,29 +283,43 @@ impl Breeder {
 
         // Integrate (`0x4f4fda`).
         let x_pre = self.x;
+        let y_pre = self.y;
         self.x += self.vx / self.divisor;
         self.y += self.vy / self.divisor;
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
 
-        // Wall deceleration (Draw-side, `Breeder::Draw` @ `0x004dce10`):
-        // after Update integrates, Draw checks the integer projected
-        // position `widget_x + (vx as i32)` against the x boundaries and
-        // eases vx by 0.1, re-integrating from x_pre. The `vx > 0.1`
-        // guard matches the pattern in Fish::edge_steer, Starcatcher, and
-        // Guppycruncher — it prevents perpetual decel when vx is tiny
-        // (the x-clamp at 540 would otherwise keep widget_x at 540 and
-        // the check would fire every tick).
-        // `traced` (tank4-1_full_01, ticks 1960–1985 left, 2760+ right).
-        let proj_x = f64::from(self.widget_x) + self.vx;
-        if proj_x < 10.0 && self.vx < -0.1 {
+        // Draw-side deceleration (`Breeder::Draw` @ `0x004dce10`):
+        // after Update integrates, Draw checks projected positions against
+        // boundaries and eases velocity, re-integrating from pre values.
+        //
+        // X walls: left uses post-integration float `self.x < 10.0`;
+        // right uses pre-integration float projection `x_pre + vx > 540.0`.
+        // `vx > 0.1` guard prevents perpetual decel. Step 0.1.
+        // `traced` (tank4-1_full_01, ticks 1960–1985 left, 2760+ right;
+        // tank4-1_full_02 ticks 14976, 15006, 15737 constrain right form:
+        // widget-projection fires too eagerly at 15737, self.x > 540 too
+        // late at 14976, int-truncated vx misses at 15006).
+        //
+        // Y floor: fires when the floor clamp was active (y_pre at the
+        // 370 ceiling) and vy exceeds 4.5. Step 0.5, re-integrate from
+        // y_pre.
+        // `static` (deduced from tick 15713 of tank4-1_full_02:
+        // vy 4.7→4.2 when floor clamp active; tick 15714 vy=4.2
+        // unchanged despite floor clamp because 4.2 ≤ 4.5).
+        if self.x < 10.0 && self.vx < -0.1 {
             self.vx += 0.1;
             self.x = x_pre + self.vx / self.divisor;
             self.widget_x = self.x as i32;
-        } else if proj_x > 540.0 && self.vx > 0.1 {
+        } else if x_pre + self.vx > 540.0 && self.vx > 0.1 {
             self.vx -= 0.1;
             self.x = x_pre + self.vx / self.divisor;
             self.widget_x = self.x as i32;
+        }
+        if y_pre >= 370.0 && self.vy > 4.5 {
+            self.vy -= 0.5;
+            self.y = y_pre + self.vy / self.divisor;
+            self.widget_y = self.y as i32;
         }
         out
     }

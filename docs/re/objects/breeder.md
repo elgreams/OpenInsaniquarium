@@ -231,6 +231,24 @@ The sprite sheet is expected to be **`IMAGE_BREEDER`** (80×80 cels). The draw f
 
 `guess` (sprite sheet name and layout inferred by analogy; no draw function examined).
 
+### Draw-side deceleration (`Breeder::Draw` @ `0x004dce10`)
+
+After Update integrates position, Draw checks projected positions against boundaries and eases velocity, re-integrating from the pre-integration position.
+
+**X walls** (step 0.1, `vx > 0.1` guard):
+- Left wall: `self.x < 10.0` (post-integration float) and `vx < −0.1` → `vx += 0.1`.
+- Right wall: `x_pre + vx > 540.0` (pre-integration float + full velocity) and `vx > 0.1` → `vx -= 0.1`.
+
+The left and right conditions are asymmetric. The right wall uses a projection from the clamped position (`x_pre`) plus the full velocity (not divided by divisor), while the left wall uses the already-integrated float position. Three data points constrain the right-wall form: at tick 14976 (`x_pre=536.3, vx=4.0`, must fire), at tick 15006 (`vx≈1.0`, must fire even with float-imprecise vx), and at tick 15737 (`x_pre=534.3, vx=4.1`, must NOT fire).
+
+`traced` (tank4-1_full_01, ticks 1960–1985 left, 2760+ right; tank4-1_full_02 ticks 14976, 15006, 15737).
+
+**Y floor** (step 0.5):
+- Fires when the floor clamp was active (`y_pre >= 370.0`) and `vy > 4.5` → `vy -= 0.5`, re-integrate from `y_pre`.
+- Distinguished from a projection check by tick 15711 (vy=4.7 but y≈365, floor not clamped, no decel) vs tick 15713 (vy=4.7, floor clamped, decel fires). Tick 15714 (vy=4.2 ≤ 4.5, floor clamped, no decel) constrains the threshold.
+
+`static` (deduced from tank4-1_full_02 ticks 15711–15714).
+
 ## RNG summary
 
 | When | Stream | Draws |
