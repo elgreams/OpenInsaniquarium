@@ -1,6 +1,5 @@
 /// Temporary test: dump PopulateLevel tank-4 section in detail
 /// Run: cargo test -p harness --test pe_inspect -- --nocapture
-
 fn parse_pe(pe: &[u8]) -> Vec<(usize, usize, usize)> {
     let e = u32::from_le_bytes(pe[0x3C..0x40].try_into().unwrap()) as usize;
     let n = u16::from_le_bytes(pe[e + 6..e + 8].try_into().unwrap()) as usize;

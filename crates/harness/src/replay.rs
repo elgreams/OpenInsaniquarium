@@ -1543,8 +1543,9 @@ pub fn inferred_clicks(t: &Trace) -> Inferred {
         // the food cost (5) while a guppy's hunger jumps by ≥ 200.  The
         // food position is recovered from the food-chase velocity change
         // (food.md § food chase).
-        if let (Some(pm), Some(cm)) = (money_of(prev_snap), money_of(Some(s))) {
-            if pm - cm == 5 && foods.is_empty() {
+        if let (Some(pm), Some(cm)) = (money_of(prev_snap), money_of(Some(s)))
+            && pm - cm == 5 && foods.is_empty()
+        {
                 let guppy_raws = |snap: Option<&Snapshot>| -> Vec<Vec<u8>> {
                     snap.and_then(|s| s.state.get("guppies"))
                         .and_then(Value::as_array)
@@ -1607,7 +1608,6 @@ pub fn inferred_clicks(t: &Trace) -> Inferred {
                     break;
                 }
             }
-        }
         let coins: Vec<Coin> = raw_list(s, "coin")
             .iter()
             .map(|b| coin_from_raw(b))
@@ -2519,10 +2519,10 @@ fn replay_resync_impl(
         }
         // Skip app-stream resync on dirty (torn) ticks: the captured
         // RNG is mid-update and would corrupt the next tick's draws.
-        if !dirty.contains(&board.tick) {
-            if let Some(a) = app.get(&board.tick) {
-                board.rng = a.clone();
-            }
+        if !dirty.contains(&board.tick)
+            && let Some(a) = app.get(&board.tick)
+        {
+            board.rng = a.clone();
         }
         // When app-stream resync is active (unmodelled objects like
         // Guppycruncher drift the app RNG within a tick), also resync

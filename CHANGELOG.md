@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Adventure, tanks 2 and 3** (levels 2-1 through 3-5): the preview now plays through three full tanks. Starcatchers, Guppycrunchers, Beetlemunchers, Larvae, alien kinds 6 and 7, kind-1 missiles, treasure chest and beetle king coins, and dead fish kinds 8/9 are all drawn.
+- Shop button icons for Starcatcher, Guppycruncher, and Beetlemuncher.
+- Pet selection screen icons for pets 5–9 (Clyde through Wadsworth).
+- Tank-specific backdrops and masks for tanks 2 and 3.
+
 ## [0.1.0] - 2026-10-29
 
 The first preview: Adventure's first tank with its pets, playable from the main menu. It's an early look, not a finished game.

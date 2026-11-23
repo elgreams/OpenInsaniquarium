@@ -109,6 +109,12 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_SCL_ITCHY",
     "IMAGE_SCL_PREGO",
     "IMAGE_SCL_ZORF",
+    "IMAGE_SCL_STARCATCHER",
+    "IMAGE_SCL_CLYDE",
+    "IMAGE_SCL_VERT",
+    "IMAGE_SCL_RUFUS",
+    "IMAGE_SCL_MERYL",
+    "IMAGE_SCL_WADSWORTH",
     "IMAGE_SCL_GRUBBER",
     "IMAGE_SCL_GEKKO",
     "IMAGE_WAVE",
@@ -957,30 +963,31 @@ fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<C
                     hud_z(0.1),
                 )),
                 // Tank-2 Starcatcher icon (shop-bar.md#button-art, col
-                // offset (8, 1)). `static`.
+                // offset (8, 2)). `static`.
                 Slot::Starcatcher => cels.push(Cel::new(
-                    "IMAGE_SCL_GRUBBER",
+                    "IMAGE_SCL_STARCATCHER",
                     (b.level_ticks / 2) % 10,
                     0,
                     bx + 8,
-                    by + 3,
+                    by + 2,
                     hud_z(0.1),
                 )),
-                // Tank-3 Guppycruncher and Beetlemuncher icons. `static`.
+                // Tank-3 Guppycruncher (shop-bar.md#button-art, (8,1))
+                // and Beetlemuncher ((10,2)) icons. `static`.
                 Slot::Guppycruncher => cels.push(Cel::new(
                     "IMAGE_SCL_GRUBBER",
                     (b.level_ticks / 2) % 10,
                     0,
                     bx + 8,
-                    by + 3,
+                    by + 1,
                     hud_z(0.1),
                 )),
                 Slot::Beetlemuncher => cels.push(Cel::new(
                     "IMAGE_SCL_GEKKO",
                     (b.level_ticks / 2) % 10,
                     0,
-                    bx + 8,
-                    by + 3,
+                    bx + 10,
+                    by + 2,
                     hud_z(0.1),
                 )),
                 _ => {}
@@ -1058,7 +1065,14 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         c.size = Some((80 + 2 * dx, 40 + 2 * dy));
         cels.push(c);
     };
-    for f in b.guppies.iter().chain(&b.carnivores).chain(&b.fish_pets) {
+    // Type 0 (moving) shadows: fish, aliens, beetlemunchers.
+    for f in b
+        .guppies
+        .iter()
+        .chain(&b.carnivores)
+        .chain(&b.fish_pets)
+        .chain(&b.beetlemunchers)
+    {
         moving(f.widget_x, f.widget_y, false);
     }
     for a in &b.aliens {
@@ -1066,7 +1080,10 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
             moving(a.widget_x, a.widget_y, true);
         }
     }
-    // Type 1 (Stinky): fixed floor y, unstretched. Niko has none.
+    drop(moving); // release borrow on cels
+
+    // Type 1 (fixed floor y, unstretched): pets, starcatchers, guppycrunchers.
+    // Niko has no shadow.
     for p in b.pets.iter().filter(|p| p.id != NIKO) {
         let dark = (p.widget_y - 50) / 2;
         cels.push(
@@ -1075,7 +1092,6 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
                 .tint(TINT),
         );
     }
-    // Starcatchers and Guppycrunchers: shadow type 1 (fixed floor y).
     for s in &b.starcatchers {
         let dark = (s.widget_y - 50) / 2;
         cels.push(
@@ -1091,10 +1107,6 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
                 .alpha(dark.clamp(0, 150))
                 .tint(TINT),
         );
-    }
-    // Beetlemunchers: shadow type 0 (like Fish, moving). `static`.
-    for f in &b.beetlemunchers {
-        moving(f.widget_x, f.widget_y, false);
     }
 }
 
@@ -2468,6 +2480,11 @@ fn pet_icon(pet: i32) -> Option<(&'static str, &'static AnimInfo)> {
         2 => ("IMAGE_SCL_ITCHY", &*LOOP),
         3 => ("IMAGE_SCL_PREGO", &*LOOP),
         4 => ("IMAGE_SCL_ZORF", &*LOOP),
+        5 => ("IMAGE_SCL_CLYDE", &*LOOP),
+        6 => ("IMAGE_SCL_VERT", &*LOOP),
+        7 => ("IMAGE_SCL_RUFUS", &*LOOP),
+        8 => ("IMAGE_SCL_MERYL", &*LOOP),
+        9 => ("IMAGE_SCL_WADSWORTH", &*LOOP),
         _ => return None,
     })
 }
