@@ -297,12 +297,12 @@ impl Breeder {
         // (the x-clamp at 540 would otherwise keep widget_x at 540 and
         // the check would fire every tick).
         // `traced` (tank4-1_full_01, ticks 1960–1985 left, 2760+ right).
-        let ivx = self.vx as i32;
-        if self.widget_x + ivx < 10 && self.vx < -0.1 {
+        let proj_x = f64::from(self.widget_x) + self.vx;
+        if proj_x < 10.0 && self.vx < -0.1 {
             self.vx += 0.1;
             self.x = x_pre + self.vx / self.divisor;
             self.widget_x = self.x as i32;
-        } else if self.widget_x + ivx >= 540 && self.vx > 0.1 {
+        } else if proj_x > 540.0 && self.vx > 0.1 {
             self.vx -= 0.1;
             self.x = x_pre + self.vx / self.divisor;
             self.widget_x = self.x as i32;
@@ -330,7 +330,10 @@ impl Breeder {
         // RNG to the correct position.
         // `traced` (tank4-1_full_01, tick 2298: growth_needed=8).
         if self.needs_growth_draw {
-            self.growth_needed = rng.next_range(5) as i32 + 4;
+            // `static` (tank4-1_full_02 tick 14972 → 9 rules out `% 5`;
+            // `r & 7 + 4` fits both data points: 177511869 & 7 + 4 = 9,
+            // 1984216756 & 7 + 4 = 8).
+            self.growth_needed = (rng.next_u31() & 7) as i32 + 4;
             self.needs_growth_draw = false;
         }
     }
@@ -418,15 +421,23 @@ impl Breeder {
         {
             self.vx += i;
         }
-        // Y thresholds: 1 for going down, 6 for going up. The guppy
-        // uses 6 for both; the breeder has an asymmetric threshold.
-        // `traced` (tank4-1_full_01: tick 1526 gap=+2 far-down;
-        // tick 4574 gap=+1 near-down; tick 4577 gap=-6 near-up).
+        // Y thresholds: asymmetric, with a 1-pixel dead zone at fy == ty.
+        // Far-down (breeder below food): fy > ty + 1 (threshold 1).
+        // Far-up (breeder above food): fy < ty - 11 (threshold 11).
+        // Near-down: ty < fy ≤ ty + 1.
+        // Near-up: ty - 11 ≤ fy < ty - 1 (dead zone at fy ∈ {ty-1, ty}).
+        //
+        // The guppy uses 6 / 6 / 0 / 0 (symmetric, no dead zone).
+        //
+        // `static` (tick 14238 of tank4-1_full_02: fy == ty - 1 with
+        // inline food sync must NOT steer, constraining the near-up
+        // condition; tick 14241 gap -11 is near-up, so far-up threshold
+        // must be > 11 — 11 is the smallest consistent value).
         if fy > ty + 1 {
             if dcap < self.vy {
                 self.vy -= fd;
             }
-        } else if fy < ty - 6 {
+        } else if fy < ty - 11 {
             if ucap > self.vy {
                 self.vy += fu;
             }
@@ -434,24 +445,16 @@ impl Breeder {
             if dcap < self.vy {
                 self.vy -= nd;
             }
-        } else if fy < ty && ucap > self.vy {
+        } else if fy < ty - 1 && ucap > self.vy {
             self.vy += nu;
         }
     }
 
     /// Eat check: eat the first edible food whose bite box contains the
-    /// breeder's integer centre (`widget_x + 40`, `widget_y + 40`).
-    /// The box is `(wx, wy+5)` to `(wx+40, wy+40)` — the food widget
-    /// rect with a 5-pixel top margin.  Using integer coordinates is
-    /// load-bearing: at tick 2292 of the tank-4-1 trace, the float
-    /// centre y (318.2) passes the food's adjusted top edge (318+5=323)
-    /// but the integer centre (318) does not.
-    /// `traced` (tank4-1_full_01).
+    /// breeder's float centre (`x + 40`, `y + 40`).  The box uses the
+    /// food's **widget position** (after inline sync in `Food::Update`).
+    /// `traced` (tank4-1_full_01, tick 2298: boundary).
     fn eat_check(&mut self, foods: &[Food], out: &mut BreederOut) {
-        // Float centre (same as the guppy's eat_check): sub-pixel
-        // precision matters when food has just fallen past the
-        // boundary (tick 2298: wy+5 == cy as ints, but cy_float =
-        // 333.5 so the strict `<` still passes).
         let cx = self.x + 40.0;
         let cy = self.y + 40.0;
         let bite_idx = foods.iter().position(|f| {

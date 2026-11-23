@@ -201,8 +201,9 @@ impl Food {
         FoodStep::Keep
     }
 
-    /// Draw-phase widget sync (redundant with the inline sync in
-    /// `update()`, but ensures newly created food has correct widgets).
+    /// Draw-phase widget sync: sets `widget_x`/`widget_y` from the float
+    /// position.  Called once per tick after all entity updates, matching
+    /// the original's `Food::Draw` write order.
     pub fn sync_widget(&mut self) {
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
