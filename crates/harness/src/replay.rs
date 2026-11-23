@@ -2703,6 +2703,34 @@ fn replay_resync_impl(
                 }
             }
         }
+        // Breeder eating-state resync: the food list drifts (guppy
+        // eat-check timing), so the breeder may eat at a different tick
+        // than the original. If hunger crosses 500 the wrong way, the
+        // breeder's chasing behaviour changes, cascading into mode_timer
+        // and position. Resync hunger, fade, growth, and stage from the
+        // capture so the breeder stays on the same chasing schedule.
+        if let Some(Value::Array(brs)) = t
+            .snapshots
+            .iter()
+            .find(|s| s.tick == board.tick)
+            .and_then(|s| s.state.get("breeders"))
+        {
+            for (b, cap) in board.breeders.iter_mut().zip(brs) {
+                let i = |k: &str| cap.get(k).and_then(Value::as_i64).map(|v| v as i32);
+                let a = |k: &str, idx: usize| {
+                    cap.get(k)
+                        .and_then(Value::as_array)
+                        .and_then(|a| a.get(idx))
+                        .and_then(Value::as_i64)
+                        .map(|v| v as i32)
+                };
+                if let Some(v) = i("hunger") { b.hunger = v; }
+                if let Some(v) = a("fade", 0) { b.fade = v; }
+                if let Some(v) = a("fade", 1) { b.fade_to_hungry = v != 0; }
+                if let Some(v) = a("growth", 0) { b.growth = v; }
+                if let Some(v) = i("stage") { b.stage = v; }
+            }
+        }
         // Money written by the recorder (Cheat Engine), not by the game: the
         // capture's money jumps by 500 or more to a round hundreds value,
         // more than any coin pays. Also catches a downward push (the recorder

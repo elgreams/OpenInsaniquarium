@@ -1164,7 +1164,28 @@ impl Board {
         while i < self.breeders.len() {
             let has_aliens = !self.aliens.is_empty();
             let gus_first = self.aliens.first().is_some_and(|a| a.kind == 4);
+            // DIAG: print breeder state around divergence
+            if (14210..=14216).contains(&self.tick) {
+                let b = &self.breeders[i];
+                eprintln!(
+                    "DIAG t={} PRE breeder[{}]: hunger={} mode_t={} mode={} x={:.2} y={:.2} vx={:.2} vy={:.2} foods={}",
+                    self.tick, i, b.hunger, b.mode_timer, b.mode, b.x, b.y, b.vx, b.vy, self.foods.len()
+                );
+                for (fi, f) in self.foods.iter().enumerate() {
+                    eprintln!(
+                        "DIAG t={} food[{}]: wx={} wy={} kind={} delay={}",
+                        self.tick, fi, f.widget_x, f.widget_y, f.kind, f.delay
+                    );
+                }
+            }
             let out = self.breeders[i].update(has_aliens, gus_first, &self.foods);
+            if (14210..=14216).contains(&self.tick) {
+                let b = &self.breeders[i];
+                eprintln!(
+                    "DIAG t={} POST breeder[{}]: hunger={} mode_t={} mode={} ate={:?}",
+                    self.tick, i, b.hunger, b.mode_timer, b.mode, out.ate_food
+                );
+            }
             if let Some(fi) = out.ate_food {
                 if self.sample_ready(0x138, 3) {
                     let s = Sound::slurp(self.rng.next_range(5));
