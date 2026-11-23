@@ -77,6 +77,8 @@ Bilaterus is **not** an `Alien` and does **not** use the Alien laser-damage form
 
 ### 5.1 Player laser/click — no direct damage
 
+`static` (from cached Ghidra decompilation at `0x004fb680`).
+
 Clicking or holding the laser on a Bilaterus segment does **not** reduce health. Instead:
 - **Laser hold** (`param_4 < 0` in `0x004fb680`): draws a spark effect at the click position (`FUN_0053bfb0`), returns. No damage.
 - **Click** (`param_4 >= 0`, type `0x17`): triggers a **BoxingGlove** attack (§5a). The head punches a nearby fish; the Bilaterus itself takes no damage from the click.
@@ -84,6 +86,8 @@ Clicking or holding the laser on a Bilaterus segment does **not** reduce health.
 This means the player cannot directly damage Bilaterus with the mouse — only pets and the weapon (Stanley missiles) deal damage.
 
 ### 5.2 Stanley missiles (from `0x004fc070`)
+
+`static` (from cached Ghidra decompilation of missile collision at `0x004fc070`).
 
 | Missile path | Damage | Notes |
 |---|---|---|
@@ -102,6 +106,8 @@ Bounceback missile bounce speed: **1.5** (level < 4, `_DAT_005c3d58`) or **0.6**
 | **Gash** (17) | **3.0 HP/hit** (`_DAT_005965a0`) | Centre offset 40; chase within 30.0 radius | `pet-gash.md` (`traced`) + `0x004fe740` |
 
 ### 5.4 Effective TTK (time to kill, 100 HP)
+
+`static` (derived from the damage values in §5.1–5.3).
 
 | Source | Hits/ticks to kill |
 |---|---|
@@ -257,6 +263,8 @@ Each bone follows the head or the preceding bone, maintaining the worm's body sh
 
 ### 8.1 BilaterusHead draw (vtable slot 26 @ `0x004e50b0`)
 
+`static` (from `pet-blip.md` Bilaterus path and binary analysis).
+
 From `pet-blip.md`:
 - The health bar is drawn at **(-20, h-3)** relative to the head widget, where `h` = widget height.
 - The bar is **mirrored when a state field == 4** (likely a head-direction state).
@@ -264,6 +272,8 @@ From `pet-blip.md`:
 - Visibility is gated by byte `+0x15e` on the head.
 
 ### 8.2 Z-order
+
+`static` (from `board.md` z-order rebuild sequence).
 
 From `board.md`: Bilaterus segments in `+0xf4` are drawn in the z-order rebuild sequence, interleaved with other objects. The segments appear as large in-tank objects.
 

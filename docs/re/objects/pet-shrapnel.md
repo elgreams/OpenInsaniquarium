@@ -76,6 +76,8 @@ Stinky's and Clyde's coin search skips kinds 0x11/0x12 (`pet-stinky.md#coin-chas
 
 ### `Coin::Update` (`0x004f5050`), kind 0x11, normal game
 
+`traced` (`zoo_c_seymour_shrapnel_gumbo`; fall speed, cel rate, floor time and collection glide all compared tick-by-tick in the replay). Virtual Tank floor time (108) is `static`.
+
 1. Return if paused; `PreUpdate`. `anim (+0x16c) += 1` (wraps to 0 above 79), `age (+0x170) += 1`.
 2. **Cel** `+0x174 = (anim / 2) % 5` (the kind-0x11 case; other coins use `% 10`).
 3. Expiry countdown `+0x178`: never set for a bomb in the normal game (step 5 removes it directly). If it were, it would count down and remove as for any coin.

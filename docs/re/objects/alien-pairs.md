@@ -30,6 +30,8 @@ Each recursive call to `AddAlien(kind, x, y, sound)` for a single alien executes
 
 ### Normal aliens (kinds 1–7)
 
+`static` (from cached decompilation of `AddAlien` and `Board::AddGameObject`).
+
 1. `new Alien(x, y, kind)` @ `0x004ecfa0` (0x208 bytes) — **2 app draws**: `rand()` for direction, `rand(10)` for wander mode.
 2. Warp-in effect @ `0x004ed370`: creates a `Warp` object (type `0x21`, list `+0xf0`) at `(alien.ix + 30, alien.iy − 40)`. **No RNG.**
 3. `Board::AddGameObject(alien, 1)` @ `0x00542ee0` — adds alien to list `+0xb8` (type `0x16`, via switch at `0x00543171`).
@@ -69,9 +71,13 @@ When a pair kind fires (countdown reaches 0), `Board::Update` calls `AddAlien(pa
 
 ### List insertion order
 
+`static` (from cached decompilation of `AddAlien`).
+
 Component A is inserted into its board list first, then component B. For pair kinds 9–11, both aliens are type `0x16` (Alien) and go to list `+0xb8` in order: A first, B second. For pair kind 12, the Balrog (type `0x16`) goes to `+0xb8` and the Bilaterus (type `0x17`) goes to `+0xf4` — they are on separate lists.
 
 ### Update order
+
+`static` (from cached decompilation of `Board::Update` and `board.md` z-order).
 
 Update order follows the z-order rebuild sequence (`board.md`). The rebuild walks `+0xb8` before `+0xf4`, so:
 
@@ -81,6 +87,8 @@ Update order follows the z-order rebuild sequence (`board.md`). The rebuild walk
 Within the same list, insertion order is preserved: A is earlier than B.
 
 ### RNG cost per pair spawn
+
+`static` (from cached decompilation of `AddAlien` spawn paths; draw counts per component from §2).
 
 | Pair kind | Component A draws | Component B draws | Total app draws |
 |---|---|---|---|
@@ -117,6 +125,8 @@ After each wave spawns, `Board::Update` re-rolls the kind for the next wave. 4-1
 | 4-5 | `0x548d92` | `r % 5` → see below | pair 10 (40 %), pair 11 (40 %), kind 8 (20 %) |
 
 ### 4-5 detail
+
+`static` (from assembly at `0x548d92`).
 
 `r % 5`:
 - 0, 1 → kind 10 (pair: kind 7 + Balrog)

@@ -131,6 +131,8 @@ The sim's accumulated MTI drift (N) comes from the level-start breeder ctor: the
 
 ## Fix
 
+`confirmed` (ctor draw count verified by PE analysis of `Breeder::Init`; app-stream resync validated by the `tank4_1_matches_original` test).
+
 **Ctor draws (done):** the breeder constructor has **6** app-RNG draws (5 in `Breeder::Init` + 1 in the 5-param ctor body), confirmed by PE analysis. All 6 draws are now implemented in the sim (`breeder.rs::init`). See `breeder.md#constructor-rng-draws`.
 
 **Per-tick app-stream resync (done):** the CE header MT array race condition means the header's mt[] values are corrupted (the array was read non-atomically while the game thread ran). The mti tracking is correct but the tempered values diverge. The `tank4_1_matches_original` test resyncs the app RNG each tick and verifies breeder state at the field level: `reroll_timer` (pure 21-tick cycle) and `damp_timer` (0 throughout, no Rhubarb). RNG-value-dependent fields (mode, growth_needed, position) are masked.
