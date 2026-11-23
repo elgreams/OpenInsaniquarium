@@ -279,12 +279,7 @@ impl Breeder {
         }
 
         // X clamp (`0x4f4df8`, fields `+0x194`/`+0x19c`).
-        if self.x > 540.0 {
-            self.x = 540.0;
-        }
-        if self.x < 10.0 {
-            self.x = 10.0;
-        }
+        self.x = self.x.clamp(10.0, 540.0);
 
         // Integrate (`0x4f4fda`).
         let x_pre = self.x;
@@ -413,15 +408,15 @@ impl Breeder {
         } else {
             (None, None)
         };
-        if let Some(d) = dec {
-            if -cap < self.vx {
-                self.vx -= d;
-            }
+        if let Some(d) = dec
+            && -cap < self.vx
+        {
+            self.vx -= d;
         }
-        if let Some(i) = inc {
-            if cap > self.vx {
-                self.vx += i;
-            }
+        if let Some(i) = inc
+            && cap > self.vx
+        {
+            self.vx += i;
         }
         // Y thresholds: 1 for going down, 6 for going up. The guppy
         // uses 6 for both; the breeder has an asymmetric threshold.

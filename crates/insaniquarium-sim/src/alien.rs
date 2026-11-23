@@ -288,11 +288,7 @@ impl Alien {
                 }
             } else {
                 // Slow loop: clamp vx to [-0.1, 0.1].
-                if self.vx > 0.1 {
-                    self.vx = 0.1;
-                } else if self.vx < -0.1 {
-                    self.vx = -0.1;
-                }
+                self.vx = self.vx.clamp(-0.1, 0.1);
             }
         }
         // `(x + v/div) + lunge`: two separate adds, in this order.

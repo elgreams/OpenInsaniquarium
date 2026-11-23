@@ -1438,8 +1438,7 @@ impl Board {
             }
             _ => {
                 // Smoke (kind 0): `r % 3`; on 0 two `r % 5` and a puff.
-                // Suppressed during launch phase (launch > 0).
-                if self.missiles[i].launch == 0 && self.rng.next_range(3) == 0 {
+                if self.rng.next_range(3) == 0 {
                     let a = self.rng.next_range(5) as i32;
                     let b = self.rng.next_range(5) as i32;
                     let m = &self.missiles[i];
@@ -1672,12 +1671,11 @@ impl Board {
         // keep flying after the alien dies (alien-kind6.md#44).
         self.missiles.retain(|m| m.kind != 2 || m.target != Some(i));
         for m in &mut self.missiles {
-            if m.kind == 2 {
-                if let Some(t) = &mut m.target
-                    && *t > i
-                {
-                    *t -= 1;
-                }
+            if m.kind == 2
+                && let Some(t) = &mut m.target
+                && *t > i
+            {
+                *t -= 1;
             }
         }
         let (ix, iy) = (a.widget_x, a.widget_y);
@@ -1948,10 +1946,10 @@ impl Board {
                 // Tank 3 re-rolls (`0x00548cb0`): 3-2 has a 1-in-10
                 // 4↔5 swap (1 draw); 3-5 re-draws between 6 and 7
                 // (1 draw, always applied).
-                if self.tank == 3 && self.level == 2 {
-                    if self.rng.next_u31().is_multiple_of(10) {
-                        self.wave_kind = if self.wave_kind != 5 { 5 } else { 4 };
-                    }
+                if self.tank == 3 && self.level == 2
+                    && self.rng.next_u31().is_multiple_of(10)
+                {
+                    self.wave_kind = if self.wave_kind != 5 { 5 } else { 4 };
                 }
                 if self.tank == 3 && self.level == 5 {
                     self.wave_kind = (!self.rng.next_u31() & 1) as i32 | 6;
