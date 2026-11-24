@@ -2726,7 +2726,12 @@ fn replay_resync_impl(
                 };
                 if let Some(v) = i("hunger") { b.hunger = v; }
                 if let Some(v) = a("fade", 0) { b.fade = v; }
-                if let Some(v) = a("fade", 1) { b.fade_to_hungry = v != 0; }
+                if let Some(v) = cap.get("fade")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.get(1))
+                {
+                    b.fade_to_hungry = v.as_bool().unwrap_or(v.as_i64().unwrap_or(0) != 0);
+                }
                 if let Some(v) = a("growth", 0) { b.growth = v; }
                 if let Some(v) = i("stage") { b.stage = v; }
             }

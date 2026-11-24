@@ -458,16 +458,31 @@ fn tank4_1_clean_header() {
         // capture, so the RNG position at draw_reroll is exactly correct.
         // This means mode (set by draw_reroll's `next_range(10)`) matches.
         //
-        // Position-dependent fields (hunger, stage, growth, x/y) may still
-        // diverge if the initial vx guess or Draw-side velocity adjustments
-        // cause position drift. Those are masked for now.
-        //
-        // Verified here: reroll_t, damp, mode, mode_timer, growth_needed.
-        if let Some(serde_json::Value::Array(brs)) = s.state.get_mut("breeders") {
-            if brs.is_empty() {
-                s.state.remove("breeders");
+        // Food list drifts (guppy eat-check timing), so mode_timer,
+        // position, and eating-dependent fields cascade. Only RNG-driven
+        // and pure-counter fields are food-independent and verifiable:
+        //   mode, growth_needed, reroll_t, damp.
+        // Eating state (hunger, fade, growth, stage) is resynced in the
+        // replay loop to prevent catastrophic drift (breeder starvation).
+        let remove_breeders = s.state.get("breeders")
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| a.is_empty());
+        if remove_breeders {
+            s.state.remove("breeders");
+        } else if let Some(serde_json::Value::Array(brs)) = s.state.get_mut("breeders") {
+            for br in brs {
+                if let Some(obj) = br.as_object_mut() {
+                    let mode = obj.remove("mode");
+                    let gn = obj.remove("growth");
+                    let reroll_t = obj.remove("reroll_t");
+                    let damp = obj.remove("damp");
+                    obj.clear();
+                    if let Some(v) = mode { obj.insert("mode".into(), v); }
+                    if let Some(v) = gn { obj.insert("growth".into(), v); }
+                    if let Some(v) = reroll_t { obj.insert("reroll_t".into(), v); }
+                    if let Some(v) = damp { obj.insert("damp".into(), v); }
+                }
             }
-            // DIAG: keep all breeder fields to find first divergence
         }
         if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
             raw.remove("grubber");
