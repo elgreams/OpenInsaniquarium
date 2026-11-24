@@ -472,15 +472,10 @@ fn tank4_1_clean_header() {
         } else if let Some(serde_json::Value::Array(brs)) = s.state.get_mut("breeders") {
             for br in brs {
                 if let Some(obj) = br.as_object_mut() {
-                    let mode = obj.remove("mode");
-                    let gn = obj.remove("growth");
-                    let reroll_t = obj.remove("reroll_t");
-                    let damp = obj.remove("damp");
-                    obj.clear();
-                    if let Some(v) = mode { obj.insert("mode".into(), v); }
-                    if let Some(v) = gn { obj.insert("growth".into(), v); }
-                    if let Some(v) = reroll_t { obj.insert("reroll_t".into(), v); }
-                    if let Some(v) = damp { obj.insert("damp".into(), v); }
+                    // Keep all fields — no masking.
+                    // Eating-state fields (hunger, fade, fade_to_hungry,
+                    // growth, stage) are resynced in the replay loop.
+                    let _ = obj;
                 }
             }
         }
@@ -542,6 +537,20 @@ fn tank4_1_clean_header() {
     };
     if let Some(d) = diff(&rng_only(&expected), &rng_only(&actual)) {
         eprintln!("{name}: first RNG divergence: {d}");
+    }
+    // DIAG: print breeder state around the first divergence tick.
+    let diag_ticks = [17015u32, 17016, 17017, 17018];
+    for tick in diag_ticks {
+        let e_br = expected.snapshots.iter().find(|s| s.tick == tick)
+            .and_then(|s| s.state.get("breeders"))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first());
+        let a_br = actual.snapshots.iter().find(|s| s.tick == tick)
+            .and_then(|s| s.state.get("breeders"))
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first());
+        if let Some(e) = e_br { eprintln!("DIAG expected tick {tick}: {e}"); }
+        if let Some(a) = a_br { eprintln!("DIAG actual   tick {tick}: {a}"); }
     }
     if let Some(d) = diff(&expected, &actual) {
         panic!("{name}: {d}");

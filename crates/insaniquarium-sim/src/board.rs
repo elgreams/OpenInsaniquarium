@@ -1164,7 +1164,15 @@ impl Board {
         while i < self.breeders.len() {
             let has_aliens = !self.aliens.is_empty();
             let gus_first = self.aliens.first().is_some_and(|a| a.kind == 4);
+            let vy_pre = self.breeders[i].vy;
             let out = self.breeders[i].update(has_aliens, gus_first, &self.foods);
+            // DIAG: track vy changes around tick 17017
+            if (2905..=2910).contains(&self.clock) && (self.breeders[i].vy - vy_pre).abs() > 0.001 {
+                let b = &self.breeders[i];
+                eprintln!("BRUPD clock={} vy: {} → {} mode={} mt={} hunger={} foods={} chasing={}",
+                    self.clock, vy_pre, b.vy, b.mode, b.mode_timer, b.hunger, self.foods.len(),
+                    b.hunger < 500 && !gus_first);
+            }
             if let Some(fi) = out.ate_food {
                 if self.sample_ready(0x138, 3) {
                     let s = Sound::slurp(self.rng.next_range(5));

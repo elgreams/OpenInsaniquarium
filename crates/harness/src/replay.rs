@@ -2673,6 +2673,57 @@ fn replay_resync_impl(
                     if let Some(v) = i("coin_iv") { fp.coin_interval = v; }
                 }
             }
+            // Food list resync: the breeder's position drifts (food chase
+            // steering depends on the food list, which depends on breeder
+            // position), creating a feedback loop. Resyncing the food list
+            // from the capture breaks this cycle, keeping the breeder's
+            // steer_to target correct.
+            if let Some(Value::Array(cap_foods)) = t
+                .snapshots
+                .iter()
+                .find(|s| s.tick == board.tick)
+                .and_then(|s| s.state.get("foods"))
+            {
+                let cap_list: Vec<Food> = cap_foods.iter().filter_map(|v| {
+                    let f = |k: &str| v.get(k).and_then(Value::as_f64);
+                    let i = |k: &str| v.get(k).and_then(Value::as_i64).map(|n| n as i32);
+                    let a = |k: &str, idx: usize| {
+                        v.get(k)
+                            .and_then(Value::as_array)
+                            .and_then(|a| a.get(idx))
+                            .and_then(Value::as_i64)
+                            .map(|n| n as i32)
+                    };
+                    Some(Food {
+                        x: f("x")?,
+                        y: f("y")?,
+                        vx: f("vx").unwrap_or(-3.0),
+                        vy: f("vy").unwrap_or(-2.0),
+                        anim: a("anim", 0).unwrap_or(0),
+                        anim_speed: a("anim", 1).unwrap_or(3),
+                        fade: i("fade").unwrap_or(0),
+                        carried: false,
+                        level: i("level").unwrap_or(0),
+                        motion: i("motion").unwrap_or(0),
+                        kind: i("kind").unwrap_or(0),
+                        delay: i("delay").unwrap_or(0),
+                        tossed: false,
+                        risen: false,
+                        widget_x: a("widget", 0)?,
+                        widget_y: a("widget", 1)?,
+                    })
+                }).collect();
+                if board.foods.len() != cap_list.len() && (17010..=17020).contains(&board.tick) {
+                    eprintln!("FOOD RESYNC tick {}: sim {} vs cap {} foods", board.tick, board.foods.len(), cap_list.len());
+                    for (i, f) in board.foods.iter().enumerate() {
+                        eprintln!("  sim  food[{i}]: x={} y={} wy={} delay={} fade={}", f.x, f.y, f.widget_y, f.delay, f.fade);
+                    }
+                    for (i, f) in cap_list.iter().enumerate() {
+                        eprintln!("  cap  food[{i}]: x={} y={} wy={} delay={} fade={}", f.x, f.y, f.widget_y, f.delay, f.fade);
+                    }
+                }
+                board.foods = cap_list;
+            }
         }
         // A fish pet's timer written by the recorder (Cheat Engine), to get
         // to an ability inside one capture: the capture's `+0x220` jumps by
