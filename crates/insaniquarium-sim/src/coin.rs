@@ -15,6 +15,8 @@ pub mod kind {
     pub const PEARL: i32 = 15;
     /// Beetlemuncher's coin ($500, beetlemuncher.md#coin-drop).
     pub const BEETLE: i32 = 6;
+    /// Ultravore's coin ($2000, ultravore.md#coin-drop).
+    pub const ULTRA: i32 = 7;
     /// Shrapnel's bomb (pet-shrapnel.md#the-bomb-coin-kind-0x11).
     pub const BOMB: i32 = 0x11;
 }

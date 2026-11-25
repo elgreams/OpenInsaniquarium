@@ -81,6 +81,8 @@ pub enum FishKind {
     Walter,
     /// `Sexy::Gekko` (type 7): eats Larvæ, drops kind 6 coins ($500).
     Beetlemuncher,
+    /// `Sexy::Ultra` (type 6): eats carnivores, drops kind 7 coins ($2000).
+    Ultravore,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,6 +248,11 @@ pub struct World<'a> {
     pub larvae: &'a [Larva],
     /// Larvæ eaten this tick (indices into `larvae`).
     pub larvae_eaten: &'a mut Vec<usize>,
+    /// The carnivore list, for Ultravores' prey (read-only while they
+    /// update). `static`.
+    pub carnivores: &'a [Fish],
+    /// Carnivores eaten this tick (indices into `carnivores`).
+    pub carnivores_eaten: &'a mut Vec<usize>,
     /// The star-potion hints show (tank 2 levels 1–2, game not beaten).
     pub star_hints: bool,
     /// Noses made this tick by guppies drinking a potion (the board adds
@@ -390,6 +397,10 @@ impl Fish {
         self.kind == FishKind::Beetlemuncher
     }
 
+    pub fn is_ultravore(&self) -> bool {
+        self.kind == FishKind::Ultravore
+    }
+
     /// `Gekko::Gekko` (`0x004ef9a0`): `Fish::Init` (6 draws), then
     /// `Gekko::Init` (`0x004d72b0`): type 7, stage 7, bounds 105..360,
     /// no clicks, and one more draw for coin interval
@@ -402,6 +413,26 @@ impl Fish {
         f.floor_y = 360;
         f.announces = false;
         // Gekko::Init R7: overwrites Fish::Init's interval.
+        f.coin_interval = rng.next_range(250) as i32 + 200;
+        f
+    }
+
+    /// `Ultra::Ultra` (`0x004f02a0`): `Fish::Init` (6 draws), then
+    /// `Ultra::Init` (`0x004d9ee0`): type 6, stage 6, 160×160, floor 310,
+    /// ceiling 75, `+0x229` = 0 (no cursor follow), plus two draws for
+    /// hunger and coin interval. 8 draws total. `static`.
+    pub fn new_ultravore(x: i32, y: i32, rng: &mut MtRand) -> Self {
+        let mut f = Fish::new(x, y, rng); // 6 draws R1–R6
+        f.kind = FishKind::Ultravore;
+        f.stage = 6;
+        f.floor_y = 310;
+        f.ceil_y = 75;
+        f.min_x = 0;
+        f.max_x = 480;
+        f.announces = false;
+        // Ultra::Init R7: hunger (600..799), same range as Oscar.
+        f.hunger = rng.next_range(200) as i32 + 600;
+        // Ultra::Init R8: coin interval (200..449), overrides Fish::Init's.
         f.coin_interval = rng.next_range(250) as i32 + 200;
         f
     }
@@ -433,13 +464,15 @@ impl Fish {
         };
         let chasing = if sheltered {
             true
-        } else if self.is_carnivore() || self.is_beetlemuncher() {
+        } else if self.is_carnivore() || self.is_beetlemuncher() || self.is_ultravore() {
             self.update_hunger_carnivore(env, w)
         } else {
             self.update_hunger(env, w)
         };
         // Gumbo's lure (`0x004f6b72`, pet-gumbo.md#effect-on-guppies): with
-        // an alien in, guppies not chasing food head for his lantern.
+        // an alien in, non-chasing fish head for his lantern. Ultravores
+        // have `+0x229 = 0` (same as Oscar) so the lure steers them too
+        // (ultravore.md#interactions). `static` for Ultravores.
         let lured = match w.lure {
             Some((gx, gy)) if !chasing && !self.is_carnivore() && env.has_aliens => {
                 self.steer_to_lantern(gx, gy);
@@ -460,7 +493,9 @@ impl Fish {
             }
         }
         if !env.has_aliens {
-            if self.is_carnivore() {
+            if self.is_ultravore() {
+                self.drop_ultra_coin(w);
+            } else if self.is_carnivore() {
                 self.drop_diamond(w);
             } else if self.is_beetlemuncher() {
                 self.drop_beetle_coin(w);
@@ -690,7 +725,9 @@ impl Fish {
             return false;
         }
         if self.hunger < 500 {
-            return if self.is_beetlemuncher() {
+            return if self.is_ultravore() {
+                self.chase_carnivore_prey(w)
+            } else if self.is_beetlemuncher() {
                 self.chase_larva(w)
             } else {
                 self.chase_prey(w)
@@ -882,6 +919,131 @@ impl Fish {
         );
         c.vy = -1.0;
         w.coins.push(c);
+    }
+
+    /// Ultravore coin drop (slot 81 @ `0x004d9f90`): every `coin_interval`
+    /// ticks, drop a kind-7 coin ($2000) at (wx+40, wy+90), vy −1.0.
+    /// No RNG. `static`.
+    fn drop_ultra_coin(&mut self, w: &mut World<'_>) {
+        self.coin_timer += 1;
+        if self.coin_timer < self.coin_interval {
+            return;
+        }
+        self.coin_timer = 0;
+        let mut c = Coin::new(
+            self.widget_x + 40,
+            self.widget_y + 90,
+            crate::coin::kind::ULTRA,
+        );
+        c.vy = -1.0;
+        w.coins.push(c);
+    }
+
+    /// Ultravore prey chase (slot 84 @ `0x004da260`): find the nearest
+    /// carnivore, steer every 3rd tick, then the bite check. `static`.
+    fn chase_carnivore_prey(&mut self, w: &mut World<'_>) -> bool {
+        let prey = self.find_carnivore_prey(w.carnivores);
+        let fx = (self.x + 80.0) as i32;
+        let fy = (self.y + 100.0) as i32;
+        if self.mode_timer >= 3 {
+            let Some(pi) = prey else { return false };
+            self.mode_timer = 0;
+            let g = &w.carnivores[pi];
+            self.steer_to_prey(fx, fy, g.widget_x + 40, g.widget_y + 40);
+            if self.anim_frame < 5 {
+                self.anim_frame += 1;
+            }
+        }
+        let Some(_) = prey else { return false };
+        self.bite_check_carnivore(w);
+        true
+    }
+
+    /// Find prey (slot 85 @ `0x004eca70`): the first nearest eligible
+    /// carnivore from `board+0xa4`. Filters: `+0xac < 0` (not claimed)
+    /// and `+0x120 <= 0` (not in a special state). `static`.
+    fn find_carnivore_prey(&mut self, carnivores: &[Fish]) -> Option<usize> {
+        let mut best = 100_000_000;
+        let mut found = None;
+        for (i, c) in carnivores.iter().enumerate() {
+            if c.dead || c.state_ac >= 0 {
+                continue;
+            }
+            let dx = (f64::from(c.widget_x + 40) - (self.x + 80.0)) as i32;
+            let dy = (f64::from(c.widget_y + 40) - (self.y + 80.0)) as i32;
+            let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
+            if d < best {
+                best = d;
+                found = Some(i);
+            }
+        }
+        if best < 10_000 {
+            self.timer_f8 = 100;
+        }
+        found
+    }
+
+    /// Bite check (slot 86 @ `0x004ecbf0`): two boxes around the Ultra's
+    /// double-precision position. Inner 160×80 → eat, outer 220×120 →
+    /// approach. `static`.
+    fn bite_check_carnivore(&mut self, w: &mut World<'_>) {
+        for (i, c) in w.carnivores.iter().enumerate() {
+            if c.dead || c.state_ac >= 0 {
+                continue;
+            }
+            let (cx, cy) = (f64::from(c.widget_x), f64::from(c.widget_y));
+            // Inner (eat) box: pos_x − 40 to pos_x + 120, pos_y + 10 to
+            // pos_y + 90 (160 × 80).
+            if self.x - 40.0 < cx + 40.0
+                && cx + 40.0 < self.x + 120.0
+                && self.y + 10.0 < cy + 40.0
+                && cy + 40.0 < self.y + 90.0
+            {
+                w.carnivores_eaten.push(i);
+                self.eat_carnivore(w, i);
+                if self.eat_timer == 0 {
+                    self.eat_timer = 8;
+                }
+                return;
+            }
+            // Outer (approach) box: pos_x − 70 to pos_x + 150, pos_y − 10
+            // to pos_y + 110 (220 × 120). Only when eat_timer is 0.
+            if self.eat_timer == 0
+                && self.x - 70.0 < cx + 40.0
+                && cx + 40.0 < self.x + 150.0
+                && self.y - 10.0 < cy + 40.0
+                && cy + 40.0 < self.y + 110.0
+            {
+                self.eat_timer = 20;
+            }
+        }
+    }
+
+    /// Eat (slot 77 @ `0x004e3c60`): hunger +900 capped at 1300, chomp,
+    /// gore burst (r%3+2 pieces × 2 position draws). `static`.
+    fn eat_carnivore(&mut self, w: &mut World<'_>, victim: usize) {
+        if w.sample_ready(0x113, 3) {
+            let chomp = if w.rng.next_range(3) == 0 {
+                Sound::Chomp2
+            } else {
+                Sound::Chomp
+            };
+            w.sounds.push(chomp.into());
+        }
+        let was_hungry = self.looks_hungry();
+        self.timer_f8 = 0;
+        w.fed = true;
+        self.hunger = (self.hunger + 900).min(1300);
+        let (vx, vy) = (w.carnivores[victim].widget_x, w.carnivores[victim].widget_y);
+        let n = w.rng.next_range(3) + 2;
+        for _ in 0..n {
+            let y = w.rng.next_range(20) as i32 + 15 + vy;
+            let x = w.rng.next_range(20) as i32 + 15 + vx;
+            crate::alien::add_effect_shot_with(w.shots, w.rng, x, y, 1, w.artifacts);
+        }
+        if was_hungry && !self.looks_hungry() {
+            self.start_fade(false);
+        }
     }
 
     /// Gekko prey chase (slot 84 @ `0x004d73a0`): find the nearest Larva,
@@ -1519,9 +1681,17 @@ impl Fish {
             }
             rng.next_range(30);
             rng.next_range(30);
+        } else if self.is_ultravore() {
+            // Type 6 (Ultravore): 3 bubbles, 6 position draws
+            // (ultravore.md#per-tick-update). `static`.
+            rng.next_range(120);
+            rng.next_range(120);
+            rng.next_range(80);
+            rng.next_range(80);
+            rng.next_range(80);
+            rng.next_range(80);
         } else {
-            // (Object type 6 uses a 3-pair %120/%80/%80 pattern; guppies are
-            // type 0 so it never applies here.)
+            // Other stage ≠ 0 fish: 2 bubbles, 4 position draws.
             rng.next_range(60);
             rng.next_range(60);
             rng.next_range(40);
@@ -1691,8 +1861,14 @@ impl DeadFish {
         if self.turn < 1 {
             return false;
         }
-        // Kind 8 (Starcatcher) counts its life below y 365 (starcatcher.md).
-        let floor = if self.kind == 8 { 365.0 } else { 370.0 };
+        // Kind 6 (Ultravore) counts its life below y 300 and clamps at
+        // 310 (ultravore.md#death). Kind 8 (Starcatcher) counts below y 365
+        // (starcatcher.md). `static` for kind 6.
+        let floor = match self.kind {
+            6 => 300.0,
+            8 => 365.0,
+            _ => 370.0,
+        };
         if self.y > floor || self.life > 105 {
             self.life -= 1;
         }
@@ -1706,9 +1882,12 @@ impl DeadFish {
         }
         self.y += self.vy / self.divisor;
         self.x += self.vx / self.divisor;
-        self.y = self
-            .y
-            .clamp(85.0, if self.kind == 8 { 370.0 } else { 380.0 });
+        let max_y = match self.kind {
+            6 => 310.0,
+            8 => 370.0,
+            _ => 380.0,
+        };
+        self.y = self.y.clamp(85.0, max_y);
         self.x = self.x.clamp(10.0, 540.0);
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;

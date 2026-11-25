@@ -209,6 +209,8 @@ pub struct Board {
     pub larvae: Vec<crate::larva::Larva>,
     /// `board+0xcc`: Beetlemunchers (`Sexy::Gekko`, beetlemuncher.md).
     pub beetlemunchers: Vec<Fish>,
+    /// `board+0xd4`: Ultravores (`Sexy::Ultra`, ultravore.md).
+    pub ultravores: Vec<Fish>,
     /// `board+0xc0`: Breeders (`Sexy::Breeder`, breeder.md).
     pub breeders: Vec<crate::breeder::Breeder>,
     /// `board+0xd0`: Starcatchers (`Sexy::Penta`, starcatcher.md).
@@ -341,6 +343,7 @@ impl Board {
             guppycrunchers: Vec::new(),
             larvae: Vec::new(),
             beetlemunchers: Vec::new(),
+            ultravores: Vec::new(),
             breeders: Vec::new(),
             starcatchers: Vec::new(),
             next_missile_id: 1,
@@ -1325,7 +1328,8 @@ impl Board {
             let (cx, cy) = (f.widget_x + 40, f.widget_y + 40);
             f.push_timer <= 0 && px - 40 < cx && cx < px + 40 && py - 40 < cy && cy < py + 40
         };
-        // Candidates: (list, index, k): 0 guppies, 1 carnivores, 2 fish pets.
+        // Candidates: (list, index, k): 0 guppies, 1 carnivores,
+        // 2 ultravores, 3 fish pets.
         let mut hits: Vec<(u8, usize, i32)> = Vec::new();
         for (j, f) in self.guppies.iter().enumerate() {
             if hit_by(f) {
@@ -1335,6 +1339,13 @@ impl Board {
         for (j, f) in self.carnivores.iter().enumerate() {
             if hit_by(f) {
                 hits.push((1, j, 5));
+            }
+        }
+        // Ultravores are in the punch target list (ultravore.md#interactions).
+        // `static`.
+        for (j, f) in self.ultravores.iter().enumerate() {
+            if hit_by(f) {
+                hits.push((2, j, 5));
             }
         }
         for (j, f) in self.fish_pets.iter().enumerate() {
@@ -1351,7 +1362,7 @@ impl Board {
                 K::Nostradamus => 10,
                 _ => -1,
             };
-            hits.push((2, j, k));
+            hits.push((3, j, k));
         }
         if self.artifacts.glove_reversed {
             hits.reverse();
@@ -1361,6 +1372,7 @@ impl Board {
             let f = match list {
                 0 => &mut self.guppies[j],
                 1 => &mut self.carnivores[j],
+                2 => &mut self.ultravores[j],
                 _ => &mut self.fish_pets[j],
             };
             if k > 0 {
@@ -1381,15 +1393,54 @@ impl Board {
         }
     }
 
-    /// The fish (guppy or carnivore) a kind-0 missile homes on.
-    fn missile_target(&self, id: u32) -> Option<(bool, usize)> {
+    /// The fish (guppy, carnivore, or ultravore) a kind-0/1 missile homes on.
+    /// Returns (list_id, index): 0 = guppy, 1 = carnivore, 2 = ultravore.
+    fn missile_target(&self, id: u32) -> Option<(u8, usize)> {
         if let Some(j) = self.guppies.iter().position(|f| f.missile == Some(id)) {
-            return Some((false, j));
+            return Some((0, j));
         }
-        self.carnivores
+        if let Some(j) = self.carnivores.iter().position(|f| f.missile == Some(id)) {
+            return Some((1, j));
+        }
+        self.ultravores
             .iter()
             .position(|f| f.missile == Some(id))
-            .map(|j| (true, j))
+            .map(|j| (2, j))
+    }
+
+    /// Look up a fish by list id. 0 = guppy, 1 = carnivore, 2 = ultravore.
+    fn fish_by_list(&self, list: u8, j: usize) -> &Fish {
+        match list {
+            0 => &self.guppies[j],
+            1 => &self.carnivores[j],
+            _ => &self.ultravores[j],
+        }
+    }
+    fn fish_by_list_mut(&mut self, list: u8, j: usize) -> &mut Fish {
+        match list {
+            0 => &mut self.guppies[j],
+            1 => &mut self.carnivores[j],
+            _ => &mut self.ultravores[j],
+        }
+    }
+
+    /// Kill a fish targeted by a missile and clean up the list.
+    fn missile_kill_fish(&mut self, list: u8, j: usize) {
+        let f = self.fish_by_list_mut(list, j);
+        f.missile = None;
+        f.dead = true;
+        let corpse = crate::fish::DeadFish::from_fish(f);
+        if self.sample_ready(0x117, 3) {
+            self.sounds.push(Sound::Die.into());
+        }
+        let mut d = corpse;
+        d.update();
+        self.dead_fish.push(d);
+        match list {
+            0 => { self.guppies.remove(j); }
+            1 => { self.carnivores.remove(j); self.carnivore_died(); }
+            _ => { self.ultravores.remove(j); }
+        }
     }
 
     /// One kind-0 missile's update (alien-kind5.md#52). Returns false if it
@@ -1398,37 +1449,13 @@ impl Board {
         let id = self.missiles[i].id;
         let target = self.missile_target(id);
         let pos = target.map(|(c, j)| {
-            let f = if c {
-                &self.carnivores[j]
-            } else {
-                &self.guppies[j]
-            };
+            let f = self.fish_by_list(c, j);
             (f.widget_x, f.widget_y)
         });
         match self.missiles[i].update_missile(pos) {
             crate::missile::MissileStep::HitFish => {
-                // The fish dies (DIE, a corpse), then the missile explodes.
                 let (c, j) = target.expect("target");
-                let f = if c {
-                    &mut self.carnivores[j]
-                } else {
-                    &mut self.guppies[j]
-                };
-                f.missile = None;
-                f.dead = true;
-                let corpse = crate::fish::DeadFish::from_fish(f);
-                if self.sample_ready(0x117, 3) {
-                    self.sounds.push(Sound::Die.into());
-                }
-                let mut d = corpse;
-                d.update();
-                self.dead_fish.push(d);
-                if c {
-                    self.carnivores.remove(j);
-                    self.carnivore_died();
-                } else {
-                    self.guppies.remove(j);
-                }
+                self.missile_kill_fish(c, j);
                 self.explode_missile(i);
                 false
             }
@@ -1458,42 +1485,19 @@ impl Board {
         let id = self.missiles[i].id;
         let target = self.missile_target(id);
         let pos = target.map(|(c, j)| {
-            let f = if c {
-                &self.carnivores[j]
-            } else {
-                &self.guppies[j]
-            };
+            let f = self.fish_by_list(c, j);
             (f.widget_x, f.widget_y)
         });
         // Wadsworth shelter check: a stage 0/1 guppy under shelter blocks
         // the hit (`alien-kind6.md#62`).
         let sheltered = self.shelter.is_some()
             && target
-                .filter(|(c, _)| !c)
+                .filter(|(c, _)| *c == 0)
                 .is_some_and(|(_, j)| self.guppies[j].stage < 2);
         match self.missiles[i].update_missile_k1(pos, sheltered) {
             crate::missile::MissileStep::HitFish => {
                 let (c, j) = target.expect("target");
-                let f = if c {
-                    &mut self.carnivores[j]
-                } else {
-                    &mut self.guppies[j]
-                };
-                f.missile = None;
-                f.dead = true;
-                let corpse = crate::fish::DeadFish::from_fish(f);
-                if self.sample_ready(0x117, 3) {
-                    self.sounds.push(Sound::Die.into());
-                }
-                let mut d = corpse;
-                d.update();
-                self.dead_fish.push(d);
-                if c {
-                    self.carnivores.remove(j);
-                    self.carnivore_died();
-                } else {
-                    self.guppies.remove(j);
-                }
+                self.missile_kill_fish(c, j);
                 self.explode_missile(i);
                 false
             }
@@ -1552,20 +1556,26 @@ impl Board {
             // PickTarget (`0x004e8df0`): the farthest, list order on ties.
             let sheltered = self.shelter.is_some();
             let mut best = 0;
-            let mut pick: Option<(bool, usize)> = None;
+            let mut pick: Option<(u8, usize)> = None;
             let cands = self
                 .guppies
                 .iter()
                 .enumerate()
-                .map(|(j, f)| (false, j, f))
+                .map(|(j, f)| (0u8, j, f))
                 .chain(
                     self.carnivores
                         .iter()
                         .enumerate()
-                        .map(|(j, f)| (true, j, f)),
+                        .map(|(j, f)| (1u8, j, f)),
+                )
+                .chain(
+                    self.ultravores
+                        .iter()
+                        .enumerate()
+                        .map(|(j, f)| (2u8, j, f)),
                 );
             for (c, j, f) in cands {
-                if f.missile.is_some() || (!c && sheltered && f.stage < 2) {
+                if f.missile.is_some() || (c == 0 && sheltered && f.stage < 2) {
                     continue;
                 }
                 let dx = acx.wrapping_sub(f.widget_x.wrapping_add(40));
@@ -1582,11 +1592,7 @@ impl Board {
             self.next_missile_id += 1;
             let m = crate::missile::Missile::new_missile(x, y, id, &mut self.global_rng);
             self.missiles.push(m);
-            if c {
-                self.carnivores[j].missile = Some(id);
-            } else {
-                self.guppies[j].missile = Some(id);
-            }
+            self.fish_by_list_mut(c, j).missile = Some(id);
             fired = true;
             if n == 0 {
                 self.play(0x128, Sound::Missle);
@@ -1605,20 +1611,26 @@ impl Board {
             let (x, y) = points[slot];
             let sheltered = self.shelter.is_some();
             let mut best = 0;
-            let mut pick: Option<(bool, usize)> = None;
+            let mut pick: Option<(u8, usize)> = None;
             let cands = self
                 .guppies
                 .iter()
                 .enumerate()
-                .map(|(j, f)| (false, j, f))
+                .map(|(j, f)| (0u8, j, f))
                 .chain(
                     self.carnivores
                         .iter()
                         .enumerate()
-                        .map(|(j, f)| (true, j, f)),
+                        .map(|(j, f)| (1u8, j, f)),
+                )
+                .chain(
+                    self.ultravores
+                        .iter()
+                        .enumerate()
+                        .map(|(j, f)| (2u8, j, f)),
                 );
             for (c, j, f) in cands {
-                if f.missile.is_some() || (!c && sheltered && f.stage < 2) {
+                if f.missile.is_some() || (c == 0 && sheltered && f.stage < 2) {
                     continue;
                 }
                 let dx = acx.wrapping_sub(f.widget_x.wrapping_add(40));
@@ -1634,13 +1646,9 @@ impl Board {
             let id = self.next_missile_id;
             self.next_missile_id += 1;
             let mut m = crate::missile::Missile::new_missile_k1(x, y, id, &mut self.global_rng);
-            m.target = Some(0); // original stores fish ptr; we just need non-None for snapshot
+            m.target = Some(0);
             self.missiles.push(m);
-            if c {
-                self.carnivores[j].missile = Some(id);
-            } else {
-                self.guppies[j].missile = Some(id);
-            }
+            self.fish_by_list_mut(c, j).missile = Some(id);
             if !fired {
                 self.play(0x143, Sound::Unleash);
             }
@@ -2210,8 +2218,7 @@ impl Board {
             Slot::Starcatcher => self.buy_starcatcher(price),
             Slot::Guppycruncher => self.buy_guppycruncher(price),
             Slot::Beetlemuncher => self.buy_beetlemuncher(price),
-            // TODO(spec): other slots.
-            _ => return ClickResult::Ignored,
+            Slot::Ultravore => self.buy_ultravore(price),
         };
         if ok {
             ClickResult::Bought(slot)
@@ -2364,6 +2371,40 @@ impl Board {
         let r = self.rng.next_range(3);
         self.sounds.push(Sound::splash(r).into());
         true
+    }
+
+    /// Slot 9 (`0x00549380` case 9, `BuyUltravore` @ `0x00544e60`): spend,
+    /// Ultravore ctor (2 position draws + 8 ctor draws), vy, damp, shadow,
+    /// reveal weapon and egg, `SOUND_GROW`, **`SOUND_SPLASHBIG`** (no splash
+    /// RNG draw). 13 app draws total. `static`.
+    fn buy_ultravore(&mut self, price: i32) -> bool {
+        if !self.try_spend(price) {
+            return false;
+        }
+        self.add_ultravore();
+        self.shop.reveal(Slot::Weapon, true);
+        self.shop.reveal(Slot::EggPiece, true);
+        self.play(0x122, Sound::Grow);
+        // SOUND_SPLASHBIG directly, no PlaySplash → no splash RNG draw.
+        self.sounds.push(Sound::SplashBig.into());
+        true
+    }
+
+    /// `Board::BuyUltravore` (`0x00544e60`, ultravore.md#spawn): 11 draws
+    /// (R1 x, R2 y, R3–R10 ctor, R11 shadow). `static`.
+    pub fn add_ultravore(&mut self) {
+        let x = self.rng.next_range(520) as i32 + 20;
+        let y = self.rng.next_range(265) as i32 + 105;
+        let mut f = Fish::new_ultravore(x, y, &mut self.rng); // 8 draws
+        // Splash-in: vy from r%5+25 (25..29), vx 40.0 const, start y=40.
+        f.vy = f64::from(self.rng.next_range(5) + 25);
+        f.vx = 40.0;
+        f.y = 40.0;
+        f.widget_y = 40;
+        f.vy_damp_timer = self.rng.next_range(10) as i32 + 45;
+        self.ultravores.push(f);
+        // Shadow (type 2) ctor draw.
+        self.rng.next_range(5);
     }
 
     /// Slot 10: laser +1, cap 12 (`shop-bar.md#per-slot-behaviour`). No
@@ -2589,6 +2630,7 @@ impl Board {
                 .iter()
                 .chain(&self.carnivores)
                 .chain(&self.beetlemunchers)
+                .chain(&self.ultravores)
                 .map(|f| (f.widget_x, f.widget_y))
                 .collect()
         } else {
@@ -2605,13 +2647,16 @@ impl Board {
         // Rhubarb's flings (`0x004e7e5a`): vy and the damp timer.
         let ng = self.guppies.len();
         let nc = self.carnivores.len();
+        let nb = self.beetlemunchers.len();
         for &(f, vy) in &out.flings {
             let fish = if f < ng {
                 &mut self.guppies[f]
             } else if f < ng + nc {
                 &mut self.carnivores[f - ng]
-            } else {
+            } else if f < ng + nc + nb {
                 &mut self.beetlemunchers[f - ng - nc]
+            } else {
+                &mut self.ultravores[f - ng - nc - nb]
             };
             fish.vy = vy;
             fish.vy_damp_timer = 50;
@@ -2671,6 +2716,8 @@ impl Board {
             eaten: &mut Vec::new(),
             larvae: &[],
             larvae_eaten: &mut Vec::new(),
+            carnivores: &[],
+            carnivores_eaten: &mut Vec::new(),
             potions: &mut noses,
             star_hints: self.tank == 2 && self.level < 3,
             shots: &mut self.shots,
@@ -2904,6 +2951,8 @@ impl Board {
             eaten: &mut Vec::new(),
             larvae: &[],
             larvae_eaten: &mut Vec::new(),
+            carnivores: &[],
+            carnivores_eaten: &mut Vec::new(),
             potions: &mut noses,
             star_hints: self.tank == 2 && self.level < 3,
             shots: &mut self.shots,
@@ -2967,6 +3016,8 @@ impl Board {
                 eaten: &mut Vec::new(),
                 larvae: &self.larvae,
                 larvae_eaten: &mut larvae_eaten,
+                carnivores: &[],
+                carnivores_eaten: &mut Vec::new(),
                 potions: &mut noses,
                 star_hints: false,
                 shots: &mut self.shots,
@@ -2994,6 +3045,57 @@ impl Board {
         for s in stage_ups {
             self.on_stage_up(s);
         }
+        // Ultravores (`+0xd4`) after beetlemunchers. They read the
+        // carnivore list for prey. `static`.
+        {
+            let mut carnivores_eaten = Vec::new();
+            let mut ultra_world = World {
+                foods: &mut self.foods,
+                coins: &mut self.coins,
+                rng: &mut self.rng,
+                global: &mut self.global_rng,
+                clock: self.clock,
+                sample_last: &mut self.sample_last,
+                sample_stamps: &mut self.sample_stamps,
+                sounds: &mut self.sounds,
+                stage_ups: &mut Vec::new(),
+                message: &mut self.message,
+                hints: &mut self.hints,
+                tutorial: self.tutorial,
+                dead_fish: &mut new_dead,
+                guppies: &[],
+                eaten: &mut Vec::new(),
+                larvae: &[],
+                larvae_eaten: &mut Vec::new(),
+                carnivores: &self.carnivores,
+                carnivores_eaten: &mut carnivores_eaten,
+                potions: &mut noses,
+                star_hints: false,
+                shots: &mut self.shots,
+                artifacts: &mut self.artifacts,
+                song: self.song,
+                shelter: self.shelter,
+                lure: self
+                    .fish_pets
+                    .iter()
+                    .find(|f| f.kind == crate::fish::FishKind::Gumbo)
+                    .map(|f| (f.widget_x, f.widget_y)),
+                fed: false,
+            };
+            for f in &mut self.ultravores {
+                f.update(env, &mut ultra_world);
+            }
+            self.fed |= ultra_world.fed;
+            #[allow(clippy::drop_non_drop)]
+            drop(ultra_world);
+            // Mark eaten carnivores (slot 87: removed, no corpse).
+            for i in carnivores_eaten {
+                self.carnivores[i].dead = true;
+                self.carnivores[i].eaten = true;
+            }
+        }
+        // Dead ultravores leave a kind-6 corpse (ultravore.md#death).
+        self.ultravores.retain(|f| !f.dead);
         // Breeders (`+0xc0`) after beetlemunchers/ultravores in z-order.
         // Breeders use the current food widget for steer_to and eat_check.
         // `traced` (tank4-1_full_01, tick 4574 steer / tick 2297 eat).
@@ -3026,11 +3128,13 @@ impl Board {
             .guppies
             .iter()
             .chain(&self.carnivores)
+            .chain(&self.ultravores)
             .filter(|f| f.dead)
             .filter_map(|f| f.missile)
             .collect();
         self.guppies.retain(|f| !f.dead);
         self.carnivores.retain(|f| !f.dead);
+        self.ultravores.retain(|f| !f.dead);
         for id in orphans {
             if let Some(m) = self.missiles.iter().position(|m| m.kind == 0 && m.id == id) {
                 self.explode_missile(m);
@@ -3068,6 +3172,7 @@ impl Board {
                 .iter()
                 .chain(&self.carnivores)
                 .chain(&self.beetlemunchers)
+                .chain(&self.ultravores)
                 .chain(&stand_ins)
                 .collect();
             let prey_mask: Vec<bool> = prey.iter().map(|f| sheltered(f)).collect();
@@ -3238,11 +3343,7 @@ impl Board {
                     widget_y: m.widget_y,
                     target: if m.kind == 0 {
                         self.missile_target(m.id).map(|(c, j)| {
-                            let f = if c {
-                                &self.carnivores[j]
-                            } else {
-                                &self.guppies[j]
-                            };
+                            let f = self.fish_by_list(c, j);
                             (f.widget_x, f.widget_y)
                         })
                     } else {

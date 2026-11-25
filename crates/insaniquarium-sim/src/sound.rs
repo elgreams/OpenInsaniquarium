@@ -55,6 +55,11 @@ pub enum Sound {
     Guffaw,
     Missle,
     Interfer,
+    /// `SOUND_SPLASHBIG` (`0x140`): Ultravore purchase splash. `static`
+    /// (the spec cites `0x13c` but that is SONAR; `0x140` is from the
+    /// alphabetical manifest order: SPLASH3 `0x13f` < SPLASHBIG < TAPGLASS
+    /// `0x141`).
+    SplashBig,
 }
 
 impl Sound {
@@ -112,6 +117,7 @@ impl Sound {
             Sound::Guffaw => 0x123,
             Sound::Missle => 0x128,
             Sound::Interfer => 0x127,
+            Sound::SplashBig => 0x140,
         }
     }
 
@@ -135,7 +141,8 @@ impl Sound {
             | Sound::Hatch
             | Sound::TapGlass
             | Sound::Guffaw
-            | Sound::Interfer => None,
+            | Sound::Interfer
+            | Sound::SplashBig => None,
             s => Some(s.sample_id()),
         }
     }
@@ -193,6 +200,7 @@ impl Sound {
             Sound::Guffaw => "SOUND_GUFFAW",
             Sound::Missle => "SOUND_MISSLE",
             Sound::Interfer => "SOUND_INTERFER",
+            Sound::SplashBig => "SOUND_SPLASHBIG",
         }
     }
 
