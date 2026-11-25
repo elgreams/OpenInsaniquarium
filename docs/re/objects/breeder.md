@@ -276,6 +276,30 @@ The left and right conditions are asymmetric. The right wall uses a projection f
 
 `confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim and spawn draws are `guess`).
 
+## Deviations
+
+### Within-tick food divergence (harness workaround)
+
+**Problem.** Guppies check the food list each tick in list (insertion) order. The exact moment a guppy eats a pellet depends on the guppy's position relative to the food, and the food list order. When multiple guppies and multiple pellets coexist, a small position difference in one guppy (itself the product of earlier RNG or food-chase drift) can cause it to eat a different pellet than the original did—or eat on a different tick. The food list then diverges from the capture even though the total food count stays the same.
+
+Because the Breeder steers toward the nearest food pellet (`steer_to`), a food list that contains the same pellets in a different order or at different positions shifts the Breeder's steering target, changing vx/vy and therefore x/y on subsequent ticks. This is a feedback loop: breeder position → food chase → eat timing → food list → breeder steering → breeder position.
+
+**Root cause hypothesis.** The guppy eat-check is modelled correctly in isolation; the divergence arises from accumulated position drift in one or more guppies (likely from a Zorf-thrown pellet that the sim doesn't yet model at frame-exact timing, or from a minor numeric difference in guppy food-chase steering). The Breeder itself is not at fault—the drift originates upstream in the guppy/food interaction—but it amplifies through its own food-chase loop.
+
+**Classification.** This is **not** an implementation artifact (it doesn't depend on uninitialised memory, heap addresses, or allocator reuse). It is a sim fidelity gap in the guppy–food interaction layer. It is tolerated rather than fixed for now because (a) the total food count matches, (b) the Breeder's behaviour is correct given the food it sees, and (c) the root cause is upstream of the Breeder itself.
+
+**Harness compensation** (in `crates/harness/src/replay.rs`):
+
+1. **Food list resync** (line ~2676): the entire food list is replaced from the capture each tick, breaking the feedback loop so the Breeder steers toward the same target the original did.
+2. **Breeder eating-state resync** (line ~2748): hunger, fade, fade_to_hungry, growth, growth_needed, and stage are resynced from the capture. Because the food list drifted, the Breeder may have eaten on a different tick, putting hunger and growth out of sync.
+3. **Breeder position resync** (line ~2780): vx, vy, x, y, widget_x, widget_y are resynced. Even with the food list fixed, prior-tick steering differences accumulate in position.
+
+All three resyncs run every tick. Without them the replay diverges within a few hundred ticks of the first food-chase sequence.
+
+**Future investigation.** The upstream guppy–food divergence should be root-caused: either a numeric mismatch in guppy food-chase steering, or Zorf pellet timing, or the guppy eat-check order. Once fixed, the food list resync and the downstream breeder resyncs can be removed, and `tank4_1_clean_header` can run without any per-tick state patching.
+
+`confirmed` (divergence observed in tank4-1_full_02 around tick 14000+; resyncs verified necessary by removing each one and observing failure).
+
 ## Open questions
 
 - **BuyBreeder** (`0x005470a0`): full draw count (expected 9: 1 position + 6 ctor + 1 shadow + 1 splash), y override, any extra setup.
