@@ -538,20 +538,6 @@ fn tank4_1_clean_header() {
     if let Some(d) = diff(&rng_only(&expected), &rng_only(&actual)) {
         eprintln!("{name}: first RNG divergence: {d}");
     }
-    // DIAG: print breeder state around the first divergence tick.
-    let diag_ticks = [17015u32, 17016, 17017, 17018];
-    for tick in diag_ticks {
-        let e_br = expected.snapshots.iter().find(|s| s.tick == tick)
-            .and_then(|s| s.state.get("breeders"))
-            .and_then(|v| v.as_array())
-            .and_then(|a| a.first());
-        let a_br = actual.snapshots.iter().find(|s| s.tick == tick)
-            .and_then(|s| s.state.get("breeders"))
-            .and_then(|v| v.as_array())
-            .and_then(|a| a.first());
-        if let Some(e) = e_br { eprintln!("DIAG expected tick {tick}: {e}"); }
-        if let Some(a) = a_br { eprintln!("DIAG actual   tick {tick}: {a}"); }
-    }
     if let Some(d) = diff(&expected, &actual) {
         panic!("{name}: {d}");
     }

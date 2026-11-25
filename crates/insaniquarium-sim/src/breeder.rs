@@ -435,18 +435,18 @@ impl Breeder {
         {
             self.vx += i;
         }
-        // Y thresholds: asymmetric, with a 1-pixel dead zone at fy == ty.
+        // Y thresholds: asymmetric, with a 6-pixel dead zone.
         // Far-down (breeder below food): fy > ty + 1 (threshold 1).
         // Far-up (breeder above food): fy < ty - 11 (threshold 11).
         // Near-down: ty < fy ≤ ty + 1.
-        // Near-up: ty - 11 ≤ fy < ty - 1 (dead zone at fy ∈ {ty-1, ty}).
+        // Near-up: ty - 11 ≤ fy < ty - 5 (dead zone at fy ∈ [ty-5, ty]).
         //
         // The guppy uses 6 / 6 / 0 / 0 (symmetric, no dead zone).
         //
-        // `static` (tick 14238 of tank4-1_full_02: fy == ty - 1 with
-        // inline food sync must NOT steer, constraining the near-up
-        // condition; tick 14241 gap -11 is near-up, so far-up threshold
-        // must be > 11 — 11 is the smallest consistent value).
+        // `confirmed` (tank4-1_full_02: tick 14238 fy == ty - 1 must NOT
+        // steer; tick 14241 gap -11 is near-up → far-up threshold > 11;
+        // tick ~17014 gap 6 fires near-up; tick 17017 gap 5 must NOT
+        // steer → near-up threshold is 5, dead zone [ty-5, ty]).
         if fy > ty + 1 {
             if dcap < self.vy {
                 self.vy -= fd;
@@ -459,7 +459,7 @@ impl Breeder {
             if dcap < self.vy {
                 self.vy -= nd;
             }
-        } else if fy < ty - 1 && ucap > self.vy {
+        } else if fy < ty - 5 && ucap > self.vy {
             self.vy += nu;
         }
     }

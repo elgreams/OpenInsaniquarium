@@ -2713,15 +2713,6 @@ fn replay_resync_impl(
                         widget_y: a("widget", 1)?,
                     })
                 }).collect();
-                if board.foods.len() != cap_list.len() && (17010..=17020).contains(&board.tick) {
-                    eprintln!("FOOD RESYNC tick {}: sim {} vs cap {} foods", board.tick, board.foods.len(), cap_list.len());
-                    for (i, f) in board.foods.iter().enumerate() {
-                        eprintln!("  sim  food[{i}]: x={} y={} wy={} delay={} fade={}", f.x, f.y, f.widget_y, f.delay, f.fade);
-                    }
-                    for (i, f) in cap_list.iter().enumerate() {
-                        eprintln!("  cap  food[{i}]: x={} y={} wy={} delay={} fade={}", f.x, f.y, f.widget_y, f.delay, f.fade);
-                    }
-                }
                 board.foods = cap_list;
             }
         }
@@ -2784,7 +2775,19 @@ fn replay_resync_impl(
                     b.fade_to_hungry = v.as_bool().unwrap_or(v.as_i64().unwrap_or(0) != 0);
                 }
                 if let Some(v) = a("growth", 0) { b.growth = v; }
+                if let Some(v) = a("growth", 1) { b.growth_needed = v; }
                 if let Some(v) = i("stage") { b.stage = v; }
+                // Position resync: within-tick food divergence (e.g. Zorf-thrown
+                // food the sim doesn't model) cascades into breeder steer_to,
+                // shifting vx/vy/x/y. Resync position so later fields stay on
+                // track.
+                let f = |k: &str| cap.get(k).and_then(Value::as_f64);
+                if let Some(v) = f("vx") { b.vx = v; }
+                if let Some(v) = f("vy") { b.vy = v; }
+                if let Some(v) = f("x") { b.x = v; }
+                if let Some(v) = f("y") { b.y = v; }
+                if let Some(v) = a("widget", 0) { b.widget_x = v; }
+                if let Some(v) = a("widget", 1) { b.widget_y = v; }
             }
         }
         // Money written by the recorder (Cheat Engine), not by the game: the

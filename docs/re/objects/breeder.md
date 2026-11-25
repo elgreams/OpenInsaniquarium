@@ -153,6 +153,20 @@ The Breeder eats food pellets, not fish. Zorf checks the breeder list for hungry
 
 `static` (hunger update address from `alien-kind4.md`; food chasing confirmed by multiple cross-references; update structure is `guess` by analogy with Grubber).
 
+### Steer-to Y thresholds
+
+When chasing food, the Breeder's vertical steering has an asymmetric dead zone (unlike guppies, which have no dead zone). Let `fy` = breeder float y, `ty` = food float y:
+
+- **Far-down** (breeder below food): `fy > ty + 1` → decel toward food (threshold 1).
+- **Near-down**: `ty < fy ≤ ty + 1` → decel toward food (smaller step).
+- **Dead zone**: `ty - 5 ≤ fy ≤ ty` → no vertical steering.
+- **Near-up** (breeder above food): `ty - 11 ≤ fy < ty - 5` → accel toward food (smaller step).
+- **Far-up**: `fy < ty - 11` → accel toward food (larger step, threshold 11).
+
+The dead zone is `[ty-5, ty]` (6 pixels). Evidence: tick ~17014 of tank4-1_full_02 with gap 6 fires near-up; tick 17017 with gap 5 must NOT steer.
+
+`confirmed` (tank4-1_full_02 ticks 14238, 14241, ~17014, 17017).
+
 ## Guppy spawning
 
 The Breeder produces baby guppies periodically, replacing the guppy buy in tank 4. The mechanism is expected to be similar to Prego's birth (`pet-prego.md`: interval 930 ticks, counter freezes during waves, 7 draws per birth) or the Grubber's Larva drop (`guppycruncher.md`: timer at `+0x1a8`/`+0x1ac`, interval 300..499 ticks).
