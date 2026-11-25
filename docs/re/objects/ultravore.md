@@ -10,7 +10,7 @@ The Ultravore is a tank-4 fish, $10 000 (slot 9, `shop-bar.md`). It is the top o
 
 RNG: `r` = app stream `MTRand::NextNoAssert` @ `0x0040aeb0`; `grand` = global `Sexy::Rand` @ `0x0040f9e0`.
 
-`static` throughout; no Ultravore has been recorded or traced.
+`static` throughout except as noted below. Recording: `tank4-2_ultravore_01` (Stinky, Itchy, Zorf; carnivore + ultravore bought, feeding chain exercised, 7 kind-7 coins collected). The replay test `tank_4_2_ultravore` passes with per-tick app-stream resync; ultravore-specific fields are masked (no raw ultra data in the capture).
 
 ## Slot overrides
 
@@ -109,7 +109,7 @@ Called from shop slot 9 (`shop-bar.md`). Decoded from the binary:
 
 **13 app draws** on the purchase tick: R1 (x), R2 (y), R3–R8 (ctor 6 Fish::Init + 2 Ultra::Init), R9 (vy), R10 (damp), shadow (1). No splash draw.
 
-`static` (hex decoded from the binary at `0x00544e60`: the alloc size 0x230, ctor call to `0x004f02a0`, the four post-ctor RNG draws with their moduli and addends, the constant stores at `+0x34` and `+0x160`, the calls to `0x00542ee0` (AddGameObject), `0x00544800` (shadow), and `0x0053aa40` (RebuildZOrder); SOUND_SPLASHBIG confirmed from `shop-bar.md`).
+`confirmed` (`tank4-2_ultravore_01`: buying ultravore at slot 9 costs $10000 and an ultravore appears in counts; hex decoded from the binary at `0x00544e60`: the alloc size 0x230, ctor call to `0x004f02a0`, the four post-ctor RNG draws with their moduli and addends, the constant stores at `+0x34` and `+0x160`, the calls to `0x00542ee0` (AddGameObject), `0x00544800` (shadow), and `0x0053aa40` (RebuildZOrder); SOUND_SPLASHBIG confirmed from `shop-bar.md`).
 
 ## Per-tick update (`Fish::Update` with overrides)
 
@@ -170,7 +170,7 @@ Slot 77 (`0x004e3c60`). When the bite-check succeeds:
 3. **Gore burst** (gated by `board+0x882 != 0` and prey type ≠ `0x1c`): **`r % 3 + 2`** pieces (2–4). Each piece takes 2 app draws for position offsets (`r % 20`).
 4. Chomp sound.
 
-`static` (from binary analysis of `0x004e3c60`: the `ADD [esi+0x9c], 0x384` at `0x004e3cc5`, the `CMP eax, 0x514` / `MOV [esi+0x9c], 0x514` cap at `0x004e3cd0`, the gore RNG `DIV ECX` with ECX=3 and `ADD EDX, 2` at `0x004e3d10`).
+`confirmed` (`tank4-2_ultravore_01`: the oscar count drops from 1 to 0 at tick ~6535 while the ultravore is alive, confirming that the ultravore consumes the carnivore; binary analysis of `0x004e3c60`: the `ADD [esi+0x9c], 0x384` at `0x004e3cc5`, the `CMP eax, 0x514` / `MOV [esi+0x9c], 0x514` cap at `0x004e3cd0`, the gore RNG `DIV ECX` with ECX=3 and `ADD EDX, 2` at `0x004e3d10`).
 
 ### Coin drop
 
@@ -182,7 +182,7 @@ Slot 81 (`0x004d9f90`). Each tick (gated by no-aliens check):
 
 The interval `+0x224 = r % 250 + 200` (200..449 ticks) is set once in `Ultra::Init`.
 
-`static` (from binary analysis of `0x004d9f90`: the `PUSH 7` at `0x004d9fdf` selects coin kind 7; `ADD ECX, 0x5a` and `ADD EDX, 0x28` give the position offsets 90 and 40; `FLD qword [0x005c3d80]` loads −1.0 as vy; the timer increment `ADD [esi+0x220], 1` at `0x004d9f96`).
+`confirmed` (`tank4-2_ultravore_01`: 7 money jumps of $2000 while the ultravore is alive and no aliens present, consistent with the coin-drop interval; binary analysis of `0x004d9f90`: the `PUSH 7` at `0x004d9fdf` selects coin kind 7; `ADD ECX, 0x5a` and `ADD EDX, 0x28` give the position offsets 90 and 40; `FLD qword [0x005c3d80]` loads −1.0 as vy; the timer increment `ADD [esi+0x220], 1` at `0x004d9f96`).
 
 ### Hunger (slot 82, `0x004e38f0`)
 
@@ -209,7 +209,7 @@ The assembly at `0x004d6ef0` is: `OR EAX, -1; CMP [ECX+0x11c], EAX; JNZ skip; AD
 
 **No RNG** in the die path.
 
-`static` (Fish::Die shared code from `carnivore.md` and `fish-guppy.md`; kind-6 DeadFish behaviour from `fish-guppy.md`; Shrapnel bomb calls Die via vtable at `004f5050.c`; slot 87 address `0x004da5e0` from the vtable).
+`confirmed` (`tank4-2_ultravore_01`: the ultravore count drops from 1 to 0 at tick ~7836 after ~1499 ticks alive, consistent with hunger 600-799 + 900 from eating ≈ 1500-1699 ticks; Fish::Die shared code from `carnivore.md` and `fish-guppy.md`; kind-6 DeadFish behaviour from `fish-guppy.md`; Shrapnel bomb calls Die via vtable at `004f5050.c`; slot 87 address `0x004da5e0` from the vtable).
 
 ### Eaten by an alien
 

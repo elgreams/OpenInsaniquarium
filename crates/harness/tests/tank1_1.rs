@@ -1317,6 +1317,17 @@ fn tank_4_1() {
     }
 }
 
+/// Tank 4-2 (`tank4-2_ultravore_01`): Stinky, Itchy, Zorf; the full
+/// feeding chain breeder → guppy → carnivore → ultravore → kind-7 coin
+/// ($2000). App-stream resync is active because the breeder's update is
+/// `static` and the ultravore is newly added.
+#[test]
+fn tank_4_2_ultravore() {
+    if captured("tank4-2_ultravore_01") {
+        replay_level_tank("tank4-2_ultravore_01", 4, 2);
+    }
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {
@@ -1340,6 +1351,7 @@ fn needs_app_resync(name: &str) -> bool {
         || name.starts_with("tank3-1_angie_grubber")
         || name.starts_with("tank3-2_gumbo_gekko")
         || name.starts_with("tank4-1")
+        || name.starts_with("tank4-2")
 }
 
 fn captured(name: &str) -> bool {

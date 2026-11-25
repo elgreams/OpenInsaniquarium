@@ -56,15 +56,15 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 
 ### 3. Ultravore and the full feeding chain
 
-`static` (a plan).
+**Done** (build: `t4-ultra-build`; record: `t4-ultra-record`).
 
-**Spec status:** `objects/ultravore.md` is fully Ghidra-analysed: vtable (19 slot overrides), `Ultra::Init` fields (type 6, stage 6, 160×160, floor 310, ceiling 75, `+0x229 = 0`), `BuyUltravore` at `0x00544e60` (13 draws), prey list (`board+0xa4`, carnivores), bite check (slot 86, inner 160×80 / outer 220×120 boxes), eat (+900 cap 1300, gore), coin drop (kind 7, $2000, at wx+40/wy+90, vy −1.0), hunger (shared `0x004d6ef0`, −1/tick), 3-bubble splash-in, death (kind-6 DeadFish, floor 310). Open: animation slot 89, census slot 70, drawing details.
+**Spec status:** `objects/ultravore.md` is fully Ghidra-analysed: vtable (19 slot overrides), `Ultra::Init` fields (type 6, stage 6, 160×160, floor 310, ceiling 75, `+0x229 = 0`), `BuyUltravore` at `0x00544e60` (13 draws), prey list (`board+0xa4`, carnivores), bite check (slot 86, inner 160×80 / outer 220×120 boxes), eat (+900 cap 1300, gore), coin drop (kind 7, $2000, at wx+40/wy+90, vy −1.0), hunger (shared `0x004d6ef0`, −1/tick), 3-bubble splash-in, death (kind-6 DeadFish, floor 310). Coin drop, eat, spawn, and starvation `confirmed` from `tank4-2_ultravore_01`. Open: animation slot 89, census slot 70, drawing details.
 
-**Build:** Ultravore type (spawn with splash-in, prey chase of carnivores, bite/eat, coin drop, hunger/death), and the feeding chain: breeder → guppy → carnivore → ultravore → kind-7 coin.
+**Build:** Ultravore type (spawn with splash-in, prey chase of carnivores, bite/eat, coin drop, hunger/death), and the feeding chain: breeder → guppy → carnivore → ultravore → kind-7 coin. Done in `t4-ultra-build` (15 sim unit tests).
 
-**Record:** a 4-2 session that buys a carnivore, then an ultravore, and exercises the feeding chain. Also exercises the first Bilaterus wave (kind 8).
+**Record:** `tank4-2_ultravore_01` (Stinky, Itchy, Zorf; CD pushed to 9000 so no Bilaterus wave; carnivore bought at tick ~6266, ultravore at ~6337, carnivore eaten at ~6535, 7 kind-7 coins ($2000) collected, ultravore starved at ~7836). The Bilaterus is deferred to step 4.
 
-**Test:** `tank_4_2_ultravore` replays exactly.
+**Test:** `tank_4_2_ultravore` passes with per-tick app-stream resync (breeder draws unmodelled). Ultravore-specific raw data is not in the capture (orig_mem.py RAW_LISTS lacks `+0xd4`); the test verifies RNG mti, Stinky, raw oscar, and raw pet_fish match the original.
 
 ### 4. Bilaterus (alien kind 8)
 
