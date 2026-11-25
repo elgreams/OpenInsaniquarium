@@ -61,7 +61,7 @@ Inferred from the Grubber's field layout (both are direct `GameObject` subclasse
 | `+0x180` | double | **divisor** {2.0, 1.8, 1.6} | Die decomp reads; ctor Draw #2 sets via `r % 3` |
 | `+0x1a0` | int | **stage / sub-kind** | dead fish kind = `+0x1a0 + 10`; Angie revival passes `kind − 10` as stage |
 | `+0x1a4` | int | **growth counter** | set to 2 at level start (`level-start.md`) |
-| `+0x1a8` | int | **growth_needed** | ctor Draw #4: `(r & 1) + 4` (4–5); redrawn `r % 5 + 4` (4–8) on stage advance. `confirmed` |
+| `+0x1a8` | int | **growth_needed** | ctor Draw #4: `(r & 1) + 4` (4–5); redrawn `(r & 7) + 4` (4–11) on stage advance (deduced from two data points; `% 5 + 4` ruled out by observed value 9 at tick 14972). `traced (tank4_1_clean_header)` |
 | `+0x1ac` | int | **pulse_timer** | 0 → 9 on stage advance, decrements 1/tick. `confirmed` |
 | `+0x1b0` | int | **swim mode** | ctor Draw #5: `r % 10` (0–9); rerolled every 21 ticks. `confirmed` |
 | `+0x1b4` | int | **mode_timer** | increments 1/tick. `confirmed` |

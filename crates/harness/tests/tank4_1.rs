@@ -469,16 +469,10 @@ fn tank4_1_clean_header() {
             .is_some_and(|a| a.is_empty());
         if remove_breeders {
             s.state.remove("breeders");
-        } else if let Some(serde_json::Value::Array(brs)) = s.state.get_mut("breeders") {
-            for br in brs {
-                if let Some(obj) = br.as_object_mut() {
-                    // Keep all fields — no masking.
-                    // Eating-state fields (hunger, fade, fade_to_hungry,
-                    // growth, stage) are resynced in the replay loop.
-                    let _ = obj;
-                }
-            }
         }
+        // Non-empty breeders: keep all fields (no masking).
+        // Eating-state fields (hunger, fade, fade_to_hungry,
+        // growth, stage) are resynced in the replay loop.
         if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
             raw.remove("grubber");
             raw.remove("breeder");
