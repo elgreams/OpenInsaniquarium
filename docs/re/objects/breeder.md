@@ -245,23 +245,28 @@ The sprite sheet is expected to be **`IMAGE_BREEDER`** (80×80 cels). The draw f
 
 `guess` (sprite sheet name and layout inferred by analogy; no draw function examined).
 
-### Draw-side deceleration (`Breeder::Draw` @ `0x004dce10`)
+### Wall deceleration (in `Breeder::Update` @ `0x004f4180`, `0x4f4f60`–`0x4f4fd1`)
 
-After Update integrates position, Draw checks projected positions against boundaries and eases velocity, re-integrating from the pre-integration position.
+**Correction.** Earlier versions of this spec (and `breeder.rs`) put this in "`Breeder::Draw` @ `0x004dce10`". Ghidra shows that `0x004dce10` is not Draw. It is a field-by-field sync/serialise virtual (`vfunction81`): it calls the GameObject base, then `0x005030a0`/`0x00503010` on each field, with a version check (`> 0x35`) on the last one. The wall deceleration is in **Update**, after the position clamps and before the animation helper (`0x004dd000`) and the integration. The 21-tick swim-mode reroll (`+0x1b8 > 20` → `r % 10`, `r % 9 + 1`) is also in Update, at `0x4f4c5d`, not in a Draw function.
 
-**X walls** (step 0.1, `vx > 0.1` guard):
-- Left wall: `self.x < 10.0` (post-integration float) and `vx < −0.1` → `vx += 0.1`.
-- Right wall: `x_pre + vx > 540.0` (pre-integration float + full velocity) and `vx > 0.1` → `vx -= 0.1`.
+Order at the end of Update, after swim/food steering and the damp/drift steps:
 
-The left and right conditions are asymmetric. The right wall uses a projection from the clamped position (`x_pre`) plus the full velocity (not divided by divisor), while the left wall uses the already-integrated float position. Three data points constrain the right-wall form: at tick 14976 (`x_pre=536.3, vx=4.0`, must fire), at tick 15006 (`vx≈1.0`, must fire even with float-imprecise vx), and at tick 15737 (`x_pre=534.3, vx=4.1`, must NOT fire).
+1. Clamp `x` to `[+0x194, +0x19c]` = `[10, 540]`, and `y` to `≤ +0x190` = 370 and (unless flung upward) `≥ +0x198` = 95.
+2. If `y ≤ +0x198` and mode is −1: re-roll the mode (`r % 9 + 1`).
+3. **Right wall:** `x > (int)(+0x19c − 5)` (= 535, compared as a double) **and** `vx > 0.1` → `vx −= 0.1`.
+4. **Left wall:** `x < 15.0` (constant at `0x596578`) **and** `vx < −0.1` (`0x596788`) → `vx += 0.1` (`0x5c3cd0`).
+5. `0x004dd000` (facing/turn animation; no position or velocity change).
+6. Integrate: `x += vx / d`, `y += vy / d` (`d` = `+0x180`, or 0.3/0.8 under the slow-motion flags `+0x6e`/`+0x70`); set the widget position.
 
-`traced` (tank4-1_full_01, ticks 1960–1985 left, 2760+ right; tank4-1_full_02 ticks 14976, 15006, 15737).
+The two wall checks are **separate `if`s and symmetric**. Both use the clamped, not yet integrated `x` (with a 5-pixel margin inside the clamp) and the post-steering `vx`. Each fires at most once per tick. The left margin is a literal 15.0 and the right one is derived from the `+0x19c` bound, but with bounds 10/540 the two are mirror images.
 
-**Y floor** (step 0.5):
-- Fires when the floor clamp was active (`y_pre >= 370.0`) and `vy > 4.5` → `vy -= 0.5`, re-integrate from `y_pre`.
-- Distinguished from a projection check by tick 15711 (vy=4.7 but y≈365, floor not clamped, no decel) vs tick 15713 (vy=4.7, floor clamped, decel fires). Tick 15714 (vy=4.2 ≤ 4.5, floor clamped, no decel) constrains the threshold.
+The earlier capture-fitted asymmetric form (left: integrated `x < 10`; right: `x_pre + vx > 540`) only approximated this. Offline check against every tick of `tank4-1_full_02` where the breeder's clamped `x` is within 20 px of a wall and the damp timer is 0 (1047 ticks). The observed `vx` change must be one steering step in {0, ±0.05, ±0.2, ±0.5, ±1.0, ±1.3, ±2.0} plus the wall step. The Ghidra form explains all 1047 ticks. The fitted form misses tick 17130, and no wall decel at all misses 284. The right-wall data points the fitted form was built on agree: 14976 (`x = 536.3 > 535`, fires) and 15737 (`x = 534.3 < 535`, does not fire).
 
-`static` (deduced from tank4-1_full_02 ticks 15711–15714).
+`confirmed` for both the left wall and the right wall (Ghidra `0x4f4f60`–`0x4f4fd1`; constants 15.0, −0.1 and 0.1 read from the PE; fits all 1047 near-wall ticks of tank4-1_full_02 in an offline check). Not yet `traced`: `breeder.rs` still has the fitted form, and switching it over and replaying is a follow-up.
+
+**No Y-floor deceleration.** Update has no `vy` step tied to the floor. The earlier "floor decel" (`y_pre ≥ 370 && vy > 4.5 → vy −= 0.5`) was fitted to tank4-1_full_02 tick 15716, where `vy` goes 4.7 → 4.2 as `y` reaches the clamp. That is a food-chase steering tick (hunger 200 < 500; the mode timer `+0x1b4` wraps 3 → 1), and the food-chase Y steering has a −0.5 step (`0x5c3c20`, near-down band `food_y + 20 < y + 40 ≤ food_y + 25`, guarded by `vy > −3.0`) that would produce it. The food position at that tick was not checked. The floor is handled by the clamp alone. `static` (absence read from Ghidra; the explanation of tick 15716 is not replayed).
+
+The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+0x190` = 370 in the captures). `static`.
 
 ## RNG summary
 

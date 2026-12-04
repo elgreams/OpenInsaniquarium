@@ -54,6 +54,8 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 
 **Test:** `tank_4_1` replays the recording. The sim diverges at tick 2299 (`growth_needed=7` vs expected 8) because the breeder ctor consumes **10 app-RNG draws**, not the 5 previously guessed by Grubber analogy. This 5-draw deficit from level start shifts the app-RNG stream. Fix: enable per-tick app resync for the replay (short-term) and implement the correct 10 ctor draws (long-term). Full accounting in `sim/tank4-rng-trace.md`.
 
+**Wall deceleration (2026-12-04).** Ghidra shows that the breeder's wall decel is in Update (`0x4f4f60`–`0x4f4fd1`): two separate, symmetric checks on the clamped, not yet integrated x (`x > 535 && vx > 0.1 → vx −= 0.1`; `x < 15 && vx < −0.1 → vx += 0.1`). There is no floor decel. `0x004dce10` (the "Draw" cited before) is a sync routine. The Ghidra form fits all 1047 near-wall ticks of `tank4-1_full_02` offline; the fitted asymmetric form in `breeder.rs` misses tick 17130. `confirmed`; switching the sim over is a follow-up (`objects/breeder.md`, "Wall deceleration").
+
 ### 3. Ultravore and the full feeding chain
 
 **Done** (build: `t4-ultra-build`; record: `t4-ultra-record`).

@@ -289,6 +289,12 @@ impl Breeder {
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
 
+        // NOTE: capture-fitted approximation. Ghidra shows the original
+        // does this in Update before integrating, with symmetric checks and
+        // no Y-floor step (`0x004dce10` is not Draw); see
+        // docs/re/objects/breeder.md ("Wall deceleration"). Kept until a
+        // replay verifies the switch.
+        //
         // Draw-side deceleration (`Breeder::Draw` @ `0x004dce10`):
         // after Update integrates, Draw checks projected positions against
         // boundaries and eases velocity, re-integrating from pre values.
