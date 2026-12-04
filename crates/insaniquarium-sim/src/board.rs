@@ -899,12 +899,21 @@ impl Board {
                 self.food_lockout = 0;
             }
         }
+        // Breeders are above the guppies in z-order and drop food through
+        // the same kind of handler (`0x004e4870`, breeder.md#clicking).
+        if let Some(i) = self.breeders.iter().rposition(|b| {
+            (0..80).contains(&(x - b.widget_x)) && (0..80).contains(&(y - b.widget_y))
+        }) {
+            let b = &self.breeders[i];
+            return self.click_fish((b.widget_x, b.widget_y), (b.x, b.y), x, y);
+        }
         // Guppies are next in z-order (the last one on top): a click on one
         // drops food through its own handler (food.md#clicking-on-a-guppy).
         if let Some(i) = self.guppies.iter().rposition(|f| {
             (0..80).contains(&(x - f.widget_x)) && (0..80).contains(&(y - f.widget_y))
         }) {
-            return self.click_guppy(i, x, y);
+            let f = &self.guppies[i];
+            return self.click_fish((f.widget_x, f.widget_y), (f.x, f.y), x, y);
         }
         if !(31..=586).contains(&x) || !(61..=399).contains(&y) || self.food_lockout > 0 {
             return ClickResult::Ignored;
@@ -921,17 +930,23 @@ impl Board {
     }
 
     /// `Fish` mouse-down (slot 55 @ `0x004e4c10`, food.md#clicking-on-a-
-    /// guppy): drop food where the guppy was clicked; a click on its body
-    /// makes the pellet inedible for a while.
-    fn click_guppy(&mut self, i: usize, x: i32, y: i32) -> ClickResult {
+    /// guppy), and the Breeder's copy of it (`0x004e4870`): drop food where
+    /// the fish was clicked; a click on its body makes the pellet inedible
+    /// for a while. Takes the fish's widget and float positions.
+    fn click_fish(
+        &mut self,
+        (wx, wy): (i32, i32),
+        (fx, fy): (f64, f64),
+        x: i32,
+        y: i32,
+    ) -> ClickResult {
         // No pellet while a missile (a Stanley ball) is in the tank
         // (`food.md#clicking-on-a-guppy-fish-mouse-down-slot-55-0x004e4c10`).
         if !self.missiles.is_empty() {
             return ClickResult::Ignored;
         }
-        let f = &self.guppies[i];
-        let (lx, ly) = (x - f.widget_x, y - f.widget_y);
-        let (ax, ay) = (f64::from(lx) + f.x, f64::from(ly) + f.y);
+        let (lx, ly) = (x - wx, y - wy);
+        let (ax, ay) = (f64::from(lx) + fx, f64::from(ly) + fy);
         if !(ax < 587.0 && ax > 30.0 && ay < 400.0 && ay > 60.0) {
             return ClickResult::Ignored;
         }
@@ -1189,17 +1204,21 @@ impl Board {
                 self.foods.remove(fi);
             }
             if let Some(stage) = out.stage_up {
-                // Stage advance: no GROW sound (confirmed by capture,
-                // only slurp plays). Shop reveals via on_stage_up.
-                // `traced` (tank4-1_full_01, tick 2299).
-                self.on_stage_up(stage);
-                // At stage 0→1 the spawn counter jumps to
-                // `board_clock − 35`, catching up to the number of
-                // ticks that have elapsed minus a 35-tick offset.
-                // `static` — single data point (901 = 936 − 35).
+                // The eat handler's stage-advance draws (`0x004e4600`),
+                // after the slurp draw: to stage 1 the threshold is redrawn
+                // `r % 5 + 5`; to stage 2 the spawn interval is redrawn
+                // `r % 200 + 500` and the threshold kept (breeder.md#eating).
+                let b = &mut self.breeders[i];
                 if stage == 1 {
-                    self.breeders[i].spawn_counter = self.clock - 35;
+                    b.growth_needed = self.rng.next_range(5) as i32 + 5;
+                    // The spawn counter starts at 900 (breeder.md#eating).
+                    b.spawn_counter = 900;
+                } else {
+                    b.spawn_interval = self.rng.next_range(200) as i32 + 500;
                 }
+                // No GROW sound (only slurp plays). Shop reveals via
+                // on_stage_up. `traced` (tank4-1_full_01, tick 2299).
+                self.on_stage_up(stage);
             }
             if let Some((gx, gy)) = out.spawn_guppy {
                 // The breeder spawns a baby guppy at its own widget

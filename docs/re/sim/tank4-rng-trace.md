@@ -118,12 +118,14 @@ Note: 3 + 43 + 935 + 189 + 3 + 0 − 1 = 1172. Cross-check: mti 7 + 1172 = 1179;
 
 ## The divergence
 
-At tick 2299, the breeder eats and stages up. The growth_needed re-draw is `next_range(5) + 4`:
+At tick 2299, the breeder eats and stages up. The growth_needed re-draw is `next_range(5) + 5` (Ghidra `0x4e47a8`; the `+ 4` written here before was wrong, see `objects/breeder.md#eating-and-growth-eat-handler-0x004e4600`):
 
 | | App MTI at re-draw | `next_range(5)` | `growth_needed` |
 |---|---|---|---|
-| Capture | 558 | 4 | **8** |
-| Sim | 558 ± N | 3 | **7** |
+| Capture | 558 | 3 | **8** |
+| Sim | 558 ± N | 2 | **7** |
+
+(The `next_range(5)` column was first worked back from the wrong `+ 4`; it is corrected here to match `+ 5`.)
 
 The sim's accumulated MTI drift (N) comes from the level-start breeder ctor: the sim assumes 5 draws (Grubber analogy), but the original uses **10**. This 5-draw deficit shifts every subsequent draw, so by tick 2299 the re-draw hits a different MT element.
 

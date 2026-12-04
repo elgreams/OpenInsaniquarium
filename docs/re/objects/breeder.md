@@ -26,10 +26,18 @@ RNG: `r` = app stream `MTRand::NextNoAssert` @ `0x0040aeb0`; `grand` = global `S
 
 ## Slot overrides
 
-The vtable address is not yet identified. Known function addresses from cross-references:
+The vtable is at `0x00597814` (slot offset `+N` at `0x597814 + N`). Known function addresses:
 
 | Function | Address | Source |
 |---|---|---|
+| Update | `0x004f4180` | vtable (Ghidra) |
+| Mouse-down (slot `+0xd8`) | `0x004e4870` | vtable (Ghidra) |
+| Eat handler (slot `+0x134`) | `0x004e4600` | vtable (Ghidra) |
+| Sync/serialise (`vfunction81`) | `0x004dce10` | Ghidra (see [Wall deceleration](#wall-deceleration-in-breederupdate--0x004f4180-0x4f4f60-0x4f4fd1)) |
+| Food chase / steering | `0x004f0880` | called from Update |
+| Find food | `0x004ee6b0` | called from the chase |
+| Eat check | `0x004ee850` | called from the chase |
+| Guppy spawn | `0x004f4030` | called from Update |
 | Die (with corpse) | `0x004dd5d0` | decomp `004dd5d0.c` |
 | Remove | `0x004dd530` | called from Die |
 | Re-creation (Angie) | `0x00547270` | `pet-angie.md` |
@@ -37,9 +45,9 @@ The vtable address is not yet identified. Known function addresses from cross-re
 | Level-start spawn | `0x005471e0` | `level-start.md` |
 | Hunger update | `0x004f1340` | `alien-kind4.md` |
 
-The full slot table (destructor, Update, Draw, mouse-down, census, eat, icon, sync) requires Ghidra access to the vtable.
+The rest of the slot table (destructor, Draw, census, icon) is not yet mapped.
 
-`static`.
+`static` (addresses read from the vtable in Ghidra; Update, eat and mouse-down are exercised by `tank4_1_clean_header`).
 
 ## Fields
 
@@ -61,12 +69,13 @@ Inferred from the Grubber's field layout (both are direct `GameObject` subclasse
 | `+0x180` | double | **divisor** {2.0, 1.8, 1.6} | Die decomp reads; ctor Draw #2 sets via `r % 3` |
 | `+0x1a0` | int | **stage / sub-kind** | dead fish kind = `+0x1a0 + 10`; Angie revival passes `kind − 10` as stage |
 | `+0x1a4` | int | **growth counter** | set to 2 at level start (`level-start.md`) |
-| `+0x1a8` | int | **growth_needed** | ctor Draw #4: `(r & 1) + 4` (4–5); redrawn `(r & 7) + 4` (4–11) on stage advance (deduced from two data points; `% 5 + 4` ruled out by observed value 9 at tick 14972). `traced (tank4_1_clean_header)` |
-| `+0x1ac` | int | **pulse_timer** | 0 → 9 on stage advance, decrements 1/tick. `confirmed` |
+| `+0x1a8` | int | **growth_needed** | ctor Draw #4: `(r & 1) + 4` (4–5); on the advance to stage 1 redrawn `r % 5 + 5` (5–9); kept on the advance to stage 2 (see [Eating and growth](#eating-and-growth)). `traced` (`tank4_1_clean_header`) |
+| `+0x1ac` | int | **pulse_timer** | set to 10 on stage advance (Ghidra), decrements 1/tick; the capture shows 9 after the same tick's decrement, which is what the sim stores. `confirmed` |
 | `+0x1b0` | int | **swim mode** | ctor Draw #5: `r % 10` (0–9); rerolled every 21 ticks. `confirmed` |
 | `+0x1b4` | int | **mode_timer** | increments 1/tick. `confirmed` |
 | `+0x1b8` | int | **reroll_timer** | 21-tick cycle. `confirmed` |
-| `+0x1d4` | int | **spawn timer** | ctor Draw #6: `r % 400 + 1000` (1000–1399) |
+| `+0x1d0` | int | **spawn counter** | guppy spawn counter (`0x004f4030`); set to 900 on the advance to stage 1 (`0x4e4787`). `traced` (`tank4_1_clean_header`) up to tick 15129 |
+| `+0x1d4` | int | **spawn interval** | ctor Draw #6: `r % 400 + 1000` (1000–1399); redrawn `r % 200 + 500` (500–699) on the advance to stage 2. `traced` (`tank4_1_clean_header`) up to tick 15129 |
 | `+0x1d8` | int | **vy-damp timer** | Rhubarb sets this to 50 (`pet-rhubarb.md`) |
 
 Fields `+0x1bc`..`+0x1d0` are unidentified; they may include spawn interval and other breeding-related state.
@@ -153,27 +162,42 @@ The Breeder eats food pellets, not fish. Zorf checks the breeder list for hungry
 
 `static` (hunger update address from `alien-kind4.md`; food chasing confirmed by multiple cross-references; update structure is `guess` by analogy with Grubber).
 
-### Steer-to Y thresholds
+### Food chase (`0x004f0880`, find `0x004ee6b0`, eat check `0x004ee850`)
 
-When chasing food, the Breeder's vertical steering has an asymmetric dead zone (unlike guppies, which have no dead zone). Let `fy` = breeder float y, `ty` = food float y:
+Same structure as the guppy's chase (`fish.md`), with the Breeder's 80×80 body:
 
-- **Far-down** (breeder below food): `fy > ty + 1` → decel toward food (threshold 1).
-- **Near-down**: `ty < fy ≤ ty + 1` → decel toward food (smaller step).
-- **Dead zone**: `ty - 5 ≤ fy ≤ ty` → no vertical steering.
-- **Near-up** (breeder above food): `ty - 11 ≤ fy < ty - 5` → accel toward food (smaller step).
-- **Far-up**: `fy < ty - 11` → accel toward food (larger step, threshold 11).
+- **Find food**: the nearest edible pellet (delay 0, not kind 2) by squared distance between the food's `widget + 20` and the breeder's `(x + 40, y + 40)` (`0x4ee7a8`).
+- **Steering** every 3 ticks (mode timer `+0x1b4 ≥ 3`, then reset): the steering centre is `(int)(x + 40), (int)(y + 45)` against the food's `widget + 20`. The X bands (8 / 4 / 0) and the Y bands are the guppy's: far-down `fy > ty + 6`, far-up `fy < ty − 6`, near-down `fy > ty`, near-up `fy < ty`; no dead zone. Hunger-dependent steps: hungry (≤ 300) X 1.3 / 0.2 / 0.05 cap 4, Y down 1.0 / 0.5 cap −3, up 1.3 / 0.7 cap 4; otherwise X 1.0 / 0.1 / 0.05 cap 3, Y down 0.6 / 0.3 cap −2, up 1.0 / 0.5 cap 3 (constants at `0x5965d8`.. `0x5c3c90`, read from the PE).
+- **Eat check** every tick: the first edible pellet in list order whose box holds the breeder's float centre `(x + 40, y + 40)`: `wx < cx < wx + 40` and `wy + 5 < cy < wy + 40`, with the food's widget position.
 
-The dead zone is `[ty-5, ty]` (6 pixels). Evidence: tick ~17014 of tank4-1_full_02 with gap 6 fires near-up; tick 17017 with gap 5 must NOT steer.
+**Correction.** Earlier versions used a steering centre of `y + 40` with an asymmetric 1 / 5 / 11 Y dead zone, and a bite-box bottom of `wy + 42`. Both were fitted to a few capture ticks and were wrong; together with the wall-deceleration and stage-advance errors they made the replay of tank4-1_full_02 drift, which was then hidden by a per-tick food and breeder resync in the harness. With the Ghidra values the resync is gone.
 
-`confirmed` (tank4-1_full_02 ticks 14238, 14241, ~17014, 17017).
+`traced` (`tank4_1_clean_header`): foods and the breeder are compared every tick of tank4-1_full_02 with no state resync.
+
+## Eating and growth (eat handler `0x004e4600`)
+
+On a bite the pellet is removed and the level table applies (same as guppies): level 0 hunger +500 (cap 800), growth +1; level 1 +700 (cap 1000), +2; level 2 +1100 (cap 1400), +3. The slurp sound follows (1 app draw `r % 5` when the sample is ready, `0x005384c0`).
+
+**Stage advance**: if `growth ≥ growth_needed` and stage < 2: stage + 1, growth = 0, pulse timer = 10. Then, **after** the slurp draw:
+
+- to stage 1: the spawn counter `+0x1d0 = 900`, then `growth_needed = r % 5 + 5` (1 app draw; skipped when `board+0x87c` = 5);
+- to stage 2: the spawn counter is reset to 0 (unless Virtual Tank `+0xac < 0`) and the spawn interval `+0x1d4 = r % 200 + 500` (1 app draw); `growth_needed` is kept.
+
+An earlier version set the counter to `board clock − 35`, fitted to a single capture value (901 = 936 − 35); the constant is 900, and the spawn routine's first increment the same tick makes it 901.
+
+The earlier claim of a `(r & 7) + 4` redraw on every advance (from two data points) is wrong.
+
+`traced` (`tank4_1_clean_header`) for the advance and its draws (stage 1 at tick 14972 of tank4-1_full_02); the guppy spawn that follows is not yet traced (see below).
 
 ## Guppy spawning
 
-The Breeder produces baby guppies periodically, replacing the guppy buy in tank 4. The mechanism is expected to be similar to Prego's birth (`pet-prego.md`: interval 930 ticks, counter freezes during waves, 7 draws per birth) or the Grubber's Larva drop (`guppycruncher.md`: timer at `+0x1a8`/`+0x1ac`, interval 300..499 ticks).
+The Breeder produces baby guppies, replacing the guppy buy in tank 4. Spawn routine `0x004f4030`, called from Update:
 
-Specifics (interval, timer fields, spawn position, whether the counter freezes during waves, RNG draws per spawn) require Ghidra access to the Breeder's Update function.
+- Stage 0 does not spawn; the counter `+0x1d0` stays at 0.
+- On the advance to stage 1 the counter is set to 900 (see [Eating and growth](#eating-and-growth-eat-handler-0x004e4600)).
+- Update calls the routine only with no aliens (`0x4f4d09`). From stage 1 it increments the counter; when it reaches the interval `+0x1d4` it resets to 0 and, if a checker (`0x004d6bd0`) allows it, a guppy is spawned at `(wx + 5, wy + 10)` through `0x00546ef0` (2-param Fish ctor `0x004eef00`, then `AddGameObject`), followed by a sound (`0x005382c0`). When `board+0x87c` = 5 there are extra rules (interval set to 2160, a population check); that mode is not tank 4 Adventure (`static`).
 
-`guess` (expected by analogy with Prego and Grubber; no code examined for the spawn mechanism).
+`static` (Ghidra). The counter and interval match tank4-1_full_02 up to the first spawn at tick 15129, where the replay still diverges: the new guppy's `growth_needed` is one too high (5, expected 4) and a sound is missing. The sim spawns through the guppy-buy path (`add_guppy_at`) and plays sample `0x136`, which is not what `0x00546ef0` / `0x005382c0` do, so the draws and sound of the spawn itself are not yet right; `fish` and `sounds` stay masked in `tank4_1_clean_header` until this is fixed.
 
 ## Death
 
@@ -227,9 +251,9 @@ Missiles (`004fc070.c`) walk `board+0xc0` (Breeders) with the 80×80 hitbox (`wx
 - **Wadsworth** (`pet-wadsworth.md`): shelter only protects stage 0/1 guppies, not Breeders.
 - **Walter** (`pet-walter.md`): Breeders (type `0x0a`) are not in the punch target list.
 - **Food**: Breeders eat food pellets (confirmed by `alien-kind4.md` and `pet-nostradamus.md`).
-- **Clicks**: expected mouse-invisible (`+0x55` = byte `0x005e8f14`, 0), as with Grubbers. Right-clicks pass to `0x0053bfb0` (Presto dialog, `pet-presto.md`).
+- **Clicks**: the Breeder has its own mouse-down (`0x004e4870`, slot `+0xd8`). A left click on its 80×80 widget drops a food pellet like a click on a guppy: none while missiles exist, only inside `30 < x < 587` and `60 < y < 400`, with a delay of `(70 − ly) / 2` when the local click point is in 10..=70 on both axes. Breeders are hit-tested before guppies (they sit above them; topmost first). Right-clicks pass to `0x0053bfb0` (Presto dialog, `pet-presto.md`).
 
-`static`.
+`traced` (`tank4_1_clean_header`) for the left-click food drop (clicks on the breeder in tank4-1_full_02); the rest of this section is `static`.
 
 ## Drawing
 
@@ -262,9 +286,9 @@ The two wall checks are **separate `if`s and symmetric**. Both use the clamped, 
 
 The earlier capture-fitted asymmetric form (left: integrated `x < 10`; right: `x_pre + vx > 540`) only approximated this. Offline check against every tick of `tank4-1_full_02` where the breeder's clamped `x` is within 20 px of a wall and the damp timer is 0 (1047 ticks). The observed `vx` change must be one steering step in {0, ±0.05, ±0.2, ±0.5, ±1.0, ±1.3, ±2.0} plus the wall step. The Ghidra form explains all 1047 ticks. The fitted form misses tick 17130, and no wall decel at all misses 284. The right-wall data points the fitted form was built on agree: 14976 (`x = 536.3 > 535`, fires) and 15737 (`x = 534.3 < 535`, does not fire).
 
-`confirmed` for both the left wall and the right wall (Ghidra `0x4f4f60`–`0x4f4fd1`; constants 15.0, −0.1 and 0.1 read from the PE; fits all 1047 near-wall ticks of tank4-1_full_02 in an offline check). Not yet `traced`: `breeder.rs` still has the fitted form, and switching it over and replaying is a follow-up.
+`traced` (`tank4_1_clean_header`) for both walls (Ghidra `0x4f4f60`–`0x4f4fd1`; constants 15.0, −0.1 and 0.1 read from the PE; `breeder.rs` implements this form and the replay compares the breeder every tick).
 
-**No Y-floor deceleration.** Update has no `vy` step tied to the floor. The earlier "floor decel" (`y_pre ≥ 370 && vy > 4.5 → vy −= 0.5`) was fitted to tank4-1_full_02 tick 15716, where `vy` goes 4.7 → 4.2 as `y` reaches the clamp. That is a food-chase steering tick (hunger 200 < 500; the mode timer `+0x1b4` wraps 3 → 1), and the food-chase Y steering has a −0.5 step (`0x5c3c20`, near-down band `food_y + 20 < y + 40 ≤ food_y + 25`, guarded by `vy > −3.0`) that would produce it. The food position at that tick was not checked. The floor is handled by the clamp alone. `static` (absence read from Ghidra; the explanation of tick 15716 is not replayed).
+**No Y-floor deceleration.** Update has no `vy` step tied to the floor. The earlier "floor decel" (`y_pre ≥ 370 && vy > 4.5 → vy −= 0.5`) was fitted to tank4-1_full_02 tick 15716, where `vy` goes 4.7 → 4.2 as `y` reaches the clamp. That is a food-chase steering tick (hunger 200 < 500; the mode timer `+0x1b4` wraps 3 → 1), and the food-chase Y steering has a −0.5 step (`0x5c3c20`, near-down band `food_y + 20 < y + 40 ≤ food_y + 25`, guarded by `vy > −3.0`) that would produce it. The floor is handled by the clamp alone. `traced` (`tank4_1_clean_header`): with the floor step removed the breeder matches through tick 15716 and the rest of the capture.
 
 The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+0x190` = 370 in the captures). `static`.
 
@@ -275,42 +299,23 @@ The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+
 | Shop purchase tick | app | position, 6 ctor, shadow, splash (expected 9 total) |
 | Level start | app | 2 (position) + 6 (ctor) + 1 (shadow) = 9 |
 | Rhubarb fling | app | 1 per flung Breeder |
-| Per-tick (swim reroll) | app | expected same as Grubber |
-| Guppy spawn | app | unknown (expected similar to Prego or Grubber Larva drop) |
+| Per-tick (swim reroll) | app | 1 every 21 ticks (`r % 10`), +1 (`r % 9 + 1`) on a reroll |
+| Eating | app | 1 slurp draw (`r % 5`) when the sample is ready |
+| Stage advance | app | 1 after the slurp: `r % 5 + 5` (to stage 1) or `r % 200 + 500` (to stage 2) |
+| Guppy spawn | app | not yet right (see [Guppy spawning](#guppy-spawning)) |
 | Die, remove, hunger | — | none |
 
-`confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim and spawn draws are `guess`).
+`confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim, eat and stage-advance draws `traced` (`tank4_1_clean_header`); spawn draws open).
 
 ## Deviations
 
-### Within-tick food divergence (harness workaround)
-
-**Problem.** Guppies check the food list each tick in list (insertion) order. The exact moment a guppy eats a pellet depends on the guppy's position relative to the food, and the food list order. When multiple guppies and multiple pellets coexist, a small position difference in one guppy (itself the product of earlier RNG or food-chase drift) can cause it to eat a different pellet than the original did—or eat on a different tick. The food list then diverges from the capture even though the total food count stays the same.
-
-Because the Breeder steers toward the nearest food pellet (`steer_to`), a food list that contains the same pellets in a different order or at different positions shifts the Breeder's steering target, changing vx/vy and therefore x/y on subsequent ticks. This is a feedback loop: breeder position → food chase → eat timing → food list → breeder steering → breeder position.
-
-**Root cause hypothesis.** The guppy eat-check is modelled correctly in isolation; the divergence arises from accumulated position drift in one or more guppies (likely from a Zorf-thrown pellet that the sim doesn't yet model at frame-exact timing, or from a minor numeric difference in guppy food-chase steering). The Breeder itself is not at fault—the drift originates upstream in the guppy/food interaction—but it amplifies through its own food-chase loop.
-
-**Classification.** This is **not** an implementation artifact (it doesn't depend on uninitialised memory, heap addresses, or allocator reuse). It is a sim fidelity gap in the guppy–food interaction layer. It is tolerated rather than fixed for now because (a) the total food count matches, (b) the Breeder's behaviour is correct given the food it sees, and (c) the root cause is upstream of the Breeder itself.
-
-**Harness compensation** (in `crates/harness/src/replay.rs`):
-
-1. **Food list resync** (line ~2676): the entire food list is replaced from the capture each tick, breaking the feedback loop so the Breeder steers toward the same target the original did.
-2. **Breeder eating-state resync** (line ~2748): hunger, fade, fade_to_hungry, growth, growth_needed, and stage are resynced from the capture. Because the food list drifted, the Breeder may have eaten on a different tick, putting hunger and growth out of sync.
-3. **Breeder position resync** (line ~2780): vx, vy, x, y, widget_x, widget_y are resynced. Even with the food list fixed, prior-tick steering differences accumulate in position.
-
-All three resyncs run every tick. Without them the replay diverges within a few hundred ticks of the first food-chase sequence.
-
-**Future investigation.** The upstream guppy–food divergence should be root-caused: either a numeric mismatch in guppy food-chase steering, or Zorf pellet timing, or the guppy eat-check order. Once fixed, the food list resync and the downstream breeder resyncs can be removed, and `tank4_1_clean_header` can run without any per-tick state patching.
-
-`confirmed` (divergence observed in tank4-1_full_02 around tick 14000+; resyncs verified necessary by removing each one and observing failure).
+None. An earlier "within-tick food divergence" workaround (the harness replaced the food list and the breeder's eating and position state from the capture every tick) was removed: the drift it hid came from Breeder modelling errors (steering centre and Y bands, bite box, wall deceleration, stage-advance draws, and the missing breeder click handler), not from the guppies. `traced` (`tank4_1_clean_header`).
 
 ## Open questions
 
 - **BuyBreeder** (`0x005470a0`): full draw count (expected 9: 1 position + 6 ctor + 1 shadow + 1 splash), y override, any extra setup.
-- **Update function**: address, full step order, food chase mechanics (bite box, eat effect, hunger gain/cap).
-- **Guppy spawn mechanism**: timer fields, interval, whether it freezes during waves, RNG draws per spawn, spawn position relative to the Breeder.
-- **Growth**: the Breeder has stages (0, 1, 2 from `+0x1a0`); whether it grows by eating food (like a guppy) or stays at one stage.
+- **Update function**: full step order (the address is `0x004f4180`).
+- **Guppy spawn**: RNG draws and sound of the spawn itself (`0x004f4030`); the replay diverges at tick 15129 of tank4-1_full_02.
 - **Drawing**: sprite sheet, cel layout, mirroring, hungry overlay.
 - **Full field table**: offsets `+0x1b0`..`+0x1dc` are unidentified.
 - **Coin drop**: whether the Breeder drops coins directly (unlikely; guppies from the Breeder drop them).

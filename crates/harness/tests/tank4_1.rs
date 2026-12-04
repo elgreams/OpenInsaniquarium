@@ -429,50 +429,18 @@ fn tank4_1_clean_header() {
     mask_rng_sounds(&mut actual, &expected);
     inferred.carry_dirty_sounds(&mut actual);
 
-    // With the clean header, the per-tick app-stream resync gives correct
-    // RNG values. Breeder fields that depend on RNG (mode, growth_needed,
-    // position) can now be verified. Keep masking non-breeder state that
-    // still diverges from unmodelled objects.
+    // Every group is compared except two that still diverge at tick 15129
+    // (the breeder's first guppy: its growth_needed and a sound; follow-up).
+    // Breeders are compared in full, with no state resync (breeder.md).
     let mask = |s: &mut harness::trace::Snapshot| {
         s.state.remove("sounds");
-        s.state.remove("coins");
-        s.state.remove("counts");
-        s.state.remove("pearls");
-        s.state.remove("foods");
-        s.state.remove("dead_fish");
-        s.state.remove("message");
-        s.state.remove("shots");
-        s.state.remove("aliens");
-        s.state.remove("dead_aliens");
-        s.state.remove("waves");
-        s.state.remove("warps");
-        s.state.remove("missiles");
         s.state.remove("fish");
-        s.state.remove("carnivores");
-        s.state.remove("fish_pets");
-        s.state.remove("board");
-        // With the clean MT state array (tank4-1_full_02), the per-tick
-        // app-stream resync gives correct RNG values at tick boundaries.
-        // The breeder's Update consumes zero app-RNG draws, and all other
-        // entities (guppies, pets, fish-pets) are state-synced from the
-        // capture, so the RNG position at draw_reroll is exactly correct.
-        // This means mode (set by draw_reroll's `next_range(10)`) matches.
-        //
-        // Food list drifts (guppy eat-check timing), so mode_timer,
-        // position, and eating-dependent fields cascade. Only RNG-driven
-        // and pure-counter fields are food-independent and verifiable:
-        //   mode, growth_needed, reroll_t, damp.
-        // Eating state (hunger, fade, growth, stage) is resynced in the
-        // replay loop to prevent catastrophic drift (breeder starvation).
         let remove_breeders = s.state.get("breeders")
             .and_then(|v| v.as_array())
             .is_some_and(|a| a.is_empty());
         if remove_breeders {
             s.state.remove("breeders");
         }
-        // Non-empty breeders: keep all fields (no masking).
-        // Eating-state fields (hunger, fade, fade_to_hungry,
-        // growth, stage) are resynced in the replay loop.
         if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
             raw.remove("grubber");
             raw.remove("breeder");

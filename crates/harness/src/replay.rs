@@ -768,7 +768,6 @@ pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
         shadow_y: 410,
-        needs_growth_draw: false,
     }
 }
 
@@ -2673,48 +2672,6 @@ fn replay_resync_impl(
                     if let Some(v) = i("coin_iv") { fp.coin_interval = v; }
                 }
             }
-            // Food list resync: the breeder's position drifts (food chase
-            // steering depends on the food list, which depends on breeder
-            // position), creating a feedback loop. Resyncing the food list
-            // from the capture breaks this cycle, keeping the breeder's
-            // steer_to target correct.
-            if let Some(Value::Array(cap_foods)) = t
-                .snapshots
-                .iter()
-                .find(|s| s.tick == board.tick)
-                .and_then(|s| s.state.get("foods"))
-            {
-                let cap_list: Vec<Food> = cap_foods.iter().filter_map(|v| {
-                    let f = |k: &str| v.get(k).and_then(Value::as_f64);
-                    let i = |k: &str| v.get(k).and_then(Value::as_i64).map(|n| n as i32);
-                    let a = |k: &str, idx: usize| {
-                        v.get(k)
-                            .and_then(Value::as_array)
-                            .and_then(|a| a.get(idx))
-                            .and_then(Value::as_i64)
-                            .map(|n| n as i32)
-                    };
-                    Some(Food {
-                        x: f("x")?,
-                        y: f("y")?,
-                        vx: f("vx").unwrap_or(-3.0),
-                        vy: f("vy").unwrap_or(-2.0),
-                        anim: a("anim", 0).unwrap_or(0),
-                        anim_speed: a("anim", 1).unwrap_or(3),
-                        fade: i("fade").unwrap_or(0),
-                        carried: false,
-                        level: i("level").unwrap_or(0),
-                        motion: i("motion").unwrap_or(0),
-                        kind: i("kind").unwrap_or(0),
-                        delay: i("delay").unwrap_or(0),
-                        tossed: false,
-                        risen: false,
-                        widget_x: a("widget", 0)?,
-                        widget_y: a("widget", 1)?,
-                    })
-                }).collect();
-                board.foods = cap_list;
-            }
         }
         // A fish pet's timer written by the recorder (Cheat Engine), to get
         // to an ability inside one capture: the capture's `+0x220` jumps by
@@ -2743,51 +2700,6 @@ fn replay_resync_impl(
                         f.count_240 = c;
                     }
                 }
-            }
-        }
-        // Breeder eating-state resync: the food list drifts (guppy
-        // eat-check timing), so the breeder may eat at a different tick
-        // than the original. If hunger crosses 500 the wrong way, the
-        // breeder's chasing behaviour changes, cascading into mode_timer
-        // and position. Resync hunger, fade, growth, and stage from the
-        // capture so the breeder stays on the same chasing schedule.
-        if let Some(Value::Array(brs)) = t
-            .snapshots
-            .iter()
-            .find(|s| s.tick == board.tick)
-            .and_then(|s| s.state.get("breeders"))
-        {
-            for (b, cap) in board.breeders.iter_mut().zip(brs) {
-                let i = |k: &str| cap.get(k).and_then(Value::as_i64).map(|v| v as i32);
-                let a = |k: &str, idx: usize| {
-                    cap.get(k)
-                        .and_then(Value::as_array)
-                        .and_then(|a| a.get(idx))
-                        .and_then(Value::as_i64)
-                        .map(|v| v as i32)
-                };
-                if let Some(v) = i("hunger") { b.hunger = v; }
-                if let Some(v) = a("fade", 0) { b.fade = v; }
-                if let Some(v) = cap.get("fade")
-                    .and_then(Value::as_array)
-                    .and_then(|a| a.get(1))
-                {
-                    b.fade_to_hungry = v.as_bool().unwrap_or(v.as_i64().unwrap_or(0) != 0);
-                }
-                if let Some(v) = a("growth", 0) { b.growth = v; }
-                if let Some(v) = a("growth", 1) { b.growth_needed = v; }
-                if let Some(v) = i("stage") { b.stage = v; }
-                // Position resync: within-tick food divergence (e.g. Zorf-thrown
-                // food the sim doesn't model) cascades into breeder steer_to,
-                // shifting vx/vy/x/y. Resync position so later fields stay on
-                // track.
-                let f = |k: &str| cap.get(k).and_then(Value::as_f64);
-                if let Some(v) = f("vx") { b.vx = v; }
-                if let Some(v) = f("vy") { b.vy = v; }
-                if let Some(v) = f("x") { b.x = v; }
-                if let Some(v) = f("y") { b.y = v; }
-                if let Some(v) = a("widget", 0) { b.widget_x = v; }
-                if let Some(v) = a("widget", 1) { b.widget_y = v; }
             }
         }
         // Money written by the recorder (Cheat Engine), not by the game: the

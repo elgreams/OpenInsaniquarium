@@ -54,7 +54,14 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 
 **Test:** `tank_4_1` replays the recording. The sim diverges at tick 2299 (`growth_needed=7` vs expected 8) because the breeder ctor consumes **10 app-RNG draws**, not the 5 previously guessed by Grubber analogy. This 5-draw deficit from level start shifts the app-RNG stream. Fix: enable per-tick app resync for the replay (short-term) and implement the correct 10 ctor draws (long-term). Full accounting in `sim/tank4-rng-trace.md`.
 
-**Wall deceleration (2026-12-04).** Ghidra shows that the breeder's wall decel is in Update (`0x4f4f60`–`0x4f4fd1`): two separate, symmetric checks on the clamped, not yet integrated x (`x > 535 && vx > 0.1 → vx −= 0.1`; `x < 15 && vx < −0.1 → vx += 0.1`). There is no floor decel. `0x004dce10` (the "Draw" cited before) is a sync routine. The Ghidra form fits all 1047 near-wall ticks of `tank4-1_full_02` offline; the fitted asymmetric form in `breeder.rs` misses tick 17130. `confirmed`; switching the sim over is a follow-up (`objects/breeder.md`, "Wall deceleration").
+**Breeder fidelity (2026-12-04).** `tank4_1_clean_header` now replays `tank4-1_full_02` with no food or breeder resync. The drift that the resync hid came from the Breeder model, not from guppies. The fixes, all from Ghidra:
+- steering centre `y + 45` with the guppy's 6/6/0/0 Y bands;
+- bite box bottom `wy + 40`;
+- wall deceleration in Update (`x > 535` / `x < 15` before integration, no floor step);
+- stage advance at `growth >= growth_needed`, with the redraw after the slurp: `r % 5 + 5` and spawn counter 900 to stage 1, spawn interval `r % 200 + 500` to stage 2;
+- the Breeder's own mouse-down (`0x004e4870`), which drops food like a click on a guppy.
+
+`traced` (`tank4_1_clean_header`). Still masked: `fish` and `sounds`, which diverge at tick 15129, the breeder's first guppy spawn (`0x004f4030` → `0x00546ef0`; follow-up, `objects/breeder.md#guppy-spawning`).
 
 ### 3. Ultravore and the full feeding chain
 

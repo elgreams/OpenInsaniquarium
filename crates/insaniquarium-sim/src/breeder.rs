@@ -60,9 +60,6 @@ pub struct Breeder {
     pub widget_y: i32,
     /// The shadow's floor y (cosmetic).
     pub shadow_y: i32,
-    /// Set during eat_check when a stage advance happens; consumed by
-    /// draw_reroll to draw the next growth_needed from app RNG.
-    pub needs_growth_draw: bool,
 }
 
 /// What a Breeder's update asks the board to do.
@@ -145,7 +142,6 @@ impl Breeder {
             widget_x: 0,
             widget_y: 0,
             shadow_y: 410,
-            needs_growth_draw: false,
         }
     }
 
@@ -244,10 +240,10 @@ impl Breeder {
         // Note: reroll_timer increment and check are in Breeder::Draw
         // (`0x004dce10`), not here. See `draw_reroll()`.
 
-        // Guppy spawn timer (`static`). During stage 0 the counter stays
-        // at 0. At stage 0→1 the board sets it to `board_clock − 35` (the
-        // number of non-alien ticks minus a 35-tick offset; see
-        // `update_breeders`). After that it increments each non-alien tick.
+        // Guppy spawn timer (`0x004f4030`, breeder.md#guppy-spawning).
+        // During stage 0 the counter stays at 0. At stage 0→1 the board
+        // sets it to 900 (`update_breeders`). After that it increments
+        // each non-alien tick.
         if !has_aliens && self.stage >= 1 {
             self.spawn_counter += 1;
             if self.spawn_counter >= self.spawn_interval {
@@ -281,52 +277,21 @@ impl Breeder {
         // X clamp (`0x4f4df8`, fields `+0x194`/`+0x19c`).
         self.x = self.x.clamp(10.0, 540.0);
 
+        // Wall deceleration (`0x4f4f60`–`0x4f4fd1`): two separate checks on
+        // the clamped, not yet integrated `x`, 5 px inside the clamp.
+        // No floor step (breeder.md#wall-deceleration).
+        if self.x > 535.0 && self.vx > 0.1 {
+            self.vx -= 0.1;
+        }
+        if self.x < 15.0 && self.vx < -0.1 {
+            self.vx += 0.1;
+        }
+
         // Integrate (`0x4f4fda`).
-        let x_pre = self.x;
-        let y_pre = self.y;
         self.x += self.vx / self.divisor;
         self.y += self.vy / self.divisor;
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
-
-        // NOTE: capture-fitted approximation. Ghidra shows the original
-        // does this in Update before integrating, with symmetric checks and
-        // no Y-floor step (`0x004dce10` is not Draw); see
-        // docs/re/objects/breeder.md ("Wall deceleration"). Kept until a
-        // replay verifies the switch.
-        //
-        // Draw-side deceleration (`Breeder::Draw` @ `0x004dce10`):
-        // after Update integrates, Draw checks projected positions against
-        // boundaries and eases velocity, re-integrating from pre values.
-        //
-        // X walls: left uses post-integration float `self.x < 10.0`;
-        // right uses pre-integration float projection `x_pre + vx > 540.0`.
-        // `vx > 0.1` guard prevents perpetual decel. Step 0.1.
-        // `traced` (tank4-1_full_01, ticks 1960–1985 left, 2760+ right;
-        // tank4-1_full_02 ticks 14976, 15006, 15737 constrain right form:
-        // widget-projection fires too eagerly at 15737, self.x > 540 too
-        // late at 14976, int-truncated vx misses at 15006).
-        //
-        // Y floor: fires when the floor clamp was active (y_pre at the
-        // 370 ceiling) and vy exceeds 4.5. Step 0.5, re-integrate from
-        // y_pre.
-        // `static` (deduced from tick 15713 of tank4-1_full_02:
-        // vy 4.7→4.2 when floor clamp active; tick 15714 vy=4.2
-        // unchanged despite floor clamp because 4.2 ≤ 4.5).
-        if self.x < 10.0 && self.vx < -0.1 {
-            self.vx += 0.1;
-            self.x = x_pre + self.vx / self.divisor;
-            self.widget_x = self.x as i32;
-        } else if x_pre + self.vx > 540.0 && self.vx > 0.1 {
-            self.vx -= 0.1;
-            self.x = x_pre + self.vx / self.divisor;
-            self.widget_x = self.x as i32;
-        }
-        if y_pre >= 370.0 && self.vy > 4.5 {
-            self.vy -= 0.5;
-            self.y = y_pre + self.vy / self.divisor;
-            self.widget_y = self.y as i32;
-        }
         out
     }
 
@@ -344,18 +309,6 @@ impl Breeder {
                 self.mode = rng.next_range(9) as i32 + 1;
             }
         }
-        // Growth-needed re-draw: in the original, this happens inside
-        // Breeder::Draw after the reroll, following the slurp sound draw
-        // in Update. The draws between eat (Update) and here shift the
-        // RNG to the correct position.
-        // `traced` (tank4-1_full_01, tick 2298: growth_needed=8).
-        if self.needs_growth_draw {
-            // `static` (tank4-1_full_02 tick 14972 → 9 rules out `% 5`;
-            // `r & 7 + 4` fits both data points: 177511869 & 7 + 4 = 9,
-            // 1984216756 & 7 + 4 = 8).
-            self.growth_needed = (rng.next_u31() & 7) as i32 + 4;
-            self.needs_growth_draw = false;
-        }
     }
 
     /// Food chase (same structure as `Fish::chase_food`): steer toward the
@@ -370,8 +323,10 @@ impl Breeder {
         if target.is_none() {
             return false;
         }
+        // The steering centre is `(x + 40, y + 45)`, against the food's
+        // `widget + 20` (`0x004f0880`, breeder.md#food-chase).
         let fx = (self.x + 40.0) as i32;
-        let fy = (self.y + 40.0) as i32;
+        let fy = (self.y + 45.0) as i32;
         if self.mode_timer >= 3 {
             self.mode_timer = 0;
             let f = &foods[target.unwrap()];
@@ -401,9 +356,8 @@ impl Breeder {
         found
     }
 
-    /// Steer toward (tx, ty). Same hunger-dependent constants as
-    /// `Fish::steer_to` but the Y far/near threshold is **1** (not 6).
-    /// `traced` (tank4-1_full_01).
+    /// Steer toward (tx, ty). Same hunger-dependent constants and bands
+    /// as `Fish::steer_to` (`0x004f0880`).
     fn steer_to(&mut self, fx: i32, fy: i32, tx: i32, ty: i32) {
         let hungry = self.hunger <= 300;
         let (big, mid, cap) = if hungry {
@@ -441,23 +395,12 @@ impl Breeder {
         {
             self.vx += i;
         }
-        // Y thresholds: asymmetric, with a 6-pixel dead zone.
-        // Far-down (breeder below food): fy > ty + 1 (threshold 1).
-        // Far-up (breeder above food): fy < ty - 11 (threshold 11).
-        // Near-down: ty < fy ≤ ty + 1.
-        // Near-up: ty - 11 ≤ fy < ty - 5 (dead zone at fy ∈ [ty-5, ty]).
-        //
-        // The guppy uses 6 / 6 / 0 / 0 (symmetric, no dead zone).
-        //
-        // `confirmed` (tank4-1_full_02: tick 14238 fy == ty - 1 must NOT
-        // steer; tick 14241 gap -11 is near-up → far-up threshold > 11;
-        // tick ~17014 gap 6 fires near-up; tick 17017 gap 5 must NOT
-        // steer → near-up threshold is 5, dead zone [ty-5, ty]).
-        if fy > ty + 1 {
+        // Y bands 6 / 6 / 0 / 0, as for the guppy.
+        if fy > ty + 6 {
             if dcap < self.vy {
                 self.vy -= fd;
             }
-        } else if fy < ty - 11 {
+        } else if fy < ty - 6 {
             if ucap > self.vy {
                 self.vy += fu;
             }
@@ -465,7 +408,7 @@ impl Breeder {
             if dcap < self.vy {
                 self.vy -= nd;
             }
-        } else if fy < ty - 5 && ucap > self.vy {
+        } else if fy < ty && ucap > self.vy {
             self.vy += nu;
         }
     }
@@ -482,7 +425,7 @@ impl Breeder {
                 return false;
             }
             let (wx, wy) = (f64::from(f.widget_x), f64::from(f.widget_y));
-            wx < cx && cx < wx + 40.0 && wy + 5.0 < cy && cy < wy + 42.0
+            wx < cx && cx < wx + 40.0 && wy + 5.0 < cy && cy < wy + 40.0
         });
         if let Some(i) = bite_idx {
             let was_hungry = self.hunger < 301 && self.fade == 0;
@@ -496,22 +439,13 @@ impl Breeder {
             };
             self.hunger = (self.hunger + gain).min(cap);
             self.growth += growth;
-            // Stage advance: when growth exceeds the threshold (strict >)
-            // and stage is below max (2), the breeder grows to the next
-            // stage. The growth_needed re-draw is done by the board
-            // AFTER the slurp sound draw (the slurp consumes 1 app RNG
-            // before the growth_needed draw).
-            // `traced` (tank4-1_full_01, tick 936→2298: growth=6 > 5).
-            if self.growth > self.growth_needed && self.stage < 2 {
+            // Stage advance (`0x004e4600`): growth reaches the threshold
+            // and the stage is below 2. The board makes the RNG draws for
+            // the new stage after the slurp draw (`stage_up`).
+            if self.growth >= self.growth_needed && self.stage < 2 {
                 self.stage += 1;
                 self.growth = 0;
                 self.pulse_timer = 9;
-                self.needs_growth_draw = true;
-                // At stage 2, spawn interval changes deterministically
-                // (no RNG draw). `static` — only one data point: 1320→563.
-                if self.stage == 2 {
-                    self.spawn_interval = 563;
-                }
                 out.stage_up = Some(self.stage);
             }
             if was_hungry && !(self.hunger < 301 && self.fade == 0) {
