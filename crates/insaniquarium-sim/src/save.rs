@@ -203,8 +203,11 @@ impl Users {
         self.entries.iter().max_by_key(|e| e.stamp)
     }
 
+    /// Names match ignoring ASCII case, as the original's name map does.
     pub fn find(&self, name: &str) -> Option<&UserEntry> {
-        self.entries.iter().find(|e| e.name == name)
+        self.entries
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(name))
     }
 
     /// Make `number` the current profile: it gets the next stamp.
@@ -218,7 +221,7 @@ impl Users {
     /// Add a profile and make it current. Returns its file number
     /// (`max(N) + 1`), or `None` if the name is taken or blank.
     pub fn add(&mut self, name: &str) -> Option<i32> {
-        let name = name.trim();
+        let name = &clean_name(name);
         if name.is_empty() || self.find(name).is_some() {
             return None;
         }
@@ -230,6 +233,11 @@ impl Users {
             stamp,
         });
         Some(number)
+    }
+
+    /// Drop profile `number` from the list (its file is the app's).
+    pub fn remove(&mut self, number: i32) {
+        self.entries.retain(|e| e.number != number);
     }
 
     fn next_stamp(&self) -> i32 {
@@ -278,6 +286,12 @@ impl Users {
 
 fn one_line(s: &str) -> String {
     s.replace(['\n', '\r'], " ")
+}
+
+/// A typed name as the NEW USER dialog keeps it (`0x005333c0`): runs of
+/// spaces become one, with none at either end. Line breaks count as spaces.
+pub fn clean_name(s: &str) -> String {
+    one_line(s).split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// The high-score tables (`highscores.dat`): Time Trial and Challenge per
@@ -607,7 +621,9 @@ mod tests {
         assert_eq!(u.add("Ann"), Some(1));
         assert_eq!(u.add("Bob Two"), Some(2));
         assert_eq!(u.add("Ann"), None, "names are unique");
+        assert_eq!(u.add(" aNN "), None, "ignoring case and spaces");
         assert_eq!(u.add("  "), None);
+        assert_eq!(clean_name("  Bob   Two "), "Bob Two");
         assert_eq!(u.current().unwrap().name, "Bob Two");
         u.touch(1);
         assert_eq!(u.current().unwrap().name, "Ann");
@@ -615,7 +631,10 @@ mod tests {
         assert_eq!(back, u);
         assert_eq!(u.add("Cy\nX"), Some(3));
         let back = Users::read(&u.write()).unwrap();
-        assert_eq!(back.entries[2].name, "Cy\nX".replace('\n', " "));
+        assert_eq!(back.entries[2].name, "Cy X");
+        u.remove(3);
+        assert_eq!(u.entries.len(), 2);
+        assert_eq!(u.add("Dee"), Some(3), "numbers follow the highest left");
     }
 
     #[test]
