@@ -1824,15 +1824,28 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         let z = 0.55 + i as f32 * 0.001;
         let alpha = (d.alpha * 255.0) as i32;
         let cel = match d.kind {
-            8 => Cel::new("IMAGE_STARCATCHER", d.cel, 2, d.widget_x, d.widget_y + sink, z)
-                .alpha(alpha),
-            9 => Cel::new("IMAGE_GRUBBER", d.cel, 2, d.widget_x, d.widget_y + sink, z)
-                .alpha(alpha),
+            8 => Cel::new(
+                "IMAGE_STARCATCHER",
+                d.cel,
+                2,
+                d.widget_x,
+                d.widget_y + sink,
+                z,
+            )
+            .alpha(alpha),
+            9 => Cel::new("IMAGE_GRUBBER", d.cel, 2, d.widget_x, d.widget_y + sink, z).alpha(alpha),
             _ => {
                 let row = if d.kind > 2 { d.kind - 1 } else { d.kind };
-                Cel::new("IMAGE_SMALLDIE", d.cel, row, d.widget_x, d.widget_y + sink, z)
-                    .mirror(d.facing_right)
-                    .alpha(alpha)
+                Cel::new(
+                    "IMAGE_SMALLDIE",
+                    d.cel,
+                    row,
+                    d.widget_x,
+                    d.widget_y + sink,
+                    z,
+                )
+                .mirror(d.facing_right)
+                .alpha(alpha)
             }
         };
         cels.push(cel);
@@ -2047,9 +2060,7 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         cels.push(Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z));
         // Kind-1 missiles: additive glow pass for visibility.
         if m.kind == 1 {
-            cels.push(
-                Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z + 0.0001).additive(),
-            );
+            cels.push(Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z + 0.0001).additive());
         }
     }
     // The crosshair over a fish with a missile on it.
@@ -2174,17 +2185,11 @@ fn pet_text(pet: i32) -> (&'static str, &'static [&'static str]) {
         ),
         6 => (
             "VERT the Skeleton",
-            &[
-                "VERT gives a gold coin to",
-                "you at regular intervals.",
-            ],
+            &["VERT gives a gold coin to", "you at regular intervals."],
         ),
         7 => (
             "RUFUS the Crab",
-            &[
-                "RUFUS fights aliens using",
-                "his powerful crab claws.",
-            ],
+            &["RUFUS fights aliens using", "his powerful crab claws."],
         ),
         8 => (
             "MERYL the Mermaid",
@@ -2196,10 +2201,7 @@ fn pet_text(pet: i32) -> (&'static str, &'static [&'static str]) {
         ),
         9 => (
             "WADSWORTH the Whale",
-            &[
-                "WADSWORTH protects small",
-                "guppies from aliens.",
-            ],
+            &["WADSWORTH protects small", "guppies from aliens."],
         ),
         _ => ("", &[]),
     }

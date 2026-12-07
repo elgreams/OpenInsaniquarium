@@ -1394,8 +1394,7 @@ fn replay_level_tank(name: &str, tank: i32, level: i32) -> usize {
 
 fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: usize) -> usize {
     use harness::replay::{
-        debris_ticks, deviation_resyncs, rebase_rng, window,
-        without_debris_shots,
+        debris_ticks, deviation_resyncs, rebase_rng, window, without_debris_shots,
     };
     // Whole-level replays hold several copies of a capture (several GB for
     // the long ones): run them one at a time.

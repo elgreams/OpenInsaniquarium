@@ -110,12 +110,22 @@ fn dump_populate_tank4() {
     eprintln!("\n=== Shadow ctor 004ec4f0 (256 bytes) ===");
     let raw = read_bytes(&pe, &secs, 0x004ec4f0, 256);
     let rng_sites = count_rng_calls(&raw, 0x004ec4f0);
-    eprintln!("  Direct RNG calls: {} at {:?}", rng_sites.len(),
-        rng_sites.iter().map(|v| format!("{:08x}", v)).collect::<Vec<_>>());
+    eprintln!(
+        "  Direct RNG calls: {} at {:?}",
+        rng_sites.len(),
+        rng_sites
+            .iter()
+            .map(|v| format!("{:08x}", v))
+            .collect::<Vec<_>>()
+    );
     let calls = find_calls(&raw, 0x004ec4f0);
     eprintln!("  CALLS:");
     for (site, target) in &calls {
-        let rng = if *target == 0x0040aeb0 { " <-- RNG" } else { "" };
+        let rng = if *target == 0x0040aeb0 {
+            " <-- RNG"
+        } else {
+            ""
+        };
         eprintln!("    {:08x}: CALL {:08x}{}", site, target, rng);
     }
 
@@ -131,12 +141,22 @@ fn dump_populate_tank4() {
     let raw = read_bytes(&pe, &secs, 0x004eb5c0, 256);
     dump_hex(&raw, 0x004eb5c0);
     let rng_sites = count_rng_calls(&raw, 0x004eb5c0);
-    eprintln!("  Direct RNG calls: {} at {:?}", rng_sites.len(),
-        rng_sites.iter().map(|v| format!("{:08x}", v)).collect::<Vec<_>>());
+    eprintln!(
+        "  Direct RNG calls: {} at {:?}",
+        rng_sites.len(),
+        rng_sites
+            .iter()
+            .map(|v| format!("{:08x}", v))
+            .collect::<Vec<_>>()
+    );
     let calls = find_calls(&raw, 0x004eb5c0);
     eprintln!("  CALLS:");
     for (site, target) in &calls {
-        let rng = if *target == 0x0040aeb0 { " <-- RNG" } else { "" };
+        let rng = if *target == 0x0040aeb0 {
+            " <-- RNG"
+        } else {
+            ""
+        };
         eprintln!("    {:08x}: CALL {:08x}{}", site, target, rng);
     }
 
@@ -144,12 +164,22 @@ fn dump_populate_tank4() {
     eprintln!("\n=== FishTypePet ctor 004ef420 (512 bytes) ===");
     let raw = read_bytes(&pe, &secs, 0x004ef420, 512);
     let rng_sites = count_rng_calls(&raw, 0x004ef420);
-    eprintln!("  Direct RNG calls: {} at {:?}", rng_sites.len(),
-        rng_sites.iter().map(|v| format!("{:08x}", v)).collect::<Vec<_>>());
+    eprintln!(
+        "  Direct RNG calls: {} at {:?}",
+        rng_sites.len(),
+        rng_sites
+            .iter()
+            .map(|v| format!("{:08x}", v))
+            .collect::<Vec<_>>()
+    );
     let calls = find_calls(&raw, 0x004ef420);
     eprintln!("  CALLS:");
     for (site, target) in &calls {
-        let rng = if *target == 0x0040aeb0 { " <-- RNG" } else { "" };
+        let rng = if *target == 0x0040aeb0 {
+            " <-- RNG"
+        } else {
+            ""
+        };
         eprintln!("    {:08x}: CALL {:08x}{}", site, target, rng);
     }
 

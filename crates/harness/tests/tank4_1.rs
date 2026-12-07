@@ -11,10 +11,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use harness::replay::{
-    board_from_capture, by_board_clock, debris_ticks, decode_capture,
-    demo_board_inputs_mapped, demo_tick_map, deviation_resyncs,
-    mask_rng_sounds, original_tick, rebase_rng, torn_snapshots, window,
-    without_debris_shots, after_gaps, app_states, global_states,
+    after_gaps, app_states, board_from_capture, by_board_clock, debris_ticks, decode_capture,
+    demo_board_inputs_mapped, demo_tick_map, deviation_resyncs, global_states, mask_rng_sounds,
+    original_tick, rebase_rng, torn_snapshots, window, without_debris_shots,
 };
 use harness::trace::{Trace, diff};
 
@@ -119,8 +118,8 @@ fn tank4_1_matches_original() {
     t.header.rng.extend(rng0);
 
     // Build inputs from the demo file.
-    let demo_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../../traces/demos/{name}.dmo"));
+    let demo_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../traces/demos/{name}.dmo"));
     let demo = harness::demo::Demo::parse(&std::fs::read(demo_path).unwrap()).unwrap();
     let last = t.snapshots.last().unwrap().tick;
     let (mut inferred, unsupported) = demo_board_inputs_mapped(&demo, &demo_map, from, last);
@@ -245,10 +244,7 @@ fn tank4_1_matches_original() {
         inferred.dirty.len(),
         resync.len()
     );
-    eprintln!(
-        "{name}: {} snapshots compared",
-        expected.snapshots.len()
-    );
+    eprintln!("{name}: {} snapshots compared", expected.snapshots.len());
 
     // Report the first RNG divergence.
     let rng_only = |t: &Trace| Trace {
@@ -367,8 +363,8 @@ fn tank4_1_clean_header() {
     drop(raw);
     t.header.rng.extend(rng0);
 
-    let demo_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../../traces/demos/{name}.dmo"));
+    let demo_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../traces/demos/{name}.dmo"));
     let demo = harness::demo::Demo::parse(&std::fs::read(demo_path).unwrap()).unwrap();
     let last = t.snapshots.last().unwrap().tick;
     let (mut inferred, unsupported) = demo_board_inputs_mapped(&demo, &demo_map, from, last);
@@ -435,7 +431,9 @@ fn tank4_1_clean_header() {
     let mask = |s: &mut harness::trace::Snapshot| {
         s.state.remove("sounds");
         s.state.remove("fish");
-        let remove_breeders = s.state.get("breeders")
+        let remove_breeders = s
+            .state
+            .get("breeders")
             .and_then(|v| v.as_array())
             .is_some_and(|a| a.is_empty());
         if remove_breeders {
@@ -476,10 +474,7 @@ fn tank4_1_clean_header() {
         inferred.dirty.len(),
         resync.len()
     );
-    eprintln!(
-        "{name}: {} snapshots compared",
-        expected.snapshots.len()
-    );
+    eprintln!("{name}: {} snapshots compared", expected.snapshots.len());
 
     let rng_only = |t: &Trace| Trace {
         header: t.header.clone(),

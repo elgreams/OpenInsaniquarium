@@ -126,6 +126,10 @@ pub struct Game {
     /// The music interface's state (`music.rs`); presentation, but kept
     /// here so it's deterministic and comparable with captures.
     pub music: MusicState,
+    /// The profile changed at a point where the original saves it
+    /// (`docs/re/assets/save-format.md#when-the-profile-is-saved`); the
+    /// app writes the file and clears this ([`Game::take_save_request`]).
+    pub save_requested: bool,
 }
 
 impl Game {
@@ -146,6 +150,7 @@ impl Game {
             options: None,
             last_level: (3, 5),
             music: MusicState::default(),
+            save_requested: false,
         };
         g.show_menu();
         g
@@ -159,13 +164,30 @@ impl Game {
     }
 
     /// Adventure from the menu: the profile's level, through `NextLevel`.
-    /// Past the last built level (the preview's end), Adventure starts over
-    /// at 1-1 with a fresh session profile.
+    /// Past the last built level, the preview's end card comes up instead:
+    /// the saved progress is kept for a build that has the next level.
     pub fn start_adventure(&mut self, rng: MtRand, global_rng: MtRand) {
-        if (self.profile.tank, self.profile.level) > self.last_level {
-            self.profile = Profile::default();
+        if (self.profile.tank, self.profile.level) > self.last_level
+            && !self.profile.is_bonus_round()
+        {
+            self.screen = Screen::PreviewEnd;
+            return;
         }
         self.next_level(rng, global_rng);
+    }
+
+    /// Switch to another player's profile (the menu's user dialogs). Only
+    /// at the main menu, where no screen holds profile state.
+    pub fn set_profile(&mut self, profile: Profile) {
+        if matches!(self.screen, Screen::Menu(_)) {
+            self.profile = profile;
+            self.save_requested = false;
+        }
+    }
+
+    /// Is a profile save due? Clears the request.
+    pub fn take_save_request(&mut self) -> bool {
+        std::mem::take(&mut self.save_requested)
     }
 
     /// One tick of the main menu or the end card.
@@ -212,7 +234,11 @@ impl Game {
                     self.show_menu();
                 }
             }
-            (Some(Options::LeaveConfirm), OptionsInput::Leave) => self.show_menu(),
+            (Some(Options::LeaveConfirm), OptionsInput::Leave) => {
+                // `0x00552230`: save the profile, then the menu.
+                self.save_requested = true;
+                self.show_menu();
+            }
             (Some(Options::LeaveConfirm), OptionsInput::Cancel) => {
                 self.options = Some(Options::Open);
             }
@@ -246,6 +272,8 @@ impl Game {
             // show the bonus screen (`bonus-screen.md`). In the original,
             // the profile is already advanced by the time the screen opens.
             self.profile.advance();
+            // `ShowBonusScreen` saves the advanced profile.
+            self.save_requested = true;
             self.screen = Screen::Bonus(Box::new(BonusScreenState {
                 screen: BonusScreen::new(&self.profile),
                 rng,
@@ -267,6 +295,8 @@ impl Game {
     }
 
     fn start_level(&mut self, rng: MtRand, global_rng: MtRand) {
+        // `0x0054c540`: a new board counts as a level started (`+0x4c`).
+        self.profile.levels_started += 1;
         let board = Self::level_board(&self.profile, rng, global_rng);
         self.screen = Screen::Tank(Box::new(board));
         self.music.tank(self.profile.tank, false);
@@ -299,7 +329,8 @@ impl Game {
                 BonusInput::Continue => outcome = BonusOutcome::NextLevel,
                 BonusInput::Menu => outcome = BonusOutcome::Menu,
                 BonusInput::Buy => {
-                    b.screen.buy(&mut self.profile);
+                    // A buy saves the profile (`0x005172e0`).
+                    self.save_requested |= b.screen.buy(&mut self.profile);
                     // The buy action restops and restarts the same track.
                     self.music.bonus();
                 }
@@ -345,6 +376,8 @@ impl Game {
         self.music.update();
         if board.level_complete {
             let pet = self.profile.finish_level(board.tank, board.level);
+            // `ShowHatchScreen` saves: "Your game has been saved."
+            self.save_requested = true;
             let (rng, global_rng) = (board.rng.clone(), board.global_rng.clone());
             self.screen = Screen::Hatch(Box::new(HatchScreen {
                 hatch: Hatch::new(pet),
@@ -541,9 +574,16 @@ mod tests {
         assert!(matches!(g.screen, Screen::PreviewEnd));
         g.step_menu(&[MenuInput::Click]);
         assert!(matches!(g.screen, Screen::Menu(_)));
-        // Adventure starts over at 1-1.
+        // Adventure shows the end card again; the progress is kept.
         g.start_adventure(MtRand::new(3), MtRand::new(4));
-        assert_eq!(g.board().map(|b| (b.tank, b.level)), Some((1, 1)));
+        assert!(matches!(g.screen, Screen::PreviewEnd));
+        assert_eq!((g.profile.tank, g.profile.level), (2, 1));
+        g.step_menu(&[MenuInput::Click]);
+        g.profile.restart_adventure();
+        g.start_adventure(MtRand::new(3), MtRand::new(4));
+        // Back at 1-1 with five pets: the pet screen first.
+        assert!(matches!(g.screen, Screen::Pets(_)));
+        assert_eq!((g.profile.tank, g.profile.level), (1, 1));
     }
 
     #[test]
@@ -647,5 +687,44 @@ mod tests {
         assert!(matches!(g.screen, Screen::Menu(_)));
         // Profile was already advanced to 2-1.
         assert_eq!((g.profile.tank, g.profile.level), (2, 1));
+    }
+
+    #[test]
+    fn save_requested_at_hatch_bonus_and_leave() {
+        let mut g = Game::new(Profile::default(), MtRand::new(1), MtRand::new(2));
+        assert!(!g.take_save_request());
+        let Screen::Tank(b) = &mut g.screen else {
+            panic!("expected 1-1")
+        };
+        b.money = 100_000;
+        b.egg_count = 3;
+        b.shop.reveal(Slot::EggPiece, false);
+        g.step_tank(&[Input::Buy(Slot::EggPiece)]);
+        assert!(matches!(g.screen, Screen::Hatch(_)));
+        assert!(g.take_save_request(), "the hatch screen saves");
+        assert!(!g.take_save_request(), "taken once");
+        while !matches!(&g.screen, Screen::Hatch(h) if h.hatch.can_continue()) {
+            g.step_hatch(&[]);
+        }
+        g.step_hatch(&[HatchInput::Continue]);
+        assert!(!g.take_save_request(), "starting a level doesn't");
+        let Screen::Tank(b) = &mut g.screen else {
+            panic!("expected 1-2")
+        };
+        b.fed = true;
+        g.options_input(OptionsInput::Open);
+        g.options_input(OptionsInput::BackToMainMenu);
+        g.options_input(OptionsInput::Leave);
+        assert!(matches!(g.screen, Screen::Menu(_)));
+        assert!(g.take_save_request(), "LEAVE saves");
+
+        let mut p = Profile::default();
+        for l in 1..=5 {
+            p.finish_level(1, l);
+        }
+        let mut g = Game::menu(p);
+        g.start_adventure(MtRand::new(1), MtRand::new(2));
+        assert!(matches!(g.screen, Screen::Bonus(_)));
+        assert!(g.take_save_request(), "the bonus screen saves");
     }
 }

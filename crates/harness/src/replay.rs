@@ -1543,70 +1543,107 @@ pub fn inferred_clicks(t: &Trace) -> Inferred {
         // food position is recovered from the food-chase velocity change
         // (food.md § food chase).
         if let (Some(pm), Some(cm)) = (money_of(prev_snap), money_of(Some(s)))
-            && pm - cm == 5 && foods.is_empty()
+            && pm - cm == 5
+            && foods.is_empty()
         {
-                let guppy_raws = |snap: Option<&Snapshot>| -> Vec<Vec<u8>> {
-                    snap.and_then(|s| s.state.get("guppies"))
-                        .and_then(Value::as_array)
-                        .map_or(Vec::new(), |a| {
-                            a.iter()
-                                .filter_map(|g| g.get("raw")?.as_str().and_then(hex_bytes))
-                                .collect()
-                        })
-                };
-                let pr = guppy_raws(prev_snap);
-                let cr = guppy_raws(Some(s));
-                for (prev_r, cur_r) in pr.iter().zip(&cr) {
-                    let ph = rd_i32(prev_r, 0x9c);
-                    let ch = rd_i32(cur_r, 0x9c);
-                    if ch - ph < 200 {
-                        continue;
-                    }
-                    // This guppy ate instantly.  Compute the food widget
-                    // position from the velocity brackets so that the food
-                    // chase produces the same vx/vy change as the original.
-                    let dvx = rd_f64(cur_r, 0x168) - rd_f64(prev_r, 0x168);
-                    let dvy = rd_f64(cur_r, 0x170) - rd_f64(prev_r, 0x170);
-                    let fx = (rd_f64(prev_r, 0x158) + 40.0) as i32;
-                    let fy = (rd_f64(prev_r, 0x160) + 40.0) as i32;
-                    let peckish = ph > 300;
-                    // X offset: food center tx = fx + x_off.
-                    let x_off = if dvx.abs() < 0.01 {
-                        0
-                    } else if peckish {
-                        if dvx > 0.5 { 9 } else if dvx > 0.07 { 5 } else if dvx > 0.0 { 1 }
-                        else if dvx < -0.5 { -9 } else if dvx < -0.07 { -5 } else { -1 }
-                    } else {
-                        if dvx > 0.7 { 9 } else if dvx > 0.12 { 5 } else if dvx > 0.0 { 1 }
-                        else if dvx < -0.7 { -9 } else if dvx < -0.12 { -5 } else { -1 }
-                    };
-                    // Y offset: food center ty = fy + y_off.
-                    let y_off = if dvy.abs() < 0.1 {
-                        0
-                    } else if peckish {
-                        if dvy < -0.4 { -7 } else if dvy < 0.0 { -1 }
-                        else if dvy > 0.8 { 7 } else { 1 }
-                    } else {
-                        if dvy < -0.7 { -7 } else if dvy < 0.0 { -1 }
-                        else if dvy > 1.0 { 7 } else { 1 }
-                    };
-                    // food_x = tx − 20, food_y chosen so that after one
-                    // tick of falling (+1.5) the widget y = ty − 20:
-                    // trunc(food_y + 1.5) = food_y + 1 = ty − 20.
-                    let food_x = fx + x_off - 20;
-                    let food_y = fy + y_off - 21;
-                    push(
-                        s.tick,
-                        false,
-                        Input::DropFood {
-                            x: food_x,
-                            y: food_y,
-                        },
-                        &mut out,
-                    );
-                    break;
+            let guppy_raws = |snap: Option<&Snapshot>| -> Vec<Vec<u8>> {
+                snap.and_then(|s| s.state.get("guppies"))
+                    .and_then(Value::as_array)
+                    .map_or(Vec::new(), |a| {
+                        a.iter()
+                            .filter_map(|g| g.get("raw")?.as_str().and_then(hex_bytes))
+                            .collect()
+                    })
+            };
+            let pr = guppy_raws(prev_snap);
+            let cr = guppy_raws(Some(s));
+            for (prev_r, cur_r) in pr.iter().zip(&cr) {
+                let ph = rd_i32(prev_r, 0x9c);
+                let ch = rd_i32(cur_r, 0x9c);
+                if ch - ph < 200 {
+                    continue;
                 }
+                // This guppy ate instantly.  Compute the food widget
+                // position from the velocity brackets so that the food
+                // chase produces the same vx/vy change as the original.
+                let dvx = rd_f64(cur_r, 0x168) - rd_f64(prev_r, 0x168);
+                let dvy = rd_f64(cur_r, 0x170) - rd_f64(prev_r, 0x170);
+                let fx = (rd_f64(prev_r, 0x158) + 40.0) as i32;
+                let fy = (rd_f64(prev_r, 0x160) + 40.0) as i32;
+                let peckish = ph > 300;
+                // X offset: food center tx = fx + x_off.
+                let x_off = if dvx.abs() < 0.01 {
+                    0
+                } else if peckish {
+                    if dvx > 0.5 {
+                        9
+                    } else if dvx > 0.07 {
+                        5
+                    } else if dvx > 0.0 {
+                        1
+                    } else if dvx < -0.5 {
+                        -9
+                    } else if dvx < -0.07 {
+                        -5
+                    } else {
+                        -1
+                    }
+                } else {
+                    if dvx > 0.7 {
+                        9
+                    } else if dvx > 0.12 {
+                        5
+                    } else if dvx > 0.0 {
+                        1
+                    } else if dvx < -0.7 {
+                        -9
+                    } else if dvx < -0.12 {
+                        -5
+                    } else {
+                        -1
+                    }
+                };
+                // Y offset: food center ty = fy + y_off.
+                let y_off = if dvy.abs() < 0.1 {
+                    0
+                } else if peckish {
+                    if dvy < -0.4 {
+                        -7
+                    } else if dvy < 0.0 {
+                        -1
+                    } else if dvy > 0.8 {
+                        7
+                    } else {
+                        1
+                    }
+                } else {
+                    if dvy < -0.7 {
+                        -7
+                    } else if dvy < 0.0 {
+                        -1
+                    } else if dvy > 1.0 {
+                        7
+                    } else {
+                        1
+                    }
+                };
+                // food_x = tx − 20, food_y chosen so that after one
+                // tick of falling (+1.5) the widget y = ty − 20:
+                // trunc(food_y + 1.5) = food_y + 1 = ty − 20.
+                let food_x = fx + x_off - 20;
+                let food_y = fy + y_off - 21;
+                push(
+                    s.tick,
+                    false,
+                    Input::DropFood {
+                        x: food_x,
+                        y: food_y,
+                    },
+                    &mut out,
+                );
+                break;
             }
+        }
         let coins: Vec<Coin> = raw_list(s, "coin")
             .iter()
             .map(|b| coin_from_raw(b))
@@ -2544,18 +2581,42 @@ fn replay_resync_impl(
                             .and_then(Value::as_i64)
                             .map(|v| v as i32)
                     };
-                    if let Some(v) = i("mode") { p.mode = v; }
-                    if let Some(v) = f("vx") { p.vx = v; }
-                    if let Some(v) = f("tvx") { p.target_vx = v; }
-                    if let Some(v) = f("x") { p.x = v; }
-                    if let Some(v) = f("facing") { p.facing = v; }
-                    if let Some(v) = a("widget", 0) { p.widget_x = v; }
-                    if let Some(v) = a("anim", 0) { p.turn = v; }
-                    if let Some(v) = a("anim", 1) { p.anim = v; }
-                    if let Some(v) = a("anim", 2) { p.cel = v; }
-                    if let Some(v) = a("timers", 0) { p.counter = v; }
-                    if let Some(v) = a("timers", 1) { p.reroll_timer = v; }
-                    if let Some(v) = a("timers", 4) { p.shell = v; }
+                    if let Some(v) = i("mode") {
+                        p.mode = v;
+                    }
+                    if let Some(v) = f("vx") {
+                        p.vx = v;
+                    }
+                    if let Some(v) = f("tvx") {
+                        p.target_vx = v;
+                    }
+                    if let Some(v) = f("x") {
+                        p.x = v;
+                    }
+                    if let Some(v) = f("facing") {
+                        p.facing = v;
+                    }
+                    if let Some(v) = a("widget", 0) {
+                        p.widget_x = v;
+                    }
+                    if let Some(v) = a("anim", 0) {
+                        p.turn = v;
+                    }
+                    if let Some(v) = a("anim", 1) {
+                        p.anim = v;
+                    }
+                    if let Some(v) = a("anim", 2) {
+                        p.cel = v;
+                    }
+                    if let Some(v) = a("timers", 0) {
+                        p.counter = v;
+                    }
+                    if let Some(v) = a("timers", 1) {
+                        p.reroll_timer = v;
+                    }
+                    if let Some(v) = a("timers", 4) {
+                        p.shell = v;
+                    }
                 }
             }
             // Also resync guppy state: the shifted intra-tick draws
@@ -2576,9 +2637,7 @@ fn replay_resync_impl(
                     // Placeholder guppy; state is overwritten below.
                     // Uses a throwaway RNG so Fish::new's 6 draws don't
                     // touch the board's stream.
-                    board
-                        .guppies
-                        .push(Fish::new(0, 0, &mut MtRand::new(0)));
+                    board.guppies.push(Fish::new(0, 0, &mut MtRand::new(0)));
                 }
                 for (g, cap) in board.guppies.iter_mut().zip(fish) {
                     let i = |k: &str| cap.get(k).and_then(Value::as_i64).map(|v| v as i32);
@@ -2590,36 +2649,96 @@ fn replay_resync_impl(
                             .and_then(Value::as_i64)
                             .map(|v| v as i32)
                     };
-                    if let Some(v) = i("mode") { g.mode = v; }
-                    if let Some(v) = i("mode_t") { g.mode_timer = v; }
-                    if let Some(v) = i("reroll_t") { g.reroll_timer = v; }
-                    if let Some(v) = f("vx") { g.vx = v; }
-                    if let Some(v) = f("vy") { g.vy = v; }
-                    if let Some(v) = f("x") { g.x = v; }
-                    if let Some(v) = f("y") { g.y = v; }
-                    if let Some(v) = f("facing") { g.facing = v; }
-                    if let Some(v) = a("widget", 0) { g.widget_x = v; }
-                    if let Some(v) = a("widget", 1) { g.widget_y = v; }
-                    if let Some(v) = a("anim", 0) { g.anim_frame = v; }
-                    if let Some(v) = a("anim", 1) { g.swim_cycle = v; }
-                    if let Some(v) = a("anim", 2) { g.cel = v; }
-                    if let Some(v) = a("anim", 3) { g.turn_timer = v; }
-                    if let Some(v) = a("anim", 4) { g.eat_timer = v; }
-                    if let Some(v) = a("anim", 5) { g.pulse_timer = v; }
-                    if let Some(v) = i("hunger") { g.hunger = v; }
-                    if let Some(v) = i("coin_t") { g.coin_timer = v; }
-                    if let Some(v) = a("timers", 0) { g.timer_108 = v; }
-                    if let Some(v) = a("timers", 1) { g.timer_10c = v; }
-                    if let Some(v) = a("timers", 2) { g.timer_f8 = v; }
-                    if let Some(v) = a("timers", 3) { g.fade = v; }
-                    if let Some(v) = a("timers", 4) { g.vy_damp_timer = v; }
-                    if let Some(v) = a("timers", 5) { g.push_timer = v; }
-                    if let Some(v) = a("timers", 6) { g.misc_timer = v; }
-                    if let Some(v) = f("push") { g.push = v; }
-                    if let Some(v) = i("patrol_dir") { g.patrol_dir = v; }
-                    if let Some(v) = i("stage") { g.stage = v; }
-                    if let Some(v) = i("coin_iv") { g.coin_interval = v; }
-                    if let Some(v) = a("growth", 0) { g.growth = v; }
+                    if let Some(v) = i("mode") {
+                        g.mode = v;
+                    }
+                    if let Some(v) = i("mode_t") {
+                        g.mode_timer = v;
+                    }
+                    if let Some(v) = i("reroll_t") {
+                        g.reroll_timer = v;
+                    }
+                    if let Some(v) = f("vx") {
+                        g.vx = v;
+                    }
+                    if let Some(v) = f("vy") {
+                        g.vy = v;
+                    }
+                    if let Some(v) = f("x") {
+                        g.x = v;
+                    }
+                    if let Some(v) = f("y") {
+                        g.y = v;
+                    }
+                    if let Some(v) = f("facing") {
+                        g.facing = v;
+                    }
+                    if let Some(v) = a("widget", 0) {
+                        g.widget_x = v;
+                    }
+                    if let Some(v) = a("widget", 1) {
+                        g.widget_y = v;
+                    }
+                    if let Some(v) = a("anim", 0) {
+                        g.anim_frame = v;
+                    }
+                    if let Some(v) = a("anim", 1) {
+                        g.swim_cycle = v;
+                    }
+                    if let Some(v) = a("anim", 2) {
+                        g.cel = v;
+                    }
+                    if let Some(v) = a("anim", 3) {
+                        g.turn_timer = v;
+                    }
+                    if let Some(v) = a("anim", 4) {
+                        g.eat_timer = v;
+                    }
+                    if let Some(v) = a("anim", 5) {
+                        g.pulse_timer = v;
+                    }
+                    if let Some(v) = i("hunger") {
+                        g.hunger = v;
+                    }
+                    if let Some(v) = i("coin_t") {
+                        g.coin_timer = v;
+                    }
+                    if let Some(v) = a("timers", 0) {
+                        g.timer_108 = v;
+                    }
+                    if let Some(v) = a("timers", 1) {
+                        g.timer_10c = v;
+                    }
+                    if let Some(v) = a("timers", 2) {
+                        g.timer_f8 = v;
+                    }
+                    if let Some(v) = a("timers", 3) {
+                        g.fade = v;
+                    }
+                    if let Some(v) = a("timers", 4) {
+                        g.vy_damp_timer = v;
+                    }
+                    if let Some(v) = a("timers", 5) {
+                        g.push_timer = v;
+                    }
+                    if let Some(v) = a("timers", 6) {
+                        g.misc_timer = v;
+                    }
+                    if let Some(v) = f("push") {
+                        g.push = v;
+                    }
+                    if let Some(v) = i("patrol_dir") {
+                        g.patrol_dir = v;
+                    }
+                    if let Some(v) = i("stage") {
+                        g.stage = v;
+                    }
+                    if let Some(v) = i("coin_iv") {
+                        g.coin_interval = v;
+                    }
+                    if let Some(v) = a("growth", 0) {
+                        g.growth = v;
+                    }
                 }
             }
             // Also resync fish-pet state: pet-fish (Stinky, Niko, etc.)
@@ -2642,34 +2761,90 @@ fn replay_resync_impl(
                             .and_then(Value::as_i64)
                             .map(|v| v as i32)
                     };
-                    if let Some(v) = i("mode") { fp.mode = v; }
-                    if let Some(v) = i("mode_t") { fp.mode_timer = v; }
-                    if let Some(v) = i("reroll_t") { fp.reroll_timer = v; }
-                    if let Some(v) = f("vx") { fp.vx = v; }
-                    if let Some(v) = f("vy") { fp.vy = v; }
-                    if let Some(v) = f("x") { fp.x = v; }
-                    if let Some(v) = f("y") { fp.y = v; }
-                    if let Some(v) = f("facing") { fp.facing = v; }
-                    if let Some(v) = a("widget", 0) { fp.widget_x = v; }
-                    if let Some(v) = a("widget", 1) { fp.widget_y = v; }
-                    if let Some(v) = a("anim", 0) { fp.anim_frame = v; }
-                    if let Some(v) = a("anim", 1) { fp.swim_cycle = v; }
-                    if let Some(v) = a("anim", 2) { fp.cel = v; }
-                    if let Some(v) = a("anim", 3) { fp.turn_timer = v; }
-                    if let Some(v) = a("anim", 4) { fp.eat_timer = v; }
-                    if let Some(v) = a("anim", 5) { fp.pulse_timer = v; }
-                    if let Some(v) = i("hunger") { fp.hunger = v; }
-                    if let Some(v) = i("coin_t") { fp.coin_timer = v; }
-                    if let Some(v) = a("timers", 0) { fp.timer_108 = v; }
-                    if let Some(v) = a("timers", 1) { fp.timer_10c = v; }
-                    if let Some(v) = a("timers", 2) { fp.timer_f8 = v; }
-                    if let Some(v) = a("timers", 3) { fp.fade = v; }
-                    if let Some(v) = a("timers", 4) { fp.vy_damp_timer = v; }
-                    if let Some(v) = a("timers", 5) { fp.push_timer = v; }
-                    if let Some(v) = a("timers", 6) { fp.misc_timer = v; }
-                    if let Some(v) = f("push") { fp.push = v; }
-                    if let Some(v) = i("patrol_dir") { fp.patrol_dir = v; }
-                    if let Some(v) = i("coin_iv") { fp.coin_interval = v; }
+                    if let Some(v) = i("mode") {
+                        fp.mode = v;
+                    }
+                    if let Some(v) = i("mode_t") {
+                        fp.mode_timer = v;
+                    }
+                    if let Some(v) = i("reroll_t") {
+                        fp.reroll_timer = v;
+                    }
+                    if let Some(v) = f("vx") {
+                        fp.vx = v;
+                    }
+                    if let Some(v) = f("vy") {
+                        fp.vy = v;
+                    }
+                    if let Some(v) = f("x") {
+                        fp.x = v;
+                    }
+                    if let Some(v) = f("y") {
+                        fp.y = v;
+                    }
+                    if let Some(v) = f("facing") {
+                        fp.facing = v;
+                    }
+                    if let Some(v) = a("widget", 0) {
+                        fp.widget_x = v;
+                    }
+                    if let Some(v) = a("widget", 1) {
+                        fp.widget_y = v;
+                    }
+                    if let Some(v) = a("anim", 0) {
+                        fp.anim_frame = v;
+                    }
+                    if let Some(v) = a("anim", 1) {
+                        fp.swim_cycle = v;
+                    }
+                    if let Some(v) = a("anim", 2) {
+                        fp.cel = v;
+                    }
+                    if let Some(v) = a("anim", 3) {
+                        fp.turn_timer = v;
+                    }
+                    if let Some(v) = a("anim", 4) {
+                        fp.eat_timer = v;
+                    }
+                    if let Some(v) = a("anim", 5) {
+                        fp.pulse_timer = v;
+                    }
+                    if let Some(v) = i("hunger") {
+                        fp.hunger = v;
+                    }
+                    if let Some(v) = i("coin_t") {
+                        fp.coin_timer = v;
+                    }
+                    if let Some(v) = a("timers", 0) {
+                        fp.timer_108 = v;
+                    }
+                    if let Some(v) = a("timers", 1) {
+                        fp.timer_10c = v;
+                    }
+                    if let Some(v) = a("timers", 2) {
+                        fp.timer_f8 = v;
+                    }
+                    if let Some(v) = a("timers", 3) {
+                        fp.fade = v;
+                    }
+                    if let Some(v) = a("timers", 4) {
+                        fp.vy_damp_timer = v;
+                    }
+                    if let Some(v) = a("timers", 5) {
+                        fp.push_timer = v;
+                    }
+                    if let Some(v) = a("timers", 6) {
+                        fp.misc_timer = v;
+                    }
+                    if let Some(v) = f("push") {
+                        fp.push = v;
+                    }
+                    if let Some(v) = i("patrol_dir") {
+                        fp.patrol_dir = v;
+                    }
+                    if let Some(v) = i("coin_iv") {
+                        fp.coin_interval = v;
+                    }
                 }
             }
         }
