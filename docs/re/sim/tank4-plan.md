@@ -63,6 +63,8 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 
 `traced` (`tank4_1_clean_header`). Still masked: `fish` and `sounds`, which diverge at tick 15129, the breeder's first guppy spawn (`0x004f4030` → `0x00546ef0`; follow-up, `objects/breeder.md#guppy-spawning`).
 
+Since 2026-12-07 `tank4_1_clean_header` is no longer skipped in the full replay suite (`cargo test -q -p harness --test tank4_1 -- --test-threads=1`), so a regression in it fails the suite.
+
 ### 3. Ultravore and the full feeding chain
 
 **Done** (build: `t4-ultra-build`; record: `t4-ultra-record`).
