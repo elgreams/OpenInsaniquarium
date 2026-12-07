@@ -970,7 +970,10 @@ impl Board {
         if !(31..=586).contains(&x) || !(61..=379).contains(&y) {
             return ClickResult::Ignored;
         }
-        let (acx, acy) = (self.aliens[0].widget_x.wrapping_add(80), self.aliens[0].widget_y.wrapping_add(80));
+        let (acx, acy) = (
+            self.aliens[0].widget_x.wrapping_add(80),
+            self.aliens[0].widget_y.wrapping_add(80),
+        );
         let near = x - 35 < acx && acx < x + 75 && y - 35 < acy && acy < y + 75;
         self.add_food_delay(x - 10, y - 10, if near { 20 } else { 0 })
     }
@@ -991,17 +994,17 @@ impl Board {
                 let is_kind7 = self.aliens[i].kind == 7;
                 let was_inv = is_kind7 && self.aliens[i].invulnerable;
                 if let Some(killed) = self.aliens[i].hit(
-                    x, y, self.laser, &mut self.rng,
-                    &mut self.shots, &mut self.artifacts,
+                    x,
+                    y,
+                    self.laser,
+                    &mut self.rng,
+                    &mut self.shots,
+                    &mut self.artifacts,
                 ) {
                     if was_inv {
                         // Kind 7 already invulnerable: no effect shot, no
                         // hit sound; just the warning message.
-                        self.show_message(
-                            "Stop shooting! Alien regains health!",
-                            true,
-                            -1,
-                        );
+                        self.show_message("Stop shooting! Alien regains health!", true, -1);
                     } else {
                         // Kind 7 creates its effect shot inside hit()
                         // (§4.2: before knockback/panic dive); other kinds
@@ -1469,9 +1472,16 @@ impl Board {
         d.update();
         self.dead_fish.push(d);
         match list {
-            0 => { self.guppies.remove(j); }
-            1 => { self.carnivores.remove(j); self.carnivore_died(); }
-            _ => { self.ultravores.remove(j); }
+            0 => {
+                self.guppies.remove(j);
+            }
+            1 => {
+                self.carnivores.remove(j);
+                self.carnivore_died();
+            }
+            _ => {
+                self.ultravores.remove(j);
+            }
         }
     }
 
@@ -1582,7 +1592,10 @@ impl Board {
     /// The Destructor's volley (alien-kind5.md#32): up to three missiles,
     /// each at the farthest eligible fish without one; MISSLE once.
     fn fire_volley(&mut self, a: usize, points: [(i32, i32); 3]) -> bool {
-        let (acx, acy) = (self.aliens[a].widget_x.wrapping_add(80), self.aliens[a].widget_y.wrapping_add(80));
+        let (acx, acy) = (
+            self.aliens[a].widget_x.wrapping_add(80),
+            self.aliens[a].widget_y.wrapping_add(80),
+        );
         let mut fired = false;
         for (n, &(x, y)) in points.iter().enumerate() {
             // PickTarget (`0x004e8df0`): the farthest, list order on ties.
@@ -1594,18 +1607,8 @@ impl Board {
                 .iter()
                 .enumerate()
                 .map(|(j, f)| (0u8, j, f))
-                .chain(
-                    self.carnivores
-                        .iter()
-                        .enumerate()
-                        .map(|(j, f)| (1u8, j, f)),
-                )
-                .chain(
-                    self.ultravores
-                        .iter()
-                        .enumerate()
-                        .map(|(j, f)| (2u8, j, f)),
-                );
+                .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
+                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)));
             for (c, j, f) in cands {
                 if f.missile.is_some() || (c == 0 && sheltered && f.stage < 2) {
                     continue;
@@ -1636,7 +1639,10 @@ impl Board {
     /// Kind 6's volley (`alien-kind6.md#32`): up to 2 kind-1 missiles,
     /// each at the farthest eligible fish; sound `0x143` once.
     fn fire_volley_k1(&mut self, a: usize, points: [(i32, i32); 3]) -> bool {
-        let (acx, acy) = (self.aliens[a].widget_x.wrapping_add(80), self.aliens[a].widget_y.wrapping_add(80));
+        let (acx, acy) = (
+            self.aliens[a].widget_x.wrapping_add(80),
+            self.aliens[a].widget_y.wrapping_add(80),
+        );
         let mut fired = false;
         let mut slot = 0;
         for _ in 0..2 {
@@ -1649,18 +1655,8 @@ impl Board {
                 .iter()
                 .enumerate()
                 .map(|(j, f)| (0u8, j, f))
-                .chain(
-                    self.carnivores
-                        .iter()
-                        .enumerate()
-                        .map(|(j, f)| (1u8, j, f)),
-                )
-                .chain(
-                    self.ultravores
-                        .iter()
-                        .enumerate()
-                        .map(|(j, f)| (2u8, j, f)),
-                );
+                .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
+                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)));
             for (c, j, f) in cands {
                 if f.missile.is_some() || (c == 0 && sheltered && f.stage < 2) {
                     continue;
@@ -1986,9 +1982,7 @@ impl Board {
                 // Tank 3 re-rolls (`0x00548cb0`): 3-2 has a 1-in-10
                 // 4↔5 swap (1 draw); 3-5 re-draws between 6 and 7
                 // (1 draw, always applied).
-                if self.tank == 3 && self.level == 2
-                    && self.rng.next_u31().is_multiple_of(10)
-                {
+                if self.tank == 3 && self.level == 2 && self.rng.next_u31().is_multiple_of(10) {
                     self.wave_kind = if self.wave_kind != 5 { 5 } else { 4 };
                 }
                 if self.tank == 3 && self.level == 5 {
@@ -4255,7 +4249,8 @@ mod tests {
         b.add_ultravore();
         b.ultravores[0].coin_timer = b.ultravores[0].coin_interval - 1;
         // Simulate an alien presence by adding one.
-        b.aliens.push(crate::alien::Alien::new(300, 200, 1, &mut b.rng));
+        b.aliens
+            .push(crate::alien::Alien::new(300, 200, 1, &mut b.rng));
         b.step(&[]);
         // With aliens, coin drop should not fire → no kind-7 coin.
         let ultra_coins = b

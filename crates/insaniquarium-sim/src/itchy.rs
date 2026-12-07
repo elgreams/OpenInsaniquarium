@@ -1505,7 +1505,10 @@ impl Fish {
             return;
         }
         self.mode_timer = 0;
-        let (acx, acy) = (aliens[t].widget_x.wrapping_add(80), aliens[t].widget_y.wrapping_add(80));
+        let (acx, acy) = (
+            aliens[t].widget_x.wrapping_add(80),
+            aliens[t].widget_y.wrapping_add(80),
+        );
         if acy >= 261 && self.vy > -8.0 {
             self.vy -= 2.0;
         } else if acy < 300 && self.vy < 8.0 {

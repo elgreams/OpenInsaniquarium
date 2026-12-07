@@ -20,6 +20,7 @@ pub mod pet;
 pub mod pet_screen;
 pub mod presto;
 pub mod profile;
+pub mod save;
 pub mod shop;
 pub mod sound;
 pub mod starcatcher;

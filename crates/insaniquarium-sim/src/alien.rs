@@ -631,7 +631,11 @@ impl Alien {
         } else if self.kind == 6 {
             // Kind 6 normal swim (turn==0, fire_anim==0): simple
             // anim cycle 0..79, cel = anim/8 (0x004daa00).
-            let inc = if self.vx < -8.0 || self.vx > 8.0 { 2 } else { 1 };
+            let inc = if self.vx < -8.0 || self.vx > 8.0 {
+                2
+            } else {
+                1
+            };
             self.anim = (self.anim + inc) % 80;
             self.cel = self.anim / 8;
         } else if matches!(self.kind, 5 | 7) || (-1.6..=1.6).contains(&self.vx) {
@@ -759,10 +763,7 @@ impl Alien {
             }
             // Panic dive (0x004fa997): if surfaced, health < 100, never
             // submerged, not VT → force submerge.  Does NOT change divisor.
-            if !self.invulnerable
-                && self.health < 100.0
-                && !self.has_submerged
-            {
+            if !self.invulnerable && self.health < 100.0 && !self.has_submerged {
                 self.invulnerable = true;
                 self.has_submerged = true;
                 self.fire_anim = 10;

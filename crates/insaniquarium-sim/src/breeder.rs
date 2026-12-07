@@ -101,11 +101,11 @@ impl Breeder {
     /// See `breeder.md#constructor-rng-draws`.  `confirmed`.
     fn init(rng: &mut MtRand) -> Self {
         // Breeder::Init — 5 draws:
-        let facing = rng.next_u31() & 1;              // #1: r & 1 → vx dir
-        let div_idx = rng.next_range(3) as usize;     // #2: r % 3 → divisor
+        let facing = rng.next_u31() & 1; // #1: r & 1 → vx dir
+        let div_idx = rng.next_range(3) as usize; // #2: r % 3 → divisor
         let hunger = rng.next_range(200) as i32 + 400; // #3: r % 200 + 400
         let growth_needed = (rng.next_u31() & 1) as i32 + 4; // #4: (r&1)+4
-        let mode = rng.next_range(10) as i32;          // #5: r % 10
+        let mode = rng.next_range(10) as i32; // #5: r % 10
         // Breeder::Breeder (5-param) — 1 draw:
         let spawn_timer = rng.next_range(400) as i32 + 1000; // #6: r%400+1000
 
@@ -177,12 +177,7 @@ impl Breeder {
     /// modes 0–4 and patrol 5–9, 40-tick mode_timer threshold).
     ///
     /// `traced` (tank4-1_full_01).
-    pub fn update(
-        &mut self,
-        has_aliens: bool,
-        gus_first: bool,
-        foods: &[Food],
-    ) -> BreederOut {
+    pub fn update(&mut self, has_aliens: bool, gus_first: bool, foods: &[Food]) -> BreederOut {
         let mut out = BreederOut::default();
 
         // Hunger fade.
@@ -314,11 +309,7 @@ impl Breeder {
     /// Food chase (same structure as `Fish::chase_food`): steer toward the
     /// nearest edible food every 3 ticks, eat check every tick. Returns
     /// true when a food target exists. `traced` (tank4-1_full_01).
-    fn chase_food(
-        &mut self,
-        foods: &[Food],
-        out: &mut BreederOut,
-    ) -> bool {
+    fn chase_food(&mut self, foods: &[Food], out: &mut BreederOut) -> bool {
         let target = self.find_food(foods);
         if target.is_none() {
             return false;
@@ -568,5 +559,4 @@ impl Breeder {
             }
         }
     }
-
 }
