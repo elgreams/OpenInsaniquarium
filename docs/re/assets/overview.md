@@ -117,6 +117,6 @@ See `music.md` (`traced`/`confirmed` there).
 
 ## Save data (`userdata/`)
 
-File names from the exe strings: `users.dat` (profile list), `user%d.dat` (per-profile progress), `highscores.dat`, `scr%d.dat` (likely screensaver/virtual-tank state), `screensaver.dat`. Binary format TODO. Saving (`DataWriter`/`DataReader` classes exist) is M4.
+File names from the exe strings: `users.dat` (profile list), `user%d.dat` (per-profile progress), `highscores.dat`, `scr%d.dat` (likely screensaver/virtual-tank state), `screensaver.dat`. Formats: see `save-format.md`.
 
 `static` (the profile layout used by the hatch-screen spec is `confirmed` from save files).
