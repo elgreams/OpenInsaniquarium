@@ -173,6 +173,10 @@ impl Shop {
                 s.position[Slot::Ultravore as usize] = None;
                 s.position[Slot::Weapon as usize] = None;
             }
+        } else if tank == 5 {
+            // `SetupShop` tank 5 (boss.md#2-level-setup-tank-5): only the
+            // egg, free, at position 6; revealed when the boss dies.
+            s.position[Slot::EggPiece as usize] = Some(6);
         }
         s
     }
