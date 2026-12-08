@@ -176,8 +176,20 @@ The pair-kind table in `AddAlien` (`0x00545620`):
 
 `confirmed` — component kinds verified from x86 PUSH immediates at `0x54569c` (kind 10: push 7/push 3), `0x5456d0` (kind 11: push 5/push 6), `0x545704` (kind 12: push 3/push 8). `traced` for kind 9 (`tank_1_5_won`); kinds 10–12 are `static` until a tank 4 recording. Full pair-kind spawn mechanics (recursive `AddAlien`, list insertion/update order, RNG cost) in `objects/alien-pairs.md`.
 
+Tank 5 (`0x00541200`, the tank-5 branch, Adventure). `static`. This is the final boss level 5-1 (`objects/boss.md`).
+
+| Field | Value |
+|---|---|
+| slot map | only slot 11 (egg) at position 6 (`+0x310 = 6`); no other slot |
+| egg price `+0x340` | 0 |
+| egg counter `+0x43c` | 3 (one purchase completes the level) |
+| wave kind `+0x2bc` | `0x15` (the boss) |
+| backdrop | `0x00538a10(6)` |
+
+The countdown isn't set here: PopulateLevel sets it to 300 (`level-start.md`). The bar starts empty, and slot 11 is revealed only after the boss dies (see [Mode notes](#mode-notes-not-used-on-1-1)).
+
 RNG in `SetupShop`:
-- **Tanks 1 and 4 make no RNG draws.**
+- **Tanks 1, 4 and 5 make no RNG draws.**
 - Levels 2-5, 3-2 and 3-5 each make **one app-`MTRand` draw** to set `+0x2bc`.
 - With `app+0x880 != 0`, a different price table is used, every mapped slot is revealed immediately, and `0x00537c20` makes one `Sexy::Rand` draw. This path is never taken in normal Adventure.
 
@@ -370,7 +382,7 @@ Bar and money counter: `confirmed` by the frame diff. Flash and help arrows: `st
 
 - **Mode 4 price inflation** (`Board::Update` ~`0x00547bb1`): once slot 0 or 1 has been revealed, every N ticks of `+0x444` (N = 150/150/175/200 for tanks 1–4), and only while `+0x454 ≤ 0` and the counter ≤ 5, each live slot's price += its step (clamped). Mode 4 also reveals all buttons once `+0x444 > 10800`.
 - **Mode 3** reveals all buttons and sets the slot 11 price to 0.
-- **Tank 5** reveals slot 11 from `Board::Update` (`0x0054928e`) once its conditions hold.
+- **Tank 5** reveals slot 11 from `Board::Update` (`0x0054925c`) when the boss pointer `+0x110` is null, the boss-defeated byte `+0x4f4` is set, and `+0x2a5` and `+0x3af` are clear: i.e. once the boss has died (`objects/boss.md` §12).
 - **Pets** (`FishTypePet` vslot 23 @ `0x004f7ad0`) can reveal all 12 slots after 200 ticks, with sound 0x13c.
 
 `static`.

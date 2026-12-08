@@ -139,7 +139,8 @@ Per-kind ctor values:
 | 5 | 1.2 | 150 | |
 | 6 | 3.5 | 220 | y forced to 280 outside mode 5 |
 | 7 | 0.5 | 260 | |
-| `0x14` | 0.8 + rand(5)/10 | 1.0 | 80×80, eat delay 40, `+0x200 = 30` |
+| `0x14` | 0.8 + rand(5)/10 | 1.0 | 80×80, eat delay 40, `+0x200 = 30`; the boss's MiniSylvester (`boss.md`) |
+| `0x15` | 2.0 | 5000 − 125·clamp(profile+0x54 − 1, 0, 20) | 160×160, eat delay 100; the final boss, never chases (`boss.md`) |
 
 `traced` for kind 1 (every field in `alien_json`). The per-kind table rows other than kind 1 are `static`.
 

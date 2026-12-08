@@ -25,7 +25,7 @@ In order:
 4. **Fish**, by tank:
    - **Tank 1–3** (the default branch): two guppies. Each costs 2 draws, `x = r % 520 + 20` then `y = r % 265 + 105`, followed by **`Board::AddGuppyAt(x, y)`** (`0x00546ef0`). That is the Fish constructor (6 draws, `fish-guppy.md`) and its shadow (1 draw); unlike `AddRandomGuppy`, there's no surface splash. Then both guppies get **`+0x1a4 = 2`** (growth counter preset: they start 2 pellets toward medium). On **1-1 only**, both also get **`+0x228 = 1`** (they announce hunger).
    - Tank 4: one breeder via `0x005471e0` at a random position (2 draws), with its `+0x1a4 = 2`.
-   - Tank 5: wave countdown 300, and all 18 pets `0..0x11`.
+   - Tank 5: wave countdown 300, and all 18 pets `0..0x11`. No fish. SetupShop then sets wave kind `0x15` (the boss), egg counter 3 and an empty bar (`shop-bar.md`, `objects/boss.md` §2).
 5. Time Trial (mode 1) only: a timer `+0x3bc` (300 or 600).
 6. Welcome message by level: 1-1 "Welcome to the Insaniquarium!", 1-2 "Welcome to the next level!", 2-1 "Welcome to the second tank!…". No RNG.
 

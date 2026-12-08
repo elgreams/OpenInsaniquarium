@@ -1,0 +1,196 @@
+# Final boss: Cyrax (`Sexy::Alien`, kind `0x15`), level 5-1
+
+Status: `static` throughout. Everything here was read from the binary in Ghidra. Cheat Engine was unavailable for this pass and **no 5-1 recording exists yet**, so none of it is confirmed or traced yet. The hatch screen after the fight and the boss reveal after 4-5 are covered (and partly traced) in `screens/hatch-screen.md`. Addresses are inner-PE VAs; offsets are raw `this`-relative.
+
+Notation follows `objects/alien-sylvester.md`: `rand(n)` = app `MTRand::NextNoAssert() % n`, "tick" = one logic tick, `ix, iy` = widget position (ints), `x, y` = the double position.
+
+## 1. Class and kind
+
+`static`. There is no boss class in the RTTI. The game text calls the boss **Cyrax** ("CYRAX the Evil Alien Mastermind", `0x0059dc48`; "Cyrax" `0x005a4a30` is used by a Virtual Tank screen). In the simulation the boss is a plain **`Sexy::Alien` with kind `+0x1ec == 0x15`**:
+
+- `Alien::DrawSprite` (`0x004dae20`) case `0x15` draws `IMAGE_BOSS` (global `0x005e8cb8`, loaded at `0x00508285`) with a 160 px cel.
+- The boss is **not** the 4-x Bilaterus (kind 8) and has no class of its own.
+
+Its minions are **kind `0x14`** aliens, the "MiniSylvesters" (VT story text `0x0059e090` says Cyrax made them). They use the image at global `0x005e8c0c` with an 80 px cel. `Board::AddGameObject` puts an Alien of kind `0x14` in list **`+0xbc`**; every other kind goes to `+0xb8` (`sim/board.md`).
+
+## 2. Level setup (tank 5)
+
+`static`.
+
+**PopulateLevel** (`sim/level-start.md`) on tank 5:
+- sets the wave countdown `+0x2c0` to **300**;
+- adds all 18 pets `0..0x11`;
+- adds no fish.
+
+**SetupShop** (`0x00541200`), tank-5 branch, Adventure:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `+0x310` | 6 | slot 11 (egg) at bar position 6. No other slot is mapped |
+| `+0x340` | 0 | egg price |
+| `+0x43c` | 3 | egg counter: one purchase completes the level |
+| `+0x2bc` | `0x15` | wave kind = the boss |
+| backdrop | `0x00538a10(6)` | |
+
+SetupShop makes no RNG draws on tank 5. The bar is empty at the start: slot 11 is revealed only after the boss dies (§9). Details are in `sim/shop-bar.md`.
+
+## 3. Warning and arrival
+
+`static`. The boss arrives through the normal wave countdown in `Board::Update` (`0x00547610`; mechanics in `objects/alien-sylvester.md` §1). Tank-5 differences:
+
+- **Countdown gate** (`0x0054825e`): the countdown only decrements while `+0x2bc != 0`, the boss pointer `+0x110` is null, **and** the boss-defeated byte `+0x4f4` is clear. So it runs from 300 until the boss arrives, then stops for good: it is frozen while the boss lives and stays frozen after it dies.
+- **Warning at 275**: the text is "%s OF DOOM APPROACHING" (`0x005a87f8`).
+  - `%s` comes from `0x00506a50(profile+0x50 + 1)`: "FINAL BOSS" (`0x0059d658`) when the argument is < 2, otherwise "%d%s FINAL BOSS" with an ordinal suffix from `0x00500e10` (so "2nd FINAL BOSS" on a replay after completing the game).
+  - As on other levels, the warning makes the 4 spawn-position draws (A then B).
+- The **Sneeze of Power** (countdown 30) is skipped on tank 5.
+- **At 0**: `AddAlien(0x15, A, sound)`. There is no tank-5 re-roll of `+0x2bc`. Then `+0x45c` (waves spawned) += 1 and the countdown is set to 3000, which never runs because the boss now exists.
+
+## 4. Spawn: `AddAlien` (`0x00545620`) for kind `0x15`
+
+`static`. In order:
+
+1. Byte `+0x4ee = 1` (boss fight active).
+2. `new Alien(x, y, 0x15)` (ctor `0x004ecfa0`, 0x208 bytes). **2 app draws**, see §5.
+3. Warp-in, `0x004ed370`, as for other aliens.
+4. `board+0x110 = boss`.
+5. Added to the WidgetManager, then the shadow (`0x00544800`, **1 app draw**).
+6. Laser `+0x3e4 = 10`: the player's weapon is forced to the top level for the fight.
+
+The boss is **not** passed to `AddGameObject`: it is in neither `+0xb8` nor `+0xbc`, nor the board's master object set. Only `+0x110` holds it. Afterwards `0x00539ad0(0)` and the z-order rebuild run, and the arrival sample `DAT_005e8c9c` plays (no RNG).
+
+Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
+
+## 5. Constructor (kind `0x15`)
+
+`static`. Shared Alien ctor (`0x004ecfa0`). The kind-specific values:
+
+| Field | Value |
+|---|---|
+| draw 1 | `rand() & 1` sets the direction: `vx = ±3.0`, `+0x1c8 = ±1.0` |
+| `+0x1b8` speed divisor | **2.0** (`0x005c3cc8`) |
+| health `+0x1f0`, max health | `5000 − (clamp(profile+0x54 − 1, 0, 20) · 2500) / 20` (int division): 5000 at most, 2500 at least |
+| draw 2 | `rand(10)` sets the wander mode `+0x1d0` |
+| size | 160 × 160 |
+| eat delay `+0x1a0` | 100 |
+| warp counter | 15 |
+| wander timer | 40 / 20 |
+| `+0x1dc` wave-summon counter | 0 |
+| `+0x1e0` mini-summon counter | 0 |
+| `+0x1e4` wave-summon period | 300 |
+| `+0x1e8` mini-summon period | 75 |
+
+`profile+0x54` goes up by one for each lost boss fight where the boss had taken more than 1000 damage (§10). So each such loss takes 125 HP off the next boss, down to 2500 after 21 of them. The name "failed attempts" is a `guess` from that use.
+
+## 6. Movement
+
+`static`. The boss uses `Alien::Update` (`0x004fd560`) like other aliens. The only kind-0x15 code is in the chase helper `0x004f03d0`:
+
+- **Kind 0x15 never chases.** The helper returns 0, so Update always runs the **wander** steering (`objects/alien-sylvester.md` §3.3): re-roll `rand(10)`, then `rand() & 3` every 20+ ticks.
+- **Clamp**: the general (non-0x14) one, x ∈ [−10, 490], y ∈ [85, 290]. It applies to the boss's top-left corner, and the boss is 160 px wide.
+- **Move**: `x += vx / 2.0 + lunge`, `y += vy / 2.0`. The divisor of 2.0 makes it half as fast as a kind-1 alien at the same velocity.
+
+## 7. Summons
+
+`static`. These are also in the chase helper `0x004f03d0` and run every tick the boss updates, in this order:
+
+1. **Wave summon** (only while there are no aliens in `+0xb8` and no Bilaterus in `+0xf4`):
+   - `+0x1dc += 1`. When it reaches `+0x1e4` (300): reset to 0, set `board+0x2bc = rand(6) + 4` (kinds **4..9**), then call `0x005475b0(kind, 1)`.
+   - `0x005475b0` makes **2 draws**, `x = rand(450) + 20` then `y = rand(195) + 105`, and calls `AddAlien(kind, x, y, sound)`. That spawn makes its own draws (per kind; see the kind's spec).
+   - Kinds: 4 Gus, 5 Destructor, 6, 7, 8 Bilaterus, 9 = pair (Sylvester + Balrog).
+   - For pair 9 the second alien goes to spawn position B (`+0x2d4/+0x2d8`), which was last rolled at the boss's warning and is never re-rolled. It is a `guess` whether that's visible.
+   - So a new wave arrives 300 ticks after the last summoned alien dies, and never while one is alive.
+2. **Mini summon** (always):
+   - `+0x1e0 += 1`. When it reaches `+0x1e8` (75): reset to 0, then call `0x00545580(ix, iy)`.
+   - That builds `new Alien(ix + 40, iy + 40, 0x14)` (a mini at the boss's centre), passes it to `AddGameObject` (so it goes into `+0xbc`), and adds its widget and shadow. Then the z-order is rebuilt.
+   - There is no warp-in for minis.
+
+## 8. MiniSylvester (kind `0x14`)
+
+`static`. These are ordinary Aliens with kind-0x14 values (`objects/alien-sylvester.md` §2 table):
+
+- Ctor draws: direction `rand() & 1`, then `rand(5)` (divisor `0.8 + rand(5)/10`), then `rand(10)` (wander mode). With the shadow, a mini costs **4 app draws**.
+- Size 80 × 80, eat delay 40, `+0x200 = 30` (initial click cooldown), health 1.0.
+- Clamp x ∈ [10, 540], y ∈ [95, 370] (`0x004fd560`).
+- No hit-flash tint when drawn.
+- On death, its own smaller debris set and sound `0x11f`, and no DeadAlien.
+
+What a mini does besides wandering (whether it chases and eats pets) has not been read yet (§14).
+
+## 9. Being shot
+
+`static`.
+
+**Click routing** (`Board::MouseDown` `0x00543920`):
+1. If minis exist (`+0xbc` non-empty), the boss exists and the click y > 40: try `Hit` on each mini in list order and stop at the first one killed. Then a shot effect at `(x − 40, y − 40)` (`0x00543640`).
+2. Then, if the boss exists: `boss.Hit(x, y)` (no y check) and the shot effect.
+3. Then the normal alien (`+0xb8`), Bilaterus (`+0xf4`) and missile paths. The missile path is gated by `0x004e3ea0`, which is true when the missile list `+0xdc` is non-empty.
+
+On tank 5 in Adventure the food-drop path (`0x00543b1c`) is skipped, so **clicks never drop food** on 5-1. (This is an inference from the branch; there is no shop slot for food either.)
+
+**`Alien::Hit`** (`0x004fa6f0`) for the boss:
+- Returns 0 while `+0x200 > 0` (click cooldown).
+- The boss takes the generic branch: health −= laser × 3. Laser is forced to 10, so that's **30 per hit**: 167 hits for 5000 HP, 84 for 2500.
+- It plays the shot effect (`0x005436f0`) and a sound, and gets the kind-1 style knockback by which third of the 160 px box was clicked. The box third assumes `DAT_005966d8` = 160 (`guess`).
+- Health ≤ 0 → death (§11); otherwise `+0x200 = 10`.
+
+Whether pets damage the boss or minis is open (§14). Several pets only target `FishTypePet`/`OtherTypePet` lists when a boss exists, which suggests the minis attack pets.
+
+## 10. Losing
+
+`static`. `Board::Update` (`0x00548fc0`), tank 5. The normal "no fish left" game over (`0x005392a0`) is skipped on tank 5, since there are no fish. Instead, **when both pet lists `+0xb4` (fish-type) and `+0xb0` (other) are empty**:
+
+1. `0x0053db80(1)` (purpose TODO).
+2. `+0x4ee = 0`.
+3. If the boss exists and `maxhp − hp > 1000.0` (`0x005c3d30`): `++profile+0x54`, which makes the next boss weaker (§5).
+4. Dialog id `0x11` (`0x0054b5b0`): "Oops! All of your pets have died!" (`0x005a86b8`), title "GAME OVER" (`0x005a86dc`), button "Click to Continue" (`0x005a8360`).
+
+So the fight is lost when every pet is gone. How pets die here (minis or summoned aliens eating them) is part of §14.
+
+## 11. Death and cleanup
+
+`static`. `Alien` death (`0x004f9c70`) for kind 0x15:
+
+- **No diamond**: the diamond drop is gated on `board+0x110 == 0`, and the boss is still in `+0x110` at that point. The same gate means **no alien drops a diamond on 5-1 while the boss lives**.
+- Debris: the generic branch. `rand() & 1` blood pairs, `rand(3)` gib pairs, `rand() & 1` pairs, sounds `0x11d` and `0x11e`, then a DeadAlien (`0x005442c0`). The DeadAlien's RNG is heap-dependent as for other aliens (`objects/alien-sylvester.md`).
+- `0x00539c90` (last-alien lockout, `+0x2c8 = 36`).
+- **Boss cleanup** `0x004f9950` (kind 0x15 only):
+  - `board+0x110 = 0` and **`board+0x4f4 = 1`** (boss defeated).
+  - Every mini in `+0xbc` is removed (`0x005420e0`).
+  - Every alien in `+0xb8` and every missile in `+0xdc` is collected and killed with `0x004d6830(1)`.
+
+Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilaterus outlives the boss is a `guess`-level open question.
+
+## 12. Completion
+
+`static` for 5-1; the hatch-screen parts cite `screens/hatch-screen.md`.
+
+1. **Egg reveal** (`Board::Update` `0x0054925c`): on tank 5, when `+0x110 == 0`, `+0x4f4` is set, `+0x2a5` is clear and `+0x3af` is clear → `RevealSlotButton(11, 1)`.
+2. The egg costs **$0**, and the counter starts at 3, so **one click** on it completes the level (`Board::BuyEggPiece`, `sim/shop-bar.md#egg-pieces`).
+3. Adventure without `profile+0x59`: the level is recorded, the profile advances to 5-2, and pet **0x13 (Presto)** is unlocked with **+5000 shells**. Then the hatch screen opens ("You have been awarded 5000 shells for defeating the Final Boss!").
+4. The 5-2 advance sets `profile+0x59 = 1` (game completed) and `++profile+0x50` (times beaten). That counter feeds the "%d%s FINAL BOSS" warning next time.
+5. With `profile+0x59` already set, BuyEggPiece takes the `0x0053dc10` path instead (not read).
+
+## 13. Drawing
+
+`static`. `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). Bar geometry was not read.
+
+## 14. Open questions
+
+All of this needs a **5-1 recording** first; nothing here is under test.
+
+- What minis do besides wandering: do they chase and eat pets (and through what path, since pets aren't fish)? What kills pets on 5-1?
+- Do pets attack the boss or minis (e.g. Gumbo, Gash, Rufus are gated off on tank 5)?
+- Is `DAT_005966d8` 160 (the Hit box thirds)?
+- Kind-9 summons put Balrog at the stale position B: verify.
+- Is a summoned Bilaterus left alive by the boss cleanup?
+- What does `0x0053db80(1)` do on the loss path?
+- The exact meaning of `profile+0x54` (assumed "boss-fight losses with > 1000 damage").
+- The boss's music and the arrival sample.
+- The health-bar geometry.
+- What `+0x2a5` and `+0x3af` gate in the egg reveal.
+- `profile+0x59` replays: the `0x0053dc10` completion path.
+
+## Implementation notes
+
+- The boss lives outside the ordered object lists, in its own board slot. Update order relative to the lists matters for RNG, and **where the boss updates in the tick is not yet known** (the widget manager adds it, so it may update in widget order). Find out before building.
+- The boss's summon logic runs inside the chase helper, before the wander steering draws, so per tick the order is: wave summon draws (if due), mini summon draws (if due), then wander draws.

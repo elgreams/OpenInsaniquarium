@@ -41,7 +41,7 @@ Each constructor stores a type code at `+0x8c`. `Board::AddGameObject` (`0x00542
 | `0x0a` | `Breeder` | `+0xc0` | Breeder |
 | `0x14` | `OtherTypePet` | `+0xb0` | Non-fish pets; also `++board[+0x144 + 4*petId]` (petId < 24) |
 | `0x15` | `FishTypePet` | `+0xb4` | Fish-shaped pets; same pet counter (petId at `+0x234`) |
-| `0x16` | `Alien` | `+0xbc` if `alien+0x1ec == 0x14`, else `+0xb8` | Aliens; subtype `0x14` is special (boss?) |
+| `0x16` | `Alien` | `+0xbc` if `alien+0x1ec == 0x14`, else `+0xb8` | Aliens; kind `0x14` is the boss's MiniSylvester minion. The boss itself (kind `0x15`) is never added here; it lives in `+0x110` (`objects/boss.md`) |
 | `0x17` | `Bilaterus` | `+0xf4` | Bilaterus alien |
 | `0x19` | `Coin` | `+0xa8` / `+0xe8` / `+0xec` by coin subtype `+0x1a0` | Coins, pearls, treasure… |
 | `0x1a` | `DeadAlien` | `+0x9c` | Death animation |

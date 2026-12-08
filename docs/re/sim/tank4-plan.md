@@ -172,9 +172,9 @@ After the hatch screen, the profile advances to tank 4 level 6, which the advanc
 
 ### 7. Boss (5-1)
 
-`static` (a plan; all facts from `level-start.md` and `hatch-screen.md`).
+`static` (a plan; specced 2026-12-08 in **`objects/boss.md`**, Ghidra only, no recording yet).
 
-Level 5-1 is the final boss fight. It is structurally a normal level with special rules:
+Level 5-1 is the final boss fight. It is structurally a normal level with special rules. The boss is **`Sexy::Alien` kind `0x15`** (Cyrax, `IMAGE_BOSS`), held in `board+0x110` rather than an object list. It summons MiniSylvesters (kind `0x14`, list `+0xbc`) every 75 ticks, and a random wave of kind 4..9 300 ticks after the last summoned alien dies. Health is 5000 (lower after failed fights), 30 per click (laser forced to 10). There's no diamond. Its death clears minis, aliens and missiles, then reveals the $0 egg. The fight is lost when all pets are dead.
 
 **Level start** (`level-start.md`):
 - Wave countdown set to **300** (not 3000), so the first wave comes fast.
@@ -190,7 +190,7 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 - Niko's pearl timer skips.
 - Brinkley's food chase skips.
 
-**Wave kind:** unknown from SetupShop (tank 5 not covered in the cached decompilation). Expected to be kind 8 (Bilaterus) based on the "Evil Alien Mastermind" theme, but needs verification. The SetupShop tank-5 branch may also set a different shop layout (the egg counter is forced to 3, so only 1 egg piece is needed; `shop-bar.md`). Slot 11 reveals from `Board::Update` once conditions hold, not from stage-up (`shop-bar.md`).
+**Wave kind:** `0x15` (the boss), set by SetupShop's tank-5 branch. That branch maps only slot 11 (egg, price 0) and forces the egg counter to 3, so one free purchase completes the level. It makes no RNG draws. The countdown runs 300 → warning at 275 ("FINAL BOSS OF DOOM APPROACHING") → spawn, then freezes. Slot 11 reveals from `Board::Update` once the boss is dead (`shop-bar.md`, `objects/boss.md`).
 
 **Hatch screen** after 5-1: pet id **0x13** (Presto), **+5000 shells** (`hatch-screen.md`). The profile advances to 5-2, which sets `profile+0x59 = 1` (game completed) and increments `profile+0x50` (times beaten). After this, Adventure restarts with the completed-game flag and tutorial hints suppressed.
 
