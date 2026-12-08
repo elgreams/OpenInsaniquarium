@@ -321,13 +321,13 @@ impl Fish {
             FishKind::Nostradamus => self.update_nostradamus(ctx, rng),
             FishKind::Stanley => self.update_stanley(ctx, rng),
             FishKind::Walter => self.update_walter(rng),
-            FishKind::Prego => self.update_prego(aliens, rng),
-            FishKind::Vert => self.update_vert(aliens, rng),
+            FishKind::Prego => self.update_prego(ctx.calm(), rng),
+            FishKind::Vert => self.update_vert(ctx.calm(), rng),
             FishKind::Zorf => self.update_zorf(ctx, rng),
-            FishKind::Meryl => self.update_meryl(aliens, rng),
+            FishKind::Meryl => self.update_meryl(ctx.calm(), rng),
             FishKind::Wadsworth => self.update_wadsworth(ctx, rng),
             FishKind::Seymour => self.update_seymour(rng),
-            FishKind::Shrapnel => self.update_shrapnel(ctx.aliens, rng),
+            FishKind::Shrapnel => self.update_shrapnel(ctx.calm(), rng),
             FishKind::Gumbo => self.update_gumbo(ctx.aliens, rng),
             FishKind::Blip => self.update_blip(ctx, rng),
             FishKind::Nimbus => self.update_nimbus(ctx, rng),
@@ -372,7 +372,7 @@ impl Fish {
     /// movement without the chase, plus the birth timer (slot 81) while no
     /// alien is in. The board adds the newborn (`AddGuppyAt`, 7 draws) at
     /// the returned spot, inside this update's draw order.
-    fn update_prego(&mut self, aliens: &[Alien], rng: &mut MtRand) -> PetFishOut {
+    fn update_prego(&mut self, calm: bool, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.pre_update();
         self.swim_modes_calm();
@@ -384,7 +384,7 @@ impl Fish {
                 self.mode = rng.next_range(9) as i32 + 1;
             }
         }
-        if aliens.is_empty() {
+        if calm {
             self.coin_timer += 1;
             if self.coin_timer >= self.coin_interval {
                 self.coin_timer = 0;
@@ -397,7 +397,7 @@ impl Fish {
     /// `FishTypePet::Update` for id 6 (pet-vert.md#update-0x004f7ad0-id-6):
     /// Prego's movement, the coin drop (slot 81) while no alien is in, and
     /// the ping-pong swim animation.
-    fn update_vert(&mut self, aliens: &[Alien], rng: &mut MtRand) -> PetFishOut {
+    fn update_vert(&mut self, calm: bool, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.pre_update();
         self.swim_modes_calm();
@@ -409,7 +409,7 @@ impl Fish {
                 self.mode = rng.next_range(9) as i32 + 1;
             }
         }
-        if aliens.is_empty() {
+        if calm {
             self.coin_timer += 1;
             if self.coin_timer >= self.coin_interval {
                 self.coin_timer = 0;
@@ -494,7 +494,7 @@ impl Fish {
     fn update_zorf(&mut self, ctx: PetCtx<'_>, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.swim_and_reroll(rng);
-        if ctx.aliens.is_empty() {
+        if ctx.calm() {
             self.coin_timer += 1;
             // With Brinkley in the tank (`board+0x194`) every 2nd check
             // drops even when nobody is hungry (pet-zorf.md#feeding, step 3).
@@ -530,10 +530,10 @@ impl Fish {
 
     /// `FishTypePet::Update` for id 8 (pet-meryl.md): calm swimming, the
     /// song (slot 81) while no alien is in, and the blink draw.
-    fn update_meryl(&mut self, aliens: &[Alien], rng: &mut MtRand) -> PetFishOut {
+    fn update_meryl(&mut self, calm: bool, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.swim_and_reroll(rng);
-        if aliens.is_empty() {
+        if calm {
             self.coin_timer += 1;
             if self.coin_timer == self.coin_interval - 100 {
                 out.song = Some(true);
@@ -567,13 +567,16 @@ impl Fish {
     fn update_wadsworth(&mut self, ctx: PetCtx<'_>, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.pre_update();
-        // The gate: mouth timer, then the threat test.
-        if self.coin_timer > 0 {
+        // The gate: mouth timer, then the threat test. Not called on tank 5
+        // (boss.md#pets-on-tank-5).
+        if ctx.tank5 {
+        } else if self.coin_timer > 0 {
             self.coin_timer -= 1;
         } else if self.blink && ctx.guppy_outside(self) {
             self.coin_timer = 100;
         }
-        if ctx.aliens.is_empty() {
+        if ctx.tank5 {
+        } else if ctx.aliens.is_empty() {
             if self.blink {
                 self.blink = false;
                 self.coin_timer = 30;
@@ -653,10 +656,10 @@ impl Fish {
 
     /// Shrapnel (pet-shrapnel.md): swims; every `+0x224` calm ticks a bomb
     /// at (wx + 15, wy + 10); cel = cycle / 6 (cycle wraps at 60).
-    fn update_shrapnel(&mut self, aliens: &[Alien], rng: &mut MtRand) -> PetFishOut {
+    fn update_shrapnel(&mut self, calm: bool, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.swim_and_reroll(rng);
-        if aliens.is_empty() {
+        if calm {
             self.coin_timer += 1;
             if self.coin_timer >= self.coin_interval {
                 self.coin_timer = 0;
@@ -848,7 +851,7 @@ impl Fish {
                 self.mode = rng.next_range(9) as i32 + 1;
             }
         }
-        if ctx.aliens.is_empty() {
+        if ctx.calm() {
             self.coin_timer += 1;
             if self.coin_timer >= self.coin_interval {
                 self.coin_timer = 0;
@@ -880,19 +883,22 @@ impl Fish {
                 self.mode = rng.next_range(9) as i32 + 1;
             }
         }
-        // Slot 81, every tick (`0x004f8182`).
-        if !ctx.aliens.is_empty() {
+        // Slot 81, every tick (`0x004f8182`); it returns at once on tank 5.
+        if ctx.tank5 {
+        } else if !ctx.aliens.is_empty() {
             if self.grow < 10 {
                 self.grow += 1;
             }
         } else if self.grow > 0 {
             self.grow -= 1;
         }
-        self.coin_timer += 1;
+        if !ctx.tank5 {
+            self.coin_timer += 1;
+        }
         // Shooting down missiles (`0x004e55d0`, pet-stanley.md): with the
         // cooldown at 0, the kind-0 missile closest to its fish, at least 5
         // ticks in flight and not yet shot. The board makes the draw.
-        if self.timer_23c == 0 {
+        if self.timer_23c == 0 && !ctx.tank5 {
             let mut best = 100_000_000;
             let mut pick = None;
             for m in ctx.missiles {
@@ -916,7 +922,7 @@ impl Fish {
                 }
             }
         }
-        if self.coin_timer > self.coin_interval {
+        if self.coin_timer > self.coin_interval && !ctx.tank5 {
             self.coin_timer = 0;
             if self.timer_23c == 0 {
                 self.timer_23c = 50;
@@ -1089,7 +1095,10 @@ impl Fish {
         let mut out = PetFishOut::default();
         self.pre_update();
         let food_ok = ctx.aliens.is_empty();
-        if ctx.coins.iter().len() > 0 || !ctx.foods.is_empty() {
+        if ctx.tank5 {
+            // The gate isn't called: he swims at his last divisor.
+            self.swim_modes_calm();
+        } else if ctx.coins.iter().len() > 0 || !ctx.foods.is_empty() {
             self.divisor = 0.5;
             self.chase_toss(ctx, food_ok, &mut out);
         } else {
@@ -1234,7 +1243,7 @@ impl Fish {
                 self.mode = rng.next_range(9) as i32 + 1;
             }
         }
-        if !aliens {
+        if !aliens && !ctx.tank5 {
             self.coin_timer += 1;
         }
         self.damping_timers();
@@ -1372,7 +1381,7 @@ impl Fish {
     fn update_amp(&mut self, ctx: PetCtx<'_>, rng: &mut MtRand) -> PetFishOut {
         let mut out = PetFishOut::default();
         self.swim_and_reroll(rng);
-        if ctx.aliens.is_empty() {
+        if ctx.calm() {
             self.coin_timer += 1;
             if self.coin_timer == self.coin_interval {
                 out.charged = true;
@@ -1706,6 +1715,17 @@ pub struct PetCtx<'a> {
     pub balled: &'a [usize],
     /// Missiles Stanley can shoot down.
     pub missiles: &'a [MissileView],
+    /// Tank 5 (`board+0x3c8 == 5`): the gate (slot 82) isn't called and
+    /// the abilities (slot 81) return at once (boss.md#pets-on-tank-5). The
+    /// board also passes empty lists there.
+    pub tank5: bool,
+}
+
+impl PetCtx<'_> {
+    /// Slot 81 runs: no alien in, not tank 5.
+    fn calm(&self) -> bool {
+        self.aliens.is_empty() && !self.tank5
+    }
 }
 
 /// What Stanley sees of a missile (pet-stanley.md#shooting-down-missiles-0x004e55d0).
