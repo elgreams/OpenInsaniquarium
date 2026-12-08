@@ -101,16 +101,18 @@ The lead head moves the Bilaterus widget to its own truncated position every tic
 `static`.
 
 1. Global `0x005e8f18 = app+0x484 − 216`. This is the same as for every kind; only the Virtual Tank uses it.
-2. `new Bilaterus(x, y)` (§3), with 10 app draws. The ctor also adds the two heads and six bones to the widget manager as it creates them.
+2. `new Bilaterus(x, y)` (§3), with 11 app draws. The ctor also adds the two heads and six bones to the widget manager as it creates them.
 3. Warp-in `0x004edc70`: `new Warp(lead.wx − 10, lead.wy − 70)`. It goes on list `+0xf0` and is brought to front. No RNG (`alien-sylvester.md` §7.2).
 4. Add the Bilaterus to the widget manager, then `AddGameObject` → `+0xf4` and the master set.
 5. **No shadow** is made (unlike aliens).
 6. `0x00539ad0(0)` and `Board::RebuildZOrder`, as for aliens.
 7. **No arrival sample** from `AddAlien` for kind 8. The ctor plays `0x131` itself.
 
-**Spawn cost: 10 app draws, no global draws.**
+**Spawn cost: 11 app draws, no global draws.**
 
-Warning messages are the same as before. At countdown 275, kind 8 shows **"FOURTEEN ALIEN SIGNATURES DETECTED"** (`0x5a88b4`), then **"JUST KIDDING. ONLY TWO!"** (`0x5a87a8`). Pair kinds show "MULTIPLE ALIEN SIGNATURES DETECTED" (`0x5a87c0`).
+**Warning message** (`static`, corrected 2026-12-07 from the string xrefs): at countdown 275, kind 8 shows **"ALIEN SIGNATURE TYPE-II DETECTED"** (`0x5a8810`, pushed at `0x005487d4`). The earlier claim that kind 8 shows "FOURTEEN ALIEN SIGNATURES DETECTED" was wrong. That string (`0x5a88b4`, pushed at `0x548734`) is for 4-4's pair kinds 9–12 while byte `board+0x4de` is clear, and "JUST KIDDING. ONLY TWO!" (`0x5a87a8`, `0x548a09`) follows at countdown 100 on 4-4, setting `+0x4de`. Other pair waves show "MULTIPLE ALIEN SIGNATURES DETECTED" (`0x5a87c0`).
+
+**Re-rolls after the spawn** (`static`, `Board::Update`; `alien-pairs.md` §5): 4-1 and 4-2 keep their kind. 4-3: odd → 4, even → 10. 4-4: odd → 8, even → 11. 4-5: `r % 5` < 2 → 10, 2–3 → 11, 4 → 8. Mode 4 with more than 4 waves turns kind 8 into 12.
 
 ## 3. Construction and its RNG
 
@@ -127,7 +129,7 @@ All eight parts start at the spawn point (x, y), with widget = (trunc x, trunc y
    - even → **flip** (§9). That swaps A and B, so B leads, and plays `0x131`.
    - odd → just `PlaySample(0x131, 3, 1.0)`.
 
-**Total: 10 app draws.** Both heads start with vy = −0.5, and so do the bones.
+**Total: 11 app draws** (2 + 2 + 6 + 1; the earlier "10" was a counting slip, re-checked in the three ctors 2026-12-07). Both heads start with vy = −0.5, and so do the bones.
 
 ## 4. `Bilaterus::Update` (slot 22 @ `0x004fe250`)
 
@@ -272,7 +274,7 @@ So each part eats at most one fish per call, and the worm at most **7** per tick
 2. Chomp sound `0x00538560(0)`: if it is off its cooldown, **1 app draw** `r % 3` picks `0x113` or `0x114` (as for aliens).
 3. If gore is on (`app+0x882`):
    - **draw** `n = r % 3 + 2`;
-   - n times: `y = r % 20 + 15 + victim.wy`, then `x = r % 20 + 15 + victim.wx` (+55 instead of +15 for an Ultravore victim), then `EffectShot(x, y, 1)`. Each effect shot costs 1 app draw plus a heap-dependent extra (`alien-sylvester.md` Deviations).
+   - n times: `y = r % 20 + 15 + victim.wy`, then `x = r % 20 + 15 + victim.wx` (+55 instead of +15 **on both axes** for an Ultravore victim), then `EffectShot(x, y, 1)`. Each effect shot costs 1 app draw plus a heap-dependent extra (`alien-sylvester.md` Deviations).
 
 Unlike an alien's eat hook, it changes no health and has no cooldown. Bite timing:
 - **Lead head:** bites while chasing once its bite delay is under 1, about 115 ticks after spawn, counting the 15-tick warp.
@@ -282,7 +284,7 @@ Unlike an alien's eat hook, it changes no health and has no cooldown. Bite timin
 
 `static`. Runs at spawn (on an even final draw), every 1000 ticks while both heads live, and when the first head dies.
 
-1. Swap the lead and tail head pointers. If one of them is null, stop here. That never happens on the three call paths: the timer flip needs both heads, and the death flip runs before the tail is cleared.
+1. Swap the lead and tail head pointers (the swap happens before the null check). If one of them is null, stop here. That never happens on the three call paths: the timer flip needs both heads, and the death flip runs before the tail is cleared.
 2. New lead: byte `+0x15e` = 1. New tail: 0. Negate both heads' turn timers. Set both heads' vx = 0.
 3. **Reverse the bone vector.** The old bone 5 becomes bone 0, and each bone's index is rewritten.
 4. **Re-aim the new lead** (`0x004dca80`):
@@ -309,9 +311,11 @@ Step 4 uses bone 5 for the new lead too, which is the far end of the worm. That 
 1. If `+0xf4` is non-empty and click y > 40:
    1. Walk `+0xf4` in list order, calling `0x004ffae0(cx, cy)`. Stop at the first that reports a hit.
    2. Then `AddClickShot(cx − 40, cy − 40)` and the same shot bookkeeping as an alien click (`alien-sylvester.md` §4.1 step 4).
-2. If aliens are present too (pair kind 12, Balrog + Bilaterus), the normal alien walk follows (§4.1 there). It makes a **second** click shot.
+2. If aliens are present too (pair kind 12, Balrog + Bilaterus), the normal alien walk and missile walk follow (§4.1 there). It makes a **second** click shot.
 3. Either way, the shot sound `0x00538ae0` plays once (**2 app draws**).
-4. No food is dropped.
+4. With **no** alien in `+0xb8`, the missile walk does not run, and a click at y ≤ 40 does nothing at all (no shot, no sound).
+5. No food is dropped.
+6. A click on a coin over the lead head's 80 × 80 widget collects it and is also a shot (`0x00539d40`).
 
 **`0x004ffae0`:** if the worm has a lead head, run the hit test on it. On a hit: `EffectShot(cx − 40, cy − 40, 2)` (1+ app draws). This comes **after** any death caused by the hit.
 
@@ -428,7 +432,7 @@ The Bilaterus has **no** BoxingGlove. The glove ctor `0x004ef7c0` has exactly on
 
   | Event | Sample(s) |
   |---|---|
-  | spawn and every flip | `0x131` |
+  | spawn and every flip | `0x131` (`SOUND_RATTLE`, by the manifest's alphabetical order: PUNCH `0x130` < RATTLE < RICOCHET `0x132`) |
   | click hit | `0x126` |
   | chomp | `0x113`/`0x114` (1 draw) |
   | head lost and final death | `0x11d` + `0x11e` |
@@ -455,7 +459,7 @@ The wave countdown is frozen while `+0xb8`, `+0xf4` or `+0xdc` is non-empty. Los
 
 | When | Stream | Draws |
 |---|---|---|
-| Spawn (§3) | app | 10: per head parity and `% 10`, per bone parity, final parity |
+| Spawn (§3) | app | 11: per head parity and `% 10`, per bone parity, final parity |
 | Lead head wandering, every 21st wander tick | app | `r`; if `r % 5 == 0`, `r` again |
 | Each bite that eats (§8) | app | chomp `% 3` (if off cooldown); with gore, `% 3` and then 2 per piece plus each effect shot |
 | Click on the worm (§10) | app | on a hit: [death draws if lethal], effect shot. Always: shot sound 2 |
@@ -465,9 +469,19 @@ The wave countdown is frozen while `+0xb8`, `+0xf4` or `+0xdc` is non-empty. Los
 
 Within one tick the order is: lead head (wander re-roll or chase bite), bones 0..5 (bites), tail head, then the death check.
 
+## Implementation
+
+`static` (nothing here is traced yet). Built 2026-12-07 in `crates/insaniquarium-sim/src/bilaterus.rs` (worm, heads and bones as plain data) and `board.rs` (`bilaterus` = `+0xf4`, `debris` = `+0xe0`, the kind-8 spawn and re-rolls, click routing, deaths). Unit tests: `bilaterus_*`.
+
+Not built yet:
+- Pet and Stanley damage against the worm (§11), and the pets' reactions to a non-empty `+0xf4`. The sim's pets still only see `+0xb8`.
+- Pair kind 12 and mode 4's 8 → 12 re-roll.
+- The final death's release of an attached Stanley ball, and the boss gate on the diamond.
+- The bubble draws on the global stream (as for every board bubble).
+
 ## Deviations
 
-None of our own yet. The master-set address-order tie rule and the heap-dependent effect-shot draws are handled as in `alien-sylvester.md` Deviations.
+None of our own yet. The master-set address-order tie rule and the heap-dependent effect-shot draws are handled as in `alien-sylvester.md` Deviations. The sim walks prey in list order (guppies, carnivores, Beetlemunchers, Ultravores, Starcatchers, Breeders, Guppycrunchers) where the original walks the master set in address order.
 
 ## Open questions
 

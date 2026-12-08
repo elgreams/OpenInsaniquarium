@@ -60,6 +60,10 @@ pub enum Sound {
     /// alphabetical manifest order: SPLASH3 `0x13f` < SPLASHBIG < TAPGLASS
     /// `0x141`).
     SplashBig,
+    /// `SOUND_RATTLE` (`0x131`): the Bilaterus's spawn and flips. `static`
+    /// (alphabetical manifest order: PUNCH `0x130` < RATTLE < RICOCHET
+    /// `0x132`).
+    Rattle,
 }
 
 impl Sound {
@@ -118,6 +122,7 @@ impl Sound {
             Sound::Missle => 0x128,
             Sound::Interfer => 0x127,
             Sound::SplashBig => 0x140,
+            Sound::Rattle => 0x131,
         }
     }
 
@@ -201,6 +206,7 @@ impl Sound {
             Sound::Missle => "SOUND_MISSLE",
             Sound::Interfer => "SOUND_INTERFER",
             Sound::SplashBig => "SOUND_SPLASHBIG",
+            Sound::Rattle => "SOUND_RATTLE",
         }
     }
 

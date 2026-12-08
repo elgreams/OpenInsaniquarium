@@ -16,7 +16,7 @@ From `SetupShop` (`0x00541200`, `sim/shop-bar.md#shop-setup`):
 - **New objects:**
   - **Breeder** (`Sexy::Breeder`, type `0x0a`, list `+0xc0`, not a `Fish`): $200, slot 1. Eats food pellets and spawns baby guppies periodically. 80×80 widget, shadow type 0. Hunger at `+0x9c`, stages at `+0x1a0` (dead fish kinds 10/11/12). Zorf feeds hungry breeders. Level start places one breeder (2 position draws + ctor draws). Ghidra-analysed spec: `objects/breeder.md`.
   - **Ultravore** (`Sexy::Ultra`, type `0x06`, list `+0xd4`, is a `Fish`): $10 000, slot 9. Eats carnivores from `board+0xa4` (+900, cap 1300, gore `r%3+2` × 2 draws) and drops kind-7 coins ($2000) every 200–449 ticks. 160×160 widget, shadow type 2, divisor ∈ {2.0, 1.8, 1.6}. 8 ctor draws (Fish::Init 6 + hunger `r%200+600` + coin-interval `r%250+200`). Buy = 13 app draws, `SOUND_SPLASHBIG` (no `PlaySplash`). 3-bubble splash-in branch. Ghidra-analysed spec: `objects/ultravore.md`.
-  - **Bilaterus** (`Sexy::Bilaterus`, type `0x17`, list `+0xf4`, not an `Alien`): the tank-4 alien, kind 8. 2 heads + 6 bones = 8 segments, all on `+0xf4`. Health 100.0 at first head's `+0x1d8` (single pool for both heads). Attacks fish with BoxingGlove projectiles. The player **cannot damage it with the laser** — only pets (Itchy 1.0/tick, Rufus 2.0/tick, Gash 3.0/hit) and Stanley missiles (direct 30 HP, bounceback 15/55 HP) deal damage. 1 app draw at construction, no shadow. Wave countdown freezes while `+0xf4` is non-empty. Warning: "FOURTEEN ALIEN SIGNATURES DETECTED" / "JUST KIDDING. ONLY TWO!". Ghidra-analysed spec: `objects/alien-kind8.md`.
+  - **Bilaterus** (`Sexy::Bilaterus`, type `0x17`, list `+0xf4`, not an `Alien`): the tank-4 alien, kind 8. One `+0xf4` entry per worm: 2 heads (100 HP each) and 6 bones. The lead head chases or wanders and eats fish it touches, as do the bones. Clicks deal 2·laser + 2 with knockback; pets and Stanley also damage it. No BoxingGlove (that is Walter's). 11 app draws at construction, warp-in, no shadow. Wave countdown freezes while `+0xf4` is non-empty. Warning: "ALIEN SIGNATURE TYPE-II DETECTED". Ghidra-analysed spec: `objects/alien-kind8.md` (all `static` except the `traced` wave freeze).
   - **Pair wave kinds** (10, 11): a single wave spawning two aliens at positions A and B via recursive `AddAlien`. 10 → kind 7 + Balrog (first on 4-3), 11 → Destructor + kind 6 (first on 4-4). 6 app draws per pair spawn. Warning: "MULTIPLE ALIEN SIGNATURES DETECTED". Full spec: `objects/alien-pairs.md`.
 - **Backdrop:** index **5** (`FUN_00538a10(5)` in `SetupShop` tank-4 branch; `+0x3e8`). Full mapping: tank 1 → 1, tank 2 → 2, tank 3 → 4, tank 4 → 5, tank 5 → 6 (backdrop 3 is skipped in Adventure). `static` (cached Ghidra decompilation of `SetupShop` at `0x00541200`). Tank-4 music: module 2, order 45 (`assets/music.md`).
 - **Pets hatched** (from `hatch-screen.md#pet-award-table`): 4-1 Nimbus (15), 4-2 Amp (16), 4-3 Gash (17), 4-4 Angie (18), 4-5 **no pet** (id 999, "Evil Alien Mastermind").
@@ -38,7 +38,7 @@ From `SetupShop` (`0x00541200`, `sim/shop-bar.md#shop-setup`):
 
 **Done** (`static`/`confirmed`).
 
-SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas all recorded in `shop-bar.md`. The pair-kind table and per-level re-roll formulas are `confirmed` from binary analysis at `0x548d35`–`0x548df4` and `AddAlien` at `0x00545620`. Breeder and Ultravore specs (`objects/breeder.md`, `objects/ultravore.md`) are complete at `static` confidence from Ghidra analysis. Bilaterus spec (`objects/alien-kind8.md`) covers class hierarchy, spawn, health, damage, attack, death; head movement and BiFish details remain `static` gaps.
+SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas all recorded in `shop-bar.md`. The pair-kind table and per-level re-roll formulas are `confirmed` from binary analysis at `0x548d35`–`0x548df4` and `AddAlien` at `0x00545620`. Breeder and Ultravore specs (`objects/breeder.md`, `objects/ultravore.md`) are complete at `static` confidence from Ghidra analysis. Bilaterus spec (`objects/alien-kind8.md`, rewritten 2026-12-07) covers spawn, constructor RNG, movement, chain following, eating, damage and death, all `static`.
 
 ### 2. Breeder and 4-1 baseline
 
@@ -86,7 +86,7 @@ The Bilaterus (`Sexy::Bilaterus`, type `0x17`) is the tank-4 boss alien — not 
 **Spec status:** `objects/alien-kind8.md` was rewritten on 2026-12-07 and is complete enough to build from. All of it is `static` except the wave freeze, which is `traced`. It covers:
 - **Objects:** one `+0xf4` entry per worm: 2 heads (100 HP each) and 6 bones.
 - **Spawn:** Warp, no shadow, no arrival sound.
-- **Constructor RNG:** 10 app draws in a fixed order.
+- **Constructor RNG:** 11 app draws in a fixed order (2 per head, 1 per bone, 1 for the start flip).
 - **Update order.**
 - **Lead-head chase/wander:**
   - steering ±0.1, capped at ±1.8;
@@ -107,6 +107,8 @@ Corrections to the earlier draft:
 Open questions are listed in the spec, chiefly head/bone drawing.
 
 **Build:** a Bilaterus worm object (heads and bones as plain data inside it, not separate list entries), Bilaterus debris missiles (kinds 3–5) and the diamond drop. This is the largest new object on tank 4.
+
+**Built 2026-12-07** (`t4-bilat-build`, `static`: no recording yet). `crates/insaniquarium-sim/src/bilaterus.rs` plus the board integration (kind-8 spawn, TYPE-II warning, update slot after the aliens, wave freeze, click damage, eating, both deaths, debris on `+0xe0`, diamond, tank-4 re-rolls for 4-3/4-4/4-5). Tests: `bilaterus_*` in `bilaterus.rs` and `board.rs`. Not built yet: pet and Stanley damage against the worm, pair kind 12 and the mode-4 override, the 4-4 FOURTEEN/JUST KIDDING messages, and the global-stream bubble draws at death. The app does not draw the worm yet.
 
 **Record:** a 4-2 (or 4-4) session focused on the Bilaterus:
 - spawn (warp-in);

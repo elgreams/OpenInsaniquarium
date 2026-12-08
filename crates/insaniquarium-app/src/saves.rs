@@ -49,7 +49,10 @@ impl Notice {
                 "Enter Your Name",
                 "Please enter your name to create a new user profile for storing high score data and game progress.",
             ),
-            Notice::InvalidName => ("Invalid Name", "Names must be one or more letters in length"),
+            Notice::InvalidName => (
+                "Invalid Name",
+                "Names must be one or more letters in length",
+            ),
             Notice::NameConflict => (
                 "Name Conflict",
                 "The name you entered is already being used.  Please enter a unique player name.",
@@ -63,8 +66,12 @@ impl Notice {
 pub enum Dialog {
     /// WHO ARE YOU?: `rows` index of the highlighted row (0 is
     /// [`CREATE_ROW`]).
-    WhoAreYou { selected: usize },
-    NewUser { text: String },
+    WhoAreYou {
+        selected: usize,
+    },
+    NewUser {
+        text: String,
+    },
     Notice(Notice),
 }
 
@@ -233,10 +240,7 @@ impl Profiles {
                 if Some(e.number) == self.current {
                     return None;
                 }
-                let p = match &self.dir {
-                    Some(dir) => dir.load_profile(e.number)?,
-                    None => return None,
-                };
+                let p = self.dir.as_ref()?.load_profile(e.number)?;
                 self.save(playing);
                 self.current = Some(e.number);
                 self.users.touch(e.number);
@@ -416,11 +420,17 @@ mod tests {
         let playing = Profile::default();
         // Cancel with no profile: "Enter Your Name", then back to NEW USER.
         assert_eq!(ps.input(UserInput::Cancel, &playing, &mut g), None);
-        assert_eq!(ps.dialogs.last(), Some(&Dialog::Notice(Notice::EnterYourName)));
+        assert_eq!(
+            ps.dialogs.last(),
+            Some(&Dialog::Notice(Notice::EnterYourName))
+        );
         ps.input(UserInput::Ok, &playing, &mut g);
         ps.input(UserInput::Char(' '), &playing, &mut g);
         ps.input(UserInput::Ok, &playing, &mut g);
-        assert_eq!(ps.dialogs.last(), Some(&Dialog::Notice(Notice::InvalidName)));
+        assert_eq!(
+            ps.dialogs.last(),
+            Some(&Dialog::Notice(Notice::InvalidName))
+        );
         ps.input(UserInput::Ok, &playing, &mut g);
         ps.input(UserInput::Backspace, &playing, &mut g);
         for c in "Ann Bonny the pirate".chars() {
@@ -446,7 +456,10 @@ mod tests {
             ps.input(UserInput::Char(c), &ann_played, &mut g);
         }
         ps.input(UserInput::Ok, &ann_played, &mut g);
-        assert_eq!(ps.dialogs.last(), Some(&Dialog::Notice(Notice::NameConflict)));
+        assert_eq!(
+            ps.dialogs.last(),
+            Some(&Dialog::Notice(Notice::NameConflict))
+        );
         ps.input(UserInput::Ok, &ann_played, &mut g);
         for _ in 0..12 {
             ps.input(UserInput::Backspace, &ann_played, &mut g);
@@ -495,11 +508,14 @@ mod tests {
         let missing = src.join("nope");
         assert_eq!(s.import_original(&[missing, src.clone()], &mut g), 1);
         let u = s.load_users();
-        assert_eq!(u.current().map(|e| (e.name.as_str(), e.number)), Some(("Bea", 2)));
+        assert_eq!(
+            u.current().map(|e| (e.name.as_str(), e.number)),
+            Some(("Bea", 2))
+        );
         let p = s.load_profile(2).unwrap();
         assert_eq!((p.tank, p.level, p.shells, p.pet_count()), (1, 3, 900, 2));
         // Ours exist now: no second import.
-        assert_eq!(s.import_original(&[src.clone()], &mut g), 0);
+        assert_eq!(s.import_original(std::slice::from_ref(&src), &mut g), 0);
         let _ = std::fs::remove_dir_all(&s.dir);
         let _ = std::fs::remove_dir_all(&src);
     }

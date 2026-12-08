@@ -144,8 +144,9 @@ Each re-roll draws **1 app draw** from MTRand.
 At countdown 276, one-time hint messages may appear. At countdown 275, the warning message depends on the wave kind:
 
 - **Kinds 1–3**: kind-specific warning (e.g. "AN ALIEN IS APPROACHING!" for kind 1).
-- **Kind 8 alone**: "FOURTEEN ALIEN SIGNATURES DETECTED" (`0x5a8810`), followed by "JUST KIDDING. ONLY TWO!" (`0x5a87a8`).
-- **Pair kinds 9–12**: "MULTIPLE ALIEN SIGNATURES DETECTED" (`0x5a88b4`).
+- **Kind 8 alone**: "ALIEN SIGNATURE TYPE-II DETECTED" (`0x5a8810`, pushed at `0x005487d4`). Corrected 2026-12-07 from the string xrefs; this file used to give kind 8 the FOURTEEN line.
+- **4-4, pair kinds 9–12, byte `+0x4de` clear**: "FOURTEEN ALIEN SIGNATURES DETECTED" (`0x5a88b4`, `0x548734`). At countdown 100, "JUST KIDDING. ONLY TWO!" (`0x5a87a8`, `0x548a09`) follows and sets `+0x4de`.
+- **Other pair waves**: "MULTIPLE ALIEN SIGNATURES DETECTED" (`0x5a87c0`).
 - **Kinds 5, 6, 7**: kind-specific messages at their own string addresses.
 
 The warning also plays sound `0x106` (AWOOGA) and triggers alien music. **No RNG** at countdown 275/276 beyond the 4 position draws.

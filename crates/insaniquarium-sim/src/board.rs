@@ -201,6 +201,11 @@ pub struct Board {
     pub kind7_roar_pending: bool,
     /// `board+0xb8`: aliens.
     pub aliens: Vec<Alien>,
+    /// `board+0xf4`: Bilaterus worms (alien-kind8.md), one entry per worm.
+    pub bilaterus: Vec<crate::bilaterus::Bilaterus>,
+    /// `board+0xe0`: Bilaterus debris (missile kinds 3–5,
+    /// alien-kind8.md#13). Doesn't hold the wave countdown.
+    pub debris: Vec<crate::missile::Missile>,
     /// The next missile id (for a fish's `+0x98` link).
     pub next_missile_id: u32,
     /// `board+0xc4`: Guppycrunchers (`Sexy::Grubber`, guppycruncher.md).
@@ -315,6 +320,8 @@ impl Board {
             has_aliens: false,
             kind7_roar_pending: false,
             aliens: Vec::new(),
+            bilaterus: Vec::new(),
+            debris: Vec::new(),
             shots: Vec::new(),
             dead_aliens: Vec::new(),
             wave_kind: 0,
@@ -796,7 +803,10 @@ impl Board {
         // shot if it lands inside an alien (`alien-sylvester.md#41`). With
         // only missiles left (the Destructor dead), clicks stay shots
         // (alien-kind5.md#41).
-        if !self.aliens.is_empty() || self.missiles.iter().any(|m| m.kind <= 1) {
+        if self.aliens_in() || self.missiles.iter().any(|m| m.kind <= 1) {
+            // A coin click over a worm's lead head is a shot too
+            // (`0x00539d40`, alien-kind8.md#10).
+            let in_worm = self.bilaterus.iter().any(|w| w.lead.contains(x, y));
             // Pearls are front-most widgets: checked before regular coins
             // (pet-niko.md#the-pearl). The pearl collect sound fires before
             // the shot sound (observed in tank3-5_full_01 tick 5404).
@@ -817,7 +827,7 @@ impl Board {
                         && (m.widget_x..m.widget_x + 80).contains(&x)
                         && (m.widget_y..m.widget_y + 80).contains(&y)
                 });
-                if in_missile || self.aliens.iter().any(|a| a.contains(x, y)) {
+                if in_missile || in_worm || self.aliens.iter().any(|a| a.contains(x, y)) {
                     self.shoot(x, y);
                 }
                 return ClickResult::CoinCollected;
@@ -830,7 +840,7 @@ impl Board {
                         && (m.widget_x..m.widget_x + 80).contains(&x)
                         && (m.widget_y..m.widget_y + 80).contains(&y)
                 });
-                if in_missile || self.aliens.iter().any(|a| a.contains(x, y)) {
+                if in_missile || in_worm || self.aliens.iter().any(|a| a.contains(x, y)) {
                     self.shoot(x, y);
                 }
                 let c = &mut self.coins[i];
@@ -985,6 +995,21 @@ impl Board {
         if self.aliens.first().is_some_and(|a| a.kind == 4) {
             return self.feed_gus(x, y);
         }
+        // The Bilaterus branch (alien-kind8.md#10): the worm walk and a
+        // click shot. With no alien in, that is all but the shot sound: no
+        // missile walk, and nothing at all at y ≤ 40.
+        if !self.bilaterus.is_empty() {
+            if y > 40 {
+                self.shoot_bilaterus(x, y);
+                self.add_click_shot(x, y);
+            }
+            if self.aliens.is_empty() {
+                if y > 40 {
+                    self.shot_sound();
+                }
+                return ClickResult::Ignored;
+            }
+        }
         if y > 40 {
             for i in 0..self.aliens.len() {
                 // The invulnerable check is against the state BEFORE the
@@ -1046,17 +1071,13 @@ impl Board {
             }
         }
         // Click flash `Shot` (no RNG), then the shot sound (2 draws).
-        self.last_shot = (x, y);
-        self.shots.push(Shot {
-            kind: 0,
-            delay: 0,
-            age: 0,
-            frame: 0,
-            r: 255,
-            widget_x: x - 40,
-            widget_y: y - 40,
-        });
-        // `0x00538ae0`: zap, maybe zzam, maybe a ricochet.
+        self.add_click_shot(x, y);
+        self.shot_sound();
+        ClickResult::Ignored
+    }
+
+    /// `0x00538ae0`: zap, maybe zzam, maybe a ricochet (2 draws).
+    fn shot_sound(&mut self) {
         if self.rng.next_u31() & 1 != 0 {
             self.play(0x144, Sound::Zap);
             self.play(0x145, Sound::Zzam);
@@ -1066,7 +1087,6 @@ impl Board {
         if self.rng.next_range(10) == 0 {
             self.play(0x132, Sound::Ricochet);
         }
-        ClickResult::Ignored
     }
 
     /// The first fish a bomb centred at (`cx`, `cy`) touches: guppies, then
@@ -1689,10 +1709,215 @@ impl Board {
     /// `0x00539c90`: with no missile, alien or Bilaterus left, the wave is
     /// over (food lockout 36, tank music, guppies mouse-visible again).
     fn end_of_wave_check(&mut self) {
-        if self.missiles.is_empty() && self.aliens.is_empty() {
+        if self.missiles.is_empty() && self.aliens.is_empty() && self.bilaterus.is_empty() {
             self.food_lockout = 36;
             self.music = Some(Music::Tank);
         }
+    }
+
+    /// "An alien is in" (`0x004da780`): `+0xb8` or `+0xf4` non-empty.
+    fn aliens_in(&self) -> bool {
+        !self.aliens.is_empty() || !self.bilaterus.is_empty()
+    }
+
+    /// The Bilaterus pass (`+0xf4`, alien-kind8.md#4). Each worm is taken
+    /// off the list while it moves, so its bites can reach the board.
+    fn update_bilaterus(&mut self) {
+        let mut i = 0;
+        while i < self.bilaterus.len() {
+            let mut w = self.bilaterus.remove(i);
+            let step = w.update(&mut WormTank { b: self });
+            self.bilaterus.insert(i, w);
+            if step.died && self.bilaterus_head_died(i) {
+                continue;
+            }
+            i += 1;
+        }
+    }
+
+    /// Prey for a Bilaterus part, in the sim's list order (the original
+    /// walks the master set in address order; alien-sylvester.md
+    /// Deviations): (list, index, widget x, y, size).
+    fn bilaterus_prey(&self) -> Vec<(u8, usize, i32, i32, i32)> {
+        let mut prey = Vec::new();
+        let sheltered = |f: &Fish| self.shelter.is_some() && !f.is_carnivore() && f.stage < 2;
+        let fish = [
+            &self.guppies,
+            &self.carnivores,
+            &self.beetlemunchers,
+            &self.ultravores,
+        ];
+        for (l, list) in fish.into_iter().enumerate() {
+            for (i, f) in list.iter().enumerate() {
+                if !f.dead && !sheltered(f) {
+                    let size = if f.is_ultravore() { 160 } else { 80 };
+                    prey.push((l as u8, i, f.widget_x, f.widget_y, size));
+                }
+            }
+        }
+        for (i, s) in self.starcatchers.iter().enumerate() {
+            prey.push((4, i, s.widget_x, s.widget_y, 80));
+        }
+        for (i, b) in self.breeders.iter().enumerate() {
+            prey.push((5, i, b.widget_x, b.widget_y, 80));
+        }
+        for (i, g) in self.guppycrunchers.iter().enumerate() {
+            prey.push((6, i, g.widget_x, g.widget_y, 80));
+        }
+        prey
+    }
+
+    /// A Bilaterus part eats prey `p` (alien-kind8.md#8): the eat hook
+    /// (chomp, gore at the victim), then the victim's eaten hook (removed,
+    /// no corpse).
+    fn bilaterus_eat(&mut self, p: (u8, usize, i32, i32, i32)) {
+        let (list, i, wx, wy, size) = p;
+        if self.sample_ready(0x113, 3) {
+            let chomp = if self.rng.next_range(3) == 0 {
+                Sound::Chomp2
+            } else {
+                Sound::Chomp
+            };
+            self.sounds.push(chomp.into());
+        }
+        // Gore (`app+0x882`, on by default). An Ultravore victim gets +55
+        // on both axes (`0x004d5120`).
+        let off = if size == 160 { 55 } else { 15 };
+        let n = self.rng.next_range(3) + 2;
+        for _ in 0..n {
+            let y = self.rng.next_range(20) as i32 + off + wy;
+            let x = self.rng.next_range(20) as i32 + off + wx;
+            self.add_effect_shot(x, y, 1);
+        }
+        match list {
+            0 => {
+                self.guppies.remove(i);
+            }
+            1 => {
+                self.carnivores.remove(i);
+                self.carnivore_died();
+            }
+            2 => {
+                self.beetlemunchers.remove(i);
+            }
+            3 => {
+                self.ultravores.remove(i);
+            }
+            4 => {
+                let s = self.starcatchers.remove(i);
+                if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
+                    self.starcatcher_died_messages();
+                }
+            }
+            5 => {
+                self.breeders.remove(i);
+            }
+            _ => {
+                self.guppycrunchers.remove(i);
+            }
+        }
+    }
+
+    /// A Bilaterus head dies (`0x004fb4c0`, alien-kind8.md#12). Returns
+    /// true when the whole worm is gone.
+    fn bilaterus_head_died(&mut self, i: usize) -> bool {
+        let w = &self.bilaterus[i];
+        if !w.head_lost {
+            let h = &w.lead;
+            let kind = if h.which == 0 { 4 } else { 5 };
+            let (hx, hy) = (h.widget_x, h.widget_y);
+            let d = crate::missile::Missile::new_debris(
+                hx,
+                hy,
+                kind,
+                &mut self.global_rng,
+                &mut self.rng,
+            );
+            self.debris.push(d);
+            self.bilaterus[i].lose_lead();
+            self.play(0x131, Sound::Rattle);
+            self.play(0x11d, Sound::Explode);
+            self.play(0x11e, Sound::Explosion1);
+            return false;
+        }
+        // Final death (`0x004dbfb0`). TODO(spec): release a Stanley ball
+        // aimed at the worm (`+0x98`); the boss gate on the diamond.
+        let w = self.bilaterus.remove(i);
+        let (wx, wy) = (w.widget_x, w.widget_y);
+        let mut c = Coin::new(wx + 25, wy + 25, crate::coin::kind::DIAMOND);
+        c.vy = -1.0;
+        self.coins.push(c);
+        let h = &w.lead;
+        let pieces = w.bones.iter().map(|b| (b.widget_x, b.widget_y, 3)).chain([(
+            h.widget_x,
+            h.widget_y,
+            if h.which == 0 { 4 } else { 5 },
+        )]);
+        for (x, y, kind) in pieces {
+            let d = crate::missile::Missile::new_debris(
+                x,
+                y,
+                kind,
+                &mut self.global_rng,
+                &mut self.rng,
+            );
+            self.debris.push(d);
+        }
+        self.has_aliens = self.aliens_in();
+        self.end_of_wave_check();
+        // Gore: bubbles (positions only; their own global draws aren't
+        // modelled, as for every board bubble), then effect shots.
+        let n = (self.rng.next_u31() & 1) + 2;
+        for _ in 0..n {
+            self.rng.next_range(40);
+            self.rng.next_range(40);
+            self.rng.next_range(20);
+            self.rng.next_range(20);
+        }
+        let n = self.rng.next_range(3) + 4;
+        for _ in 0..n {
+            let k = self.rng.next_range(3) as i32 + 3;
+            let y = self.rng.next_range(40) as i32 + 10 + wy;
+            let x = self.rng.next_range(40) as i32 + 10 + wx;
+            self.add_effect_shot(x, y, k);
+            let k = self.rng.next_range(3) as i32 + 3;
+            let y = self.rng.next_range(20) as i32 + 20 + wy;
+            let x = self.rng.next_range(20) as i32 + 20 + wx;
+            self.add_effect_shot(x, y, k);
+        }
+        self.play(0x11d, Sound::Explode);
+        self.play(0x11e, Sound::Explosion1);
+        true
+    }
+
+    /// The click's worm walk (`0x004ffae0` on each `+0xf4` entry until one
+    /// is hit, alien-kind8.md#10): hit, sample, death, then the effect shot.
+    fn shoot_bilaterus(&mut self, x: i32, y: i32) {
+        for i in 0..self.bilaterus.len() {
+            if self.bilaterus[i].hit(x, y, self.laser) {
+                self.play(0x126, Sound::Hit);
+                if self.bilaterus[i].lead.health <= 0.0 {
+                    self.bilaterus_head_died(i);
+                }
+                self.add_effect_shot(x - 40, y - 40, 2);
+                return;
+            }
+        }
+    }
+
+    /// `AddClickShot(x − 40, y − 40)` (`0x00543640`): the click flash, no
+    /// RNG.
+    fn add_click_shot(&mut self, x: i32, y: i32) {
+        self.last_shot = (x, y);
+        self.shots.push(Shot {
+            kind: 0,
+            delay: 0,
+            age: 0,
+            frame: 0,
+            r: 255,
+            widget_x: x - 40,
+            widget_y: y - 40,
+        });
     }
 
     /// `Alien` death (`0x004f9c70`), kind 1.
@@ -1701,7 +1926,7 @@ impl Board {
         // `has_aliens` is "an alien is in" (`0x004da780`: `+0xb8`/`+0xf4`
         // only): fish resume hunger and coins at once, even while missiles
         // still fly (`destructor_missiles`).
-        self.has_aliens = !self.aliens.is_empty();
+        self.has_aliens = self.aliens_in();
         // Stanley's ball (kind 2) targeting this alien goes with it
         // (slot 76); later alien indices shift down. Kind 0/1 missiles
         // keep flying after the alien dies (alien-kind6.md#44).
@@ -1867,7 +2092,7 @@ impl Board {
         }
         // Skipped while any alien or missile (Stanley's balls) exists
         // (`alien-sylvester.md#per-tick-countdown`, step 2).
-        if !self.aliens.is_empty() || !self.missiles.is_empty() || self.wave_kind == 0 {
+        if self.aliens_in() || !self.missiles.is_empty() || self.wave_kind == 0 {
             return;
         }
         self.wave_countdown -= 1;
@@ -1894,10 +2119,12 @@ impl Board {
             }
             275 => {
                 // The warning line (board.md#the-alien-warning-line).
-                // TODO(spec): kinds 4–8 and 0x15 (tanks 2–5), and 4-4's
-                // "FOURTEEN ALIEN SIGNATURES".
+                // TODO(spec): kind 0x15 (tank 5), and 4-4's "FOURTEEN ALIEN
+                // SIGNATURES" / "JUST KIDDING" (pair kinds, `+0x4de`).
                 let text = match self.wave_kind {
                     9..=12 => "MULTIPLE ALIEN SIGNATURES DETECTED",
+                    // `0x5a8810`, pushed at `0x005487d4` (alien-kind8.md#2).
+                    8 => "ALIEN SIGNATURE TYPE-II DETECTED",
                     4 => "ALIEN SIGNATURE TYPE-G DETECTED",
                     5 => "ALIEN SIGNATURE TYPE-D DETECTED",
                     6 => "ALIEN SIGNATURE TYPE-U DETECTED",
@@ -1946,6 +2173,20 @@ impl Board {
                     k => &[(k, self.wave_a)],
                 };
                 for &(kind, (x, y)) in spawns {
+                    if kind == 8 {
+                        // The Bilaterus (alien-kind8.md#2): 11 ctor draws,
+                        // the ctor's RATTLE, a warp at the lead head, no
+                        // shadow and no arrival sample.
+                        let w = crate::bilaterus::Bilaterus::new(x, y, &mut self.rng);
+                        self.play(0x131, Sound::Rattle);
+                        self.warps.push(Warp {
+                            counter: 36,
+                            widget_x: w.lead.widget_x - 10,
+                            widget_y: w.lead.widget_y - 70,
+                        });
+                        self.bilaterus.push(w);
+                        continue;
+                    }
                     let a = Alien::new(x, y, kind, &mut self.rng);
                     self.warps.push(Warp::for_alien(&a));
                     self.aliens.push(a);
@@ -1987,6 +2228,27 @@ impl Board {
                 }
                 if self.tank == 3 && self.level == 5 {
                     self.wave_kind = (!self.rng.next_u31() & 1) as i32 | 6;
+                }
+                // Tank 4 re-rolls (alien-pairs.md#5, `static`): 4-3 Gus or
+                // pair 10, 4-4 Bilaterus or pair 11, 4-5 pairs 10/11 or the
+                // Bilaterus. TODO(spec): mode 4's kind 8 → 12 after 4 waves.
+                if self.tank == 4 {
+                    match self.level {
+                        3 => {
+                            self.wave_kind = if self.rng.next_u31() & 1 != 0 { 4 } else { 10 };
+                        }
+                        4 => {
+                            self.wave_kind = if self.rng.next_u31() & 1 != 0 { 8 } else { 11 };
+                        }
+                        5 => {
+                            self.wave_kind = match self.rng.next_range(5) {
+                                0 | 1 => 10,
+                                2 | 3 => 11,
+                                _ => 8,
+                            };
+                        }
+                        _ => {}
+                    }
                 }
                 self.waves += 1;
                 self.wave_countdown = 3000;
@@ -3337,6 +3599,9 @@ impl Board {
             }
             i += 1;
         }
+        // Bilaterus worms (`+0xf4`), right after the first alien pass
+        // (board.md z-order; alien-kind8.md#4).
+        self.update_bilaterus();
         // Breeder draw-phase reroll: in the original, the swim-mode reroll
         // lives in `Breeder::Draw` (vtable slot 80, `0x004dce10`), which runs
         // after all entity Updates but before pet/fish-pet rerolls in z-order.
@@ -3582,6 +3847,9 @@ impl Board {
             i += 1;
         }
         self.update_missiles();
+        // Bilaterus debris (`+0xe0`), after `+0xdc` (alien-kind8.md#13).
+        self.debris
+            .retain_mut(crate::missile::Missile::update_debris);
         // Revived guppies are the last ones before this tick's births.
         // Breeder-spawned guppies sit between revived and Prego-born.
         let n_rev = std::mem::take(&mut self.revived).len();
@@ -3664,6 +3932,52 @@ impl Board {
         // down once already (captures show 184 on the first tick).
         self.message.update();
         self.tick += 1;
+    }
+}
+
+/// The board as a Bilaterus sees it while it moves (alien-kind8.md#5, #8).
+struct WormTank<'a> {
+    b: &'a mut Board,
+}
+
+impl crate::bilaterus::Tank for WormTank<'_> {
+    /// `0x004e9470`: integer centres, strict `<`, best starts at 1e8.
+    fn nearest(&mut self, cx: i32, cy: i32) -> Option<(i32, i32)> {
+        let mut best = 100_000_000;
+        let mut found = None;
+        for (_, _, x, y, size) in self.b.bilaterus_prey() {
+            let dx = cx - (x + size / 2);
+            let dy = cy - (y + size / 2);
+            let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
+            if d < best {
+                best = d;
+                found = Some((x, y));
+            }
+        }
+        found
+    }
+
+    /// `0x004e95f0`: the first prey within ±30 (±70 for an Ultravore).
+    fn bite(&mut self, cx: i32, cy: i32) {
+        let hit = self
+            .b
+            .bilaterus_prey()
+            .into_iter()
+            .find(|&(_, _, x, y, size)| {
+                let lim = if size == 160 { 70 } else { 30 };
+                (cx - (x + size / 2)).abs() < lim && (cy - (y + size / 2)).abs() < lim
+            });
+        if let Some(p) = hit {
+            self.b.bilaterus_eat(p);
+        }
+    }
+
+    fn draw(&mut self) -> u32 {
+        self.b.rng.next_u31()
+    }
+
+    fn rattle(&mut self) {
+        self.b.play(0x131, Sound::Rattle);
     }
 }
 
@@ -3880,6 +4194,153 @@ mod tests {
         // Add a guppy to prevent the "no fish left" game-over check.
         b.add_random_guppy();
         b
+    }
+
+    /// A 4-2 board one tick before its Bilaterus wave.
+    fn tank4_2_wave() -> Board {
+        let mut b = tank4();
+        b.level = 2;
+        (b.wave_kind, b.wave_countdown) = (8, 1);
+        b.wave_a = (250, 200);
+        b
+    }
+
+    #[test]
+    fn bilaterus_spawns_from_the_kind_8_wave() {
+        let mut b = tank4_2_wave();
+        let draws = b.rng.state().1;
+        b.step(&[]);
+        assert_eq!((b.bilaterus.len(), b.aliens.len()), (1, 0));
+        assert!(b.has_aliens);
+        assert!(b.sounds.contains(&Sound::Rattle.into()));
+        assert!(!b.sounds.contains(&Sound::Roar.into()), "no arrival roar");
+        let w = &b.bilaterus[0];
+        let warp = b.warps.last().unwrap();
+        assert_eq!(
+            (warp.widget_x, warp.widget_y),
+            (w.lead.widget_x - 10, w.lead.widget_y - 70)
+        );
+        // 4-2 keeps kind 8 (no re-roll draw) and the ctor draws 11.
+        assert_eq!(b.wave_kind, 8);
+        assert!(b.rng.state().1 >= draws + 11);
+        // The countdown is held while the worm lives.
+        for _ in 0..50 {
+            b.step(&[]);
+        }
+        assert_eq!(b.wave_countdown, 3000);
+    }
+
+    #[test]
+    fn bilaterus_warning_is_type_ii() {
+        let mut b = tank4_2_wave();
+        b.wave_countdown = 276;
+        b.step(&[]);
+        assert_eq!(b.message.text, "ALIEN SIGNATURE TYPE-II DETECTED");
+    }
+
+    #[test]
+    fn bilaterus_4_4_rerolls_between_8_and_11() {
+        let mut b = tank4_2_wave();
+        b.level = 4;
+        let mut copy = b.rng.clone();
+        b.step(&[]);
+        // 4 spawn-point draws happened earlier; here: 11 ctor draws, then
+        // the re-roll.
+        for _ in 0..11 {
+            copy.next_u31();
+        }
+        let r = copy.next_u31();
+        assert_eq!(b.wave_kind, if r & 1 != 0 { 8 } else { 11 });
+    }
+
+    #[test]
+    fn bilaterus_dies_to_clicks_with_debris_and_a_diamond() {
+        let mut b = tank4_2_wave();
+        // Wadsworth's shelter hides the small guppy from the worm.
+        b.shelter = Some((0, 0));
+        b.step(&[]);
+        let mut first_death = None;
+        for t in 0..2000 {
+            if b.bilaterus.is_empty() {
+                break;
+            }
+            let w = &b.bilaterus[0];
+            if first_death.is_none() && w.head_lost {
+                first_death = Some(t);
+                assert_eq!(b.debris.len(), 1, "the first head's piece");
+                assert!(matches!(b.debris[0].kind, 4 | 5));
+            }
+            let (x, y) = (w.lead.x as i32 + 40, w.lead.y as i32 + 40);
+            let inputs = if w.lead.flash < 1 && y > 40 {
+                vec![Input::Click { x, y }]
+            } else {
+                vec![]
+            };
+            // Keep the guppy alive and out of reach.
+            b.guppies[0].hunger = 500;
+            b.step(&inputs);
+        }
+        assert!(first_death.is_some());
+        assert!(b.bilaterus.is_empty(), "both heads dead");
+        assert!(!b.has_aliens);
+        assert!(b.coins.iter().any(|c| c.kind == crate::coin::kind::DIAMOND));
+        assert!(b.debris.iter().filter(|d| d.kind == 3).count() <= 6);
+        // The wave ended: lockout 36 (one tick already counted off).
+        assert_eq!(b.food_lockout, 35);
+        assert_eq!(b.music, Some(Music::Tank));
+        // Debris flies out of the tank within a few dozen ticks.
+        for _ in 0..100 {
+            b.step(&[]);
+        }
+        assert!(b.debris.is_empty());
+    }
+
+    #[test]
+    fn bilaterus_click_counts_damage_per_laser() {
+        let mut b = tank4_2_wave();
+        b.step(&[]);
+        let w = &b.bilaterus[0];
+        let (x, y) = (w.lead.x as i32 + 40, w.lead.y as i32 + 40);
+        let n = b.shots.len();
+        b.click(x, y);
+        let w = &b.bilaterus[0];
+        assert_eq!(w.lead.health, 94.0);
+        assert!(b.sounds.contains(&Sound::Hit.into()));
+        // The effect shot and the click shot.
+        assert_eq!(b.shots.len(), n + 2);
+        // A miss is still a shot (flash + sound), but no hit. (Past the
+        // sample throttle; the worm is still warping in.)
+        b.step(&[]);
+        b.step(&[]);
+        b.step(&[]);
+        b.sounds.clear();
+        b.click(30, 300);
+        assert!(b.sounds.contains(&Sound::Zap.into()));
+        assert_eq!(b.bilaterus[0].lead.health, 94.0);
+    }
+
+    #[test]
+    fn bilaterus_eats_a_guppy() {
+        let mut b = tank4_2_wave();
+        b.add_random_guppy();
+        b.step(&[]);
+        let n = b.guppies.len();
+        for _ in 0..3000 {
+            if b.guppies.len() < n {
+                break;
+            }
+            for g in &mut b.guppies {
+                g.hunger = 500;
+            }
+            b.step(&[]);
+        }
+        assert!(b.guppies.len() < n, "a guppy was eaten");
+        assert!(
+            b.shots.iter().any(|s| s.kind == 1)
+                || b.sounds
+                    .iter()
+                    .any(|s| matches!(s.sound, Sound::Chomp | Sound::Chomp2))
+        );
     }
 
     #[test]

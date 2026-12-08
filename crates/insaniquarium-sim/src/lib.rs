@@ -2,6 +2,7 @@
 //! state advances only via fixed ticks and input events.
 
 pub mod alien;
+pub mod bilaterus;
 pub mod board;
 pub mod bonus;
 pub mod breeder;

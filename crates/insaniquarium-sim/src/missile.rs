@@ -104,6 +104,38 @@ impl Missile {
         m
     }
 
+    /// `Missle::Missle` (`0x004eae40`), kinds 3–5: a Bilaterus debris piece
+    /// (alien-kind8.md#13, `static`): one global draw for the row, then two
+    /// app draws for vx and vy from {−6, −5, −4, 4, 5, 6}.
+    pub fn new_debris(
+        x: i32,
+        y: i32,
+        kind: i32,
+        global: &mut sexy_core::rand::MtRand,
+        rng: &mut sexy_core::rand::MtRand,
+    ) -> Self {
+        const T: [f64; 6] = [-6.0, -5.0, -4.0, 4.0, 5.0, 6.0];
+        let mut m = Missile::new_missile(x, y, 0, global);
+        m.kind = kind;
+        m.launch = 0;
+        m.vx = T[rng.next_range(6) as usize];
+        m.vy = T[rng.next_range(6) as usize];
+        m
+    }
+
+    /// `Missle::Update` (`0x004ffb30`), kinds 3–5: fly straight; false once
+    /// it has left the tank (alien-kind8.md#13). No RNG.
+    pub fn update_debris(&mut self) -> bool {
+        if self.x > 580.0 || self.x < -20.0 || self.y > 380.0 || self.y < 45.0 {
+            return false;
+        }
+        self.x += self.vx / self.divisor;
+        self.y += self.vy / self.divisor;
+        self.widget_x = self.x as i32;
+        self.widget_y = self.y as i32;
+        true
+    }
+
     /// `Missle::Update` (`0x004ffb30`), kind 0, up to the smoke (the board
     /// draws it on `Keep`). `target` is its fish's widget position.
     pub fn update_missile(&mut self, target: Option<(i32, i32)>) -> MissileStep {

@@ -291,7 +291,11 @@ fn one_line(s: &str) -> String {
 /// A typed name as the NEW USER dialog keeps it (`0x005333c0`): runs of
 /// spaces become one, with none at either end. Line breaks count as spaces.
 pub fn clean_name(s: &str) -> String {
-    one_line(s).split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    one_line(s)
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The high-score tables (`highscores.dat`): Time Trial and Challenge per
