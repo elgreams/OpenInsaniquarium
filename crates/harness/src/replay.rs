@@ -3188,6 +3188,23 @@ fn replay_resync_impl(
         {
             board.wave_countdown = c as i32;
         }
+        // The next wave's kind pushed by the recorder (`orig_mem.py kind=N`,
+        // e.g. to bring on a pair wave): the game changes it only when a
+        // wave spawns (the re-roll), so a change in the capture with the
+        // wave count unchanged is the recorder's write. Adopt it.
+        let wave = |s: &Snapshot| {
+            let w = s.state.get("board")?.get("wave")?;
+            Some((w.get("kind")?.as_i64()?, w.get("waves")?.as_i64()?))
+        };
+        if let Some(k) = t.snapshots.iter().position(|s| s.tick == board.tick)
+            && k > 0
+            && let (Some((pk, pn)), Some((ck, cn))) =
+                (wave(&t.snapshots[k - 1]), wave(&t.snapshots[k]))
+            && pk != ck
+            && pn == cn
+        {
+            board.wave_kind = ck as i32;
+        }
         // Re-sync only where the snapshot is a whole tick: a mid-frame click
         // (input applied at `next + 1` and marked dirty) means the capture's
         // RNG already includes that click's draws.

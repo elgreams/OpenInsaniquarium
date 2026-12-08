@@ -1341,6 +1341,17 @@ fn tank_4_bilaterus() {
     }
 }
 
+/// Tank 4-4 pair waves (`tank4-4_pairs_01`): Stinky, Itchy, Zorf; breeders
+/// kept as prey. The wave kind is pushed to pair 11 (Destructor + kind 6,
+/// with the FOURTEEN / JUST KIDDING lines) and, after that wave, to
+/// pair 10 (kind 7 + Balrog). alien-pairs.md.
+#[test]
+fn tank_4_pairs() {
+    if captured("tank4-4_pairs_01") {
+        replay_level_tank("tank4-4_pairs_01", 4, 4);
+    }
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {
@@ -1354,6 +1365,8 @@ fn needs_global(name: &str) -> bool {
         || name.starts_with("tank2-5")
         || name.starts_with("tank3-4")
         || name.starts_with("tank3-5")
+        // Missiles (Destructor, kind 6) draw their row on it, as on 2-4/3-4.
+        || name.starts_with("tank4-4")
         // Debris rows are global draws; the board's bubbles (unmodelled)
         // also draw on it.
         || name.contains("bilaterus")
@@ -1368,6 +1381,7 @@ fn needs_app_resync(name: &str) -> bool {
         || name.starts_with("tank3-2_gumbo_gekko")
         || name.starts_with("tank4-1")
         || name.starts_with("tank4-2")
+        || name.starts_with("tank4-4")
 }
 
 fn captured(name: &str) -> bool {

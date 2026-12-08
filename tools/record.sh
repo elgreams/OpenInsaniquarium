@@ -11,7 +11,8 @@
 #   tools/record.sh quit                  Resume/Menu/Back/Leave, then Quit the game
 #   tools/record.sh save NAME             demo + capture into traces/, restore saves
 #
-# Env: MONEY=N and CD=N pushed 6 s after the level starts (orig_mem.py).
+# Env: MONEY=N, CD=N and KIND=N (wave kind) pushed 6 s after the level
+# starts (orig_mem.py).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
@@ -60,6 +61,7 @@ go)
     args=()
     [ -n "${MONEY:-}" ] && args+=("money=$MONEY")
     [ -n "${CD:-}" ] && args+=("cd=$CD")
+    [ -n "${KIND:-}" ] && args+=("kind=$KIND")
     ((${#args[@]})) && sudo python3 tools/orig_mem.py "$PID" "${args[@]}" quiet
   ) >/tmp/go.log 2>&1 &
   disown

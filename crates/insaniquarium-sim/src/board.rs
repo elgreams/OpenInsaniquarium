@@ -9,7 +9,9 @@ use crate::alien::{Alien, AlienOut, DeadAlien, Shot, Warp};
 use crate::coin::{Coin, CoinStep};
 use crate::fish::{DeadFish, Fish, FishEnv, World};
 use crate::food::{Food, FoodStep};
-use crate::message::{self, HINT_BATTLE_TIP, HINT_DANGER, HINT_NEW_BREED, HINTS, Message};
+use crate::message::{
+    self, HINT_BATTLE_TIP, HINT_DANGER, HINT_FOURTEEN, HINT_NEW_BREED, HINTS, Message,
+};
 use crate::pet::{NIKO, Pet, PetOut, STINKY};
 use crate::shop::{EGG_DONE, Shop, Slot};
 use crate::sound::{Music, Played, Sound};
@@ -2092,6 +2094,15 @@ impl Board {
         self.show_message("Attack Postponed by Sneeze of Power!", false, -1);
     }
 
+    /// 4-4's "FOURTEEN ALIEN SIGNATURES" joke applies to this wave
+    /// (`0x005486f3`/`0x005489cb`): a pair kind on 4-4, byte `+0x4de` clear.
+    fn fourteen_joke(&self) -> bool {
+        self.tank == 4
+            && self.level == 4
+            && !self.hints[HINT_FOURTEEN]
+            && (9..=12).contains(&self.wave_kind)
+    }
+
     /// Wave countdown (`Board::Update` `0x005481c4`..`0x00548e05`), tank 1.
     fn update_waves(&mut self) {
         if self.wave_2c4 != 0 {
@@ -2126,9 +2137,10 @@ impl Board {
             }
             275 => {
                 // The warning line (board.md#the-alien-warning-line).
-                // TODO(spec): kind 0x15 (tank 5), and 4-4's "FOURTEEN ALIEN
-                // SIGNATURES" / "JUST KIDDING" (pair kinds, `+0x4de`).
+                // TODO(spec): kind 0x15 (tank 5).
                 let text = match self.wave_kind {
+                    // 4-4's joke until it has been told (alien-pairs.md#6).
+                    9..=12 if self.fourteen_joke() => "FOURTEEN ALIEN SIGNATURES DETECTED",
                     9..=12 => "MULTIPLE ALIEN SIGNATURES DETECTED",
                     // `0x5a8810`, pushed at `0x005487d4` (alien-kind8.md#2).
                     8 => "ALIEN SIGNATURE TYPE-II DETECTED",
@@ -2159,6 +2171,12 @@ impl Board {
                     .any(|f| f.kind == crate::fish::FishKind::Nostradamus) =>
             {
                 self.sneeze();
+            }
+            // The punchline (`0x00548a09`): only the text changes (red,
+            // timer running on); hint byte `+0x4de` keeps it to once a level.
+            100 if self.fourteen_joke() => {
+                self.message.text = "JUST KIDDING. ONLY TWO!".into();
+                self.hints[HINT_FOURTEEN] = true;
             }
             // `0x0054b1a0(1, 1, 0)`: the alien song moves on to its fight
             // section as the alien arrives.

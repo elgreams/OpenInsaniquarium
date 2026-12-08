@@ -7,6 +7,7 @@ Usage: sudo python3 tools/orig_mem.py <pid> [money=N] [cd=N] [owned=all]
   (no args)  print clock, wave countdown, money, pets, guppies, food
   money=N    board money (+0x3f0)
   cd=N       wave countdown (+0x2c0)
+  kind=N     next wave's kind (+0x2bc), e.g. 10/11 for a pair wave
   owned=all  profile owns all 24 pets (+0x00..+0x17 = 1, count +0x18 = 24):
              with more than 3 owned, Adventure opens the pet screen
   potion     Nostradamus (id 21): push his throw clock to 5 ticks before a potion
@@ -55,13 +56,15 @@ for a in args:
         print("owned all 24")
 if not b and not any(a.startswith("capture=") for a in args):
     sys.exit(0)
-if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali") for a in args):
+if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin") for a in args):
     sys.exit(0)
 for a in args:
     if a.startswith("money="):
         wr(b + 0x3F0, int(a[6:]))
     elif a.startswith("cd="):
         wr(b + 0x2C0, int(a[3:]))
+    elif a.startswith("kind="):
+        wr(b + 0x2BC, int(a[5:]))
     elif a.startswith("alien_hp="):
         hp = float(a[9:])
         for p in vec(ptr(b + 0xB8)):

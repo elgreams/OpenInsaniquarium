@@ -9,6 +9,8 @@ pub const HINTS: usize = 0x36;
 pub const HINT_DANGER: usize = 3;
 pub const HINT_BATTLE_TIP: usize = 4;
 pub const HINT_NEW_BREED: usize = 0x11;
+/// `+0x4de`: 4-4's "JUST KIDDING. ONLY TWO!" has been shown.
+pub const HINT_FOURTEEN: usize = 0x2e;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {

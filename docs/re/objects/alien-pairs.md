@@ -145,7 +145,7 @@ At countdown 276, one-time hint messages may appear. At countdown 275, the warni
 
 - **Kinds 1–3**: kind-specific warning (e.g. "AN ALIEN IS APPROACHING!" for kind 1).
 - **Kind 8 alone**: "ALIEN SIGNATURE TYPE-II DETECTED" (`0x5a8810`, pushed at `0x005487d4`). Corrected 2026-12-07 from the string xrefs; this file used to give kind 8 the FOURTEEN line.
-- **4-4, pair kinds 9–12, byte `+0x4de` clear**: "FOURTEEN ALIEN SIGNATURES DETECTED" (`0x5a88b4`, `0x548734`). At countdown 100, "JUST KIDDING. ONLY TWO!" (`0x5a87a8`, `0x548a09`) follows and sets `+0x4de`.
+- **4-4, pair kinds 9–12, byte `+0x4de` clear**: "FOURTEEN ALIEN SIGNATURES DETECTED" (`0x5a88b4`, `0x548734`). At countdown 100, "JUST KIDDING. ONLY TWO!" (`0x5a87a8`, `0x548a09`) follows and sets `+0x4de`. The gate (`0x005486f3`, `0x005489cb`) is `+0x4de == 0`, tank `+0x3c8 == 4`, level `+0x3cc == 4` and kind 9–12. The punchline only replaces the text (`0x0041d940`): the line stays red and its timer runs on from the warning's 274. `+0x4de` is a hint byte (index 0x2e), so the joke is told once a level. `confirmed` (try-1 capture of 4-4 with the kind pushed to 11: FOURTEEN at countdown 275, JUST KIDDING at 100 with timer 98, hint byte 0x2e set).
 - **Other pair waves**: "MULTIPLE ALIEN SIGNATURES DETECTED" (`0x5a87c0`).
 - **Kinds 5, 6, 7**: kind-specific messages at their own string addresses.
 
