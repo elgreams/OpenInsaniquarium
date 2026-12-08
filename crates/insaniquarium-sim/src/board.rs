@@ -1059,11 +1059,7 @@ impl Board {
                     // and the missile's target field.
                     let id = self.missiles[mi].id;
                     self.missiles[mi].target = None;
-                    for f in self.guppies.iter_mut().chain(self.carnivores.iter_mut()) {
-                        if f.missile == Some(id) {
-                            f.missile = None;
-                        }
-                    }
+                    self.unlink_missile(id);
                     handled = true;
                 } else if self.missiles[mi].clicked(x, y) {
                     self.explode_missile(mi);
@@ -1450,8 +1446,8 @@ impl Board {
         }
     }
 
-    /// The fish (guppy, carnivore, or ultravore) a kind-0/1 missile homes on.
-    /// Returns (list_id, index): 0 = guppy, 1 = carnivore, 2 = ultravore.
+    /// The fish a kind-0/1 missile homes on. Returns (list_id, index):
+    /// 0 = guppy, 1 = carnivore, 2 = ultravore, 3 = Breeder.
     fn missile_target(&self, id: u32) -> Option<(u8, usize)> {
         if let Some(j) = self.guppies.iter().position(|f| f.missile == Some(id)) {
             return Some((0, j));
@@ -1459,10 +1455,32 @@ impl Board {
         if let Some(j) = self.carnivores.iter().position(|f| f.missile == Some(id)) {
             return Some((1, j));
         }
-        self.ultravores
+        if let Some(j) = self.ultravores.iter().position(|f| f.missile == Some(id)) {
+            return Some((2, j));
+        }
+        self.breeders
             .iter()
-            .position(|f| f.missile == Some(id))
-            .map(|j| (2, j))
+            .position(|b| b.missile == Some(id))
+            .map(|j| (3, j))
+    }
+
+    /// A missile target's widget position (list ids as `missile_target`).
+    fn target_widget(&self, list: u8, j: usize) -> (i32, i32) {
+        if list == 3 {
+            let b = &self.breeders[j];
+            return (b.widget_x, b.widget_y);
+        }
+        let f = self.fish_by_list(list, j);
+        (f.widget_x, f.widget_y)
+    }
+
+    /// Link missile `id` to its target.
+    fn set_target_missile(&mut self, list: u8, j: usize, id: Option<u32>) {
+        if list == 3 {
+            self.breeders[j].missile = id;
+        } else {
+            self.fish_by_list_mut(list, j).missile = id;
+        }
     }
 
     /// Look up a fish by list id. 0 = guppy, 1 = carnivore, 2 = ultravore.
@@ -1483,6 +1501,17 @@ impl Board {
 
     /// Kill a fish targeted by a missile and clean up the list.
     fn missile_kill_fish(&mut self, list: u8, j: usize) {
+        if list == 3 {
+            // The Breeder's die-with-corpse path (breeder.md#killed-by-a-missile).
+            let br = self.breeders.remove(j);
+            if self.sample_ready(0x117, 3) {
+                self.sounds.push(Sound::Die.into());
+            }
+            let mut d = crate::fish::DeadFish::breeder(&br);
+            d.update();
+            self.dead_fish.push(d);
+            return;
+        }
         let f = self.fish_by_list_mut(list, j);
         f.missile = None;
         f.dead = true;
@@ -1512,10 +1541,7 @@ impl Board {
     fn update_missile_kind0(&mut self, i: usize) -> bool {
         let id = self.missiles[i].id;
         let target = self.missile_target(id);
-        let pos = target.map(|(c, j)| {
-            let f = self.fish_by_list(c, j);
-            (f.widget_x, f.widget_y)
-        });
+        let pos = target.map(|(c, j)| self.target_widget(c, j));
         match self.missiles[i].update_missile(pos) {
             crate::missile::MissileStep::HitFish => {
                 let (c, j) = target.expect("target");
@@ -1548,10 +1574,7 @@ impl Board {
     fn update_missile_kind1(&mut self, i: usize) -> bool {
         let id = self.missiles[i].id;
         let target = self.missile_target(id);
-        let pos = target.map(|(c, j)| {
-            let f = self.fish_by_list(c, j);
-            (f.widget_x, f.widget_y)
-        });
+        let pos = target.map(|(c, j)| self.target_widget(c, j));
         // Wadsworth shelter check: a stage 0/1 guppy under shelter blocks
         // the hit (`alien-kind6.md#62`).
         let sheltered = self.shelter.is_some()
@@ -1586,16 +1609,27 @@ impl Board {
         }
     }
 
+    /// Clear every target link to missile `id`.
+    fn unlink_missile(&mut self, id: u32) {
+        let fish = self.guppies.iter_mut().chain(self.carnivores.iter_mut());
+        for f in fish.chain(self.ultravores.iter_mut()) {
+            if f.missile == Some(id) {
+                f.missile = None;
+            }
+        }
+        for b in &mut self.breeders {
+            if b.missile == Some(id) {
+                b.missile = None;
+            }
+        }
+    }
+
     /// Missile removal (slot 76, alien-kind5.md#63, alien-kind6.md#63):
     /// unlink its fish, the end-of-wave check, EXPLODE, 2..4 sparks.
     /// Kind 1 also plays `0x11f` before EXPLODE.
     fn explode_missile(&mut self, i: usize) {
         let m = self.missiles.remove(i);
-        for f in self.guppies.iter_mut().chain(self.carnivores.iter_mut()) {
-            if f.missile == Some(m.id) {
-                f.missile = None;
-            }
-        }
+        self.unlink_missile(m.id);
         self.end_of_wave_check();
         // Kind 1 plays `0x11f` before EXPLODE (alien-kind6.md#63).
         if m.kind == 1 {
@@ -1630,13 +1664,20 @@ impl Board {
                 .enumerate()
                 .map(|(j, f)| (0u8, j, f))
                 .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
-                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)));
-            for (c, j, f) in cands {
-                if f.missile.is_some() || (c == 0 && sheltered && f.stage < 2) {
+                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
+                .map(|(c, j, f)| (c, j, f.missile, c == 0 && f.stage < 2, f.widget_x, f.widget_y))
+                .chain(
+                    self.breeders
+                        .iter()
+                        .enumerate()
+                        .map(|(j, b)| (3u8, j, b.missile, false, b.widget_x, b.widget_y)),
+                );
+            for (c, j, missile, small_guppy, wx, wy) in cands {
+                if missile.is_some() || (sheltered && small_guppy) {
                     continue;
                 }
-                let dx = acx.wrapping_sub(f.widget_x.wrapping_add(40));
-                let dy = acy.wrapping_sub(f.widget_y.wrapping_add(40));
+                let dx = acx.wrapping_sub(wx.wrapping_add(40));
+                let dy = acy.wrapping_sub(wy.wrapping_add(40));
                 let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
                 let ties_last = self.artifacts.volley_ties_last;
                 if best < d || (ties_last && best == d && pick.is_some()) {
@@ -1649,7 +1690,7 @@ impl Board {
             self.next_missile_id += 1;
             let m = crate::missile::Missile::new_missile(x, y, id, &mut self.global_rng);
             self.missiles.push(m);
-            self.fish_by_list_mut(c, j).missile = Some(id);
+            self.set_target_missile(c, j, Some(id));
             fired = true;
             if n == 0 {
                 self.play(0x128, Sound::Missle);
@@ -1678,13 +1719,20 @@ impl Board {
                 .enumerate()
                 .map(|(j, f)| (0u8, j, f))
                 .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
-                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)));
-            for (c, j, f) in cands {
-                if f.missile.is_some() || (c == 0 && sheltered && f.stage < 2) {
+                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
+                .map(|(c, j, f)| (c, j, f.missile, c == 0 && f.stage < 2, f.widget_x, f.widget_y))
+                .chain(
+                    self.breeders
+                        .iter()
+                        .enumerate()
+                        .map(|(j, b)| (3u8, j, b.missile, false, b.widget_x, b.widget_y)),
+                );
+            for (c, j, missile, small_guppy, wx, wy) in cands {
+                if missile.is_some() || (sheltered && small_guppy) {
                     continue;
                 }
-                let dx = acx.wrapping_sub(f.widget_x.wrapping_add(40));
-                let dy = acy.wrapping_sub(f.widget_y.wrapping_add(40));
+                let dx = acx.wrapping_sub(wx.wrapping_add(40));
+                let dy = acy.wrapping_sub(wy.wrapping_add(40));
                 let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
                 let ties_last = self.artifacts.volley_ties_last;
                 if best < d || (ties_last && best == d && pick.is_some()) {
@@ -1698,7 +1746,7 @@ impl Board {
             let mut m = crate::missile::Missile::new_missile_k1(x, y, id, &mut self.global_rng);
             m.target = Some(0);
             self.missiles.push(m);
-            self.fish_by_list_mut(c, j).missile = Some(id);
+            self.set_target_missile(c, j, Some(id));
             if !fired {
                 self.play(0x143, Sound::Unleash);
             }
@@ -3061,6 +3109,10 @@ impl Board {
         // board is paused; the board clock (`+0x28`) does not.
         // The board clock `+0x28` (widget update count) runs while paused.
         self.clock += 1;
+        sexy_core::rand::DBG_TRACE.with(|c| c.set([1849, 2007].contains(&self.clock)));
+        if [1849, 2007].contains(&self.clock) {
+            eprintln!("DBGRNG clock {} app {}", self.clock, self.rng.state().1);
+        }
         if self.dialog.is_some() {
             self.dialog_age += 1;
         }
@@ -3673,10 +3725,8 @@ impl Board {
                     widget_x: m.widget_x,
                     widget_y: m.widget_y,
                     target: if m.kind == 0 {
-                        self.missile_target(m.id).map(|(c, j)| {
-                            let f = self.fish_by_list(c, j);
-                            (f.widget_x, f.widget_y)
-                        })
+                        self.missile_target(m.id)
+                            .map(|(c, j)| self.target_widget(c, j))
                     } else {
                         None
                     },

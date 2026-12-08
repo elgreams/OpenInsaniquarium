@@ -876,6 +876,7 @@ pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
         shadow_y: 410,
+        missile: None,
     }
 }
 
@@ -2876,6 +2877,7 @@ fn replay_resync_impl(
                         widget_x: n(19),
                         widget_y: n(20),
                         shadow_y: 410,
+                        missile: None,
                     };
                     if let Some(old) = board.breeders.get(i) {
                         b.spawn_counter = old.spawn_counter;
@@ -2883,6 +2885,7 @@ fn replay_resync_impl(
                         b.cel = old.cel;
                         b.splash = old.splash;
                         b.shadow_y = old.shadow_y;
+                        b.missile = old.missile;
                         board.breeders[i] = b;
                     } else {
                         board.breeders.push(b);

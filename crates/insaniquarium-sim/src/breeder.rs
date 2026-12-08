@@ -60,6 +60,8 @@ pub struct Breeder {
     pub widget_y: i32,
     /// The shadow's floor y (cosmetic).
     pub shadow_y: i32,
+    /// `+0x98`: the id of the missile homing on this Breeder.
+    pub missile: Option<u32>,
 }
 
 /// What a Breeder's update asks the board to do.
@@ -142,6 +144,7 @@ impl Breeder {
             widget_x: 0,
             widget_y: 0,
             shadow_y: 410,
+            missile: None,
         }
     }
 

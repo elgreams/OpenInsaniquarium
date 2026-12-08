@@ -1637,7 +1637,9 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // The Grubber dying from a bomb produces a "Warning! Your
             // guppycruncher has died!" message the sim can't replicate
             // (the Grubber is unmodelled). Mask it.
-            s.state.remove("message");
+            if !name.contains("pairs") {
+                s.state.remove("message");
+            }
             // Bomb explosion shots differ: the sim's bomb doesn't hit
             // the unmodelled Grubber, so it continues past and creates
             // explosion effects at a different position/tick.
@@ -1646,11 +1648,15 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // velocity, target and eat timing diverge. Mask aliens,
             // their death debris and wave timing (alien dies at different
             // ticks, shifting lockout and countdown).
-            s.state.remove("aliens");
-            s.state.remove("dead_aliens");
-            s.state.remove("waves");
-            s.state.remove("warps");
-            s.state.remove("missiles");
+            // The pair-wave replays keep them: the aliens are what they
+            // test (alien-pairs.md).
+            if !name.contains("pairs") {
+                s.state.remove("aliens");
+                s.state.remove("dead_aliens");
+                s.state.remove("waves");
+                s.state.remove("warps");
+                s.state.remove("missiles");
+            }
             // Gus eats unmodelled Gekkos in the original but guppies in the
             // sim, changing the fish and pet lists after the eat. Fish_pets
             // (Gumbo) flees toward the alien's position which also diverges.
@@ -1726,6 +1732,23 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
                 .is_some_and(|a| !a.is_empty())
         })
         .count();
+    if name.contains("pairs") {
+        // Ticks with both aliens of a pair up, by pair (sorted kinds).
+        let mut pairs = std::collections::BTreeMap::<Vec<i64>, usize>::new();
+        for s in &expected.snapshots {
+            if let Some(a) = s.state.get("aliens").and_then(|v| v.as_array())
+                && a.len() == 2
+            {
+                let mut k: Vec<i64> = a.iter().filter_map(|x| x["kind"].as_i64()).collect();
+                k.sort();
+                *pairs.entry(k).or_default() += 1;
+            }
+        }
+        eprintln!("{name}: pairs compared {pairs:?}");
+        for k in [vec![3, 7], vec![5, 6]] {
+            assert!(pairs.get(&k).is_some_and(|&n| n > 100), "pair {k:?}: {pairs:?}");
+        }
+    }
     if name.contains("bilaterus") {
         eprintln!("{name}: worm on {worm_ticks} compared ticks");
         assert!(worm_ticks > 1000, "worm on only {worm_ticks} ticks");

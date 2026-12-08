@@ -44,7 +44,11 @@ impl MtRand {
     }
 
     /// Next value in `0..=0x7FFF_FFFF`.
+    #[track_caller]
     pub fn next_u31(&mut self) -> u32 {
+        if DBG_TRACE.with(|c| c.get()) {
+            eprintln!("DBGRNG {} {}", self.mti, std::panic::Location::caller());
+        }
         if self.mti >= N {
             self.regenerate();
         }
@@ -58,6 +62,7 @@ impl MtRand {
     }
 
     /// `next_u31() % range`, the form inlined at the original's call sites.
+    #[track_caller]
     pub fn next_range(&mut self, range: u32) -> u32 {
         self.next_u31() % range
     }
@@ -135,3 +140,5 @@ mod tests {
         }
     }
 }
+
+thread_local! { pub static DBG_TRACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
