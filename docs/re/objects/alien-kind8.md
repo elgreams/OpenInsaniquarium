@@ -1,411 +1,482 @@
 # Alien kind 8: Bilaterus (`Sexy::Bilaterus`, type `0x17`, board list `+0xf4`)
 
-Status: `static` (from cached Ghidra decompilation and raw binary analysis; no dynamic verification yet). Bilaterus is not a `Sexy::Alien`; it inherits directly from `GameObject` → `Widget`. Addresses are inner-PE VAs; offsets are raw `this`-relative. See `board.md` for the type code and list, `tank4-plan.md` for context.
+Status: everything is `static` (Ghidra reads of the target build, rewritten 2026-12-07) unless a section says otherwise. Nothing here has been checked against a recording of the original yet. The only `traced` part is the wave freeze (§17), which the tank-1 replays cover. Addresses are inner-PE VAs. Offsets are raw `this`-relative. Notation is as in `alien-sylvester.md`:
+- `r` is one app `MTRand` draw (`0x0040aeb0`), so `r % n` means `rand(n)`.
+- `grand()` is the global `Sexy::Rand` (`0x0040f9e0`).
+- A "tick" is one logic update.
 
-Notation: same as `alien-sylvester.md` — `rand(n)` = app MTRand `% n`; "tick" = one 10 ms logic tick.
+This rewrite replaces an earlier draft. That draft wrongly gave the Bilaterus a `BoxingGlove` attack (it is Walter's, §14), said clicks don't damage it (they do, §10), and treated the `+0xf4` entries as segments (they are whole worms, §1).
 
-## 1. Class hierarchy and sub-objects
+## Summary
 
-`static` (from RTTI class-name strings and board.md RTTI tree).
+The Bilaterus is a worm made of 8 widgets: two heads (each 80×80, each with its own 100 HP) and 6 bones between them.
+- **Movement:** only the **lead** head steers. It chases the nearest fish, or wanders when there are no fish. The bones and the other (**tail**) head follow in a chain.
+- **Flip:** every 1000 ticks the two heads swap roles.
+- **Attack:** the lead head and the bones **eat** fish they touch, the way an alien does. There is no punching.
+- **Damage:** clicks, Stanley's balls and pets all damage the current lead head.
+- **First head dies:** it bursts into a debris piece, and the worm flips so the other head leads.
+- **Second head dies:** the whole worm bursts (7 debris pieces, gore) and drops a diamond.
 
-Bilaterus does **not** inherit from `Sexy::Alien`. Its RTTI chain is:
+`static`.
 
-```
-Widget → GameObject → Bilaterus
-```
+## 1. Objects and fields
 
-Sub-object classes (also Widget → GameObject):
-- **`BilaterusHead`** (type descriptor `.?AVBilaterusHead@Sexy@@`): the two "mouths" of the worm. Each is a full GameObject. Board list: none (owned by the parent, not in a typed vector). Vtable at `0x005976cc` (120 slots; dual-vtable layout suggests a secondary interface).
-- **`BilaterusBone`** (type descriptor `.?AVBilaterusBone@Sexy@@`): the body segments. Each is a full GameObject. Board list: none. Vtable at `0x0059757c` (81 slots).
-- **`BiFish`** (type `0x24`, board list `+0xf8`): the digested-fish display inside the worm. Separate from the Bilaterus itself.
-- **`BoxingGlove`** (type descriptor `.?AVBoxingGlove@Sexy@@`): the attack projectile created by each head. Vtable at `0x00598034` (120 slots; dual-vtable). See §5a.
+`static` (RTTI, ctors `0x004fe000` / `0x004ee210` / `0x004edd30`, `Board::AddGameObject` `0x00542ee0`).
 
-The board stores Bilaterus **segments** (heads + bones) in list `+0xf4`, not the owner. Each segment's `+0x158` points back to the owning Bilaterus.
+Bilaterus inherits `Widget → GameObject → Bilaterus`, not `Alien`. Three classes are involved:
 
-## 2. Spawn path (`Board::AddAlien` @ `0x00545620`, kind 8 branch)
-
-`static` (from binary cross-reference at `0x00545620` and existing pet-spec references).
-
-When `AddAlien` is called with kind 8 (from the wave countdown logic, §1 of `alien-sylvester.md`):
-1. It does **not** call `new Alien(x, y, 8)`. Instead it takes the kind-8 branch, which constructs a Bilaterus.
-2. The Bilaterus constructor (§3) handles all sub-object creation internally.
-3. The wave countdown freezes while `+0xf4` is non-empty (`alien-sylvester.md` §1 step 2).
-
-**Warning messages** (countdown 275, `static` from string constants):
-- Kind 8 alone: **"FOURTEEN ALIEN SIGNATURES DETECTED"** (`0x5a88b4`), then **"JUST KIDDING. ONLY TWO!"** (`0x5a87a8`).
-- Pair kinds 9–12 (which include Bilaterus via kind 12 = Balrog + Bilaterus): **"MULTIPLE ALIEN SIGNATURES DETECTED"** (`0x5a87c0`).
-
-The "FOURTEEN" is flavour — the actual number of segments is 8 (2 heads + 6 bones), not 14.
-
-## 3. Constructor (`0x004fe00e` region, vtable written at `0x004f98ea` / `0x004fe03e`)
-
-`static` (from raw hex decoding of the binary at the vtable-write sites).
-
-The Bilaterus vtable is at `0x00598b94` (81 slots). Three call sites write this vtable pointer:
-- `0x004f06ef` — destructor.
-- `0x004f98ea` — simple constructor (default init).
-- `0x004fe03e` — parameterised constructor (used by AddAlien).
-
-The parameterised constructor:
-1. Calls the base `GameObject` constructor.
-2. Creates **2 `BilaterusHead`** objects.
-3. Creates **6 `BilaterusBone`** objects.
-4. Sets the warp-in counter to **15** (same as Alien's warp-in).
-5. Consumes **1 app RNG draw** (direction or layout; exact use TBD).
-
-Total segments: 8 (2 heads + 6 bones). All are added to board list `+0xf4`. Each segment's `+0x158` → owning Bilaterus.
-
-Segment widgets are **80×80** (from `pet-rufus.md`, `pet-itchy.md`), with centre offset 40.
-
-## 4. Health
-
-`static` (cross-referenced from multiple traced pet specs and cached Ghidra decompilation of missile hit function at `0x004fc070`).
-
-Health is stored at the **first head's `+0x1d8`** (a `double`), not on the owner Bilaterus directly. Both heads share a **single health pool** — all damage paths write to `owner+0x1d8` (via `segment+0x158`).
-
-| Fact | Value | Source | Confidence |
-|---|---|---|---|
-| Max health | **100.0** | `pet-blip.md`: health bar draws `health / 100`; missile hit: death at ≤ 0 from 100 | `static` |
-| Hit flash timer | **10 ticks** | `owner+0x1d0 = 10` on missile/pet hit | `static` |
-| Dead flag | `owner+0x164` | Set to 1 when health ≤ 0; prevents double-death | `static` |
-
-## 5. Damage formulas (divisor equivalent)
-
-`static` (from cached Ghidra decompilation of missile collision `0x004fc070` and pet attack `0x004fe740`).
-
-Bilaterus is **not** an `Alien` and does **not** use the Alien laser-damage formula (`health -= 3*laser` for kinds 1–3, `health -= 2*laser+2` for kinds 5–6). Instead:
-
-### 5.1 Player laser/click — no direct damage
-
-`static` (from cached Ghidra decompilation at `0x004fb680`).
-
-Clicking or holding the laser on a Bilaterus segment does **not** reduce health. Instead:
-- **Laser hold** (`param_4 < 0` in `0x004fb680`): draws a spark effect at the click position (`FUN_0053bfb0`), returns. No damage.
-- **Click** (`param_4 >= 0`, type `0x17`): triggers a **BoxingGlove** attack (§5a). The head punches a nearby fish; the Bilaterus itself takes no damage from the click.
-
-This means the player cannot directly damage Bilaterus with the mouse — only pets and the weapon (Stanley missiles) deal damage.
-
-### 5.2 Stanley missiles (from `0x004fc070`)
-
-`static` (from cached Ghidra decompilation of missile collision at `0x004fc070`).
-
-| Missile path | Damage | Notes |
-|---|---|---|
-| **Direct hit (type 1)** on a `+0xf4` segment | **30.0 HP** (`_DAT_005966b0`) | Checks segment bounding box; damages `owner+0x1d8` |
-| **Bounceback (type 2)**, weapon level < 4 | **15.0 HP** (literal `0xf` → `double`) | Missile reverses velocity (bounces off); animation frame count 15 |
-| **Bounceback (type 2)**, weapon level ≥ 4 | **55.0 HP** (literal `0x37` → `double`) | Stronger bounce; animation frame count 55 |
-
-Bounceback missile bounce speed: **1.5** (level < 4, `_DAT_005c3d58`) or **0.6** (level ≥ 4, `_DAT_005965c8`).
-
-### 5.3 Pet damage (confirmed by traced pet specs and decompiled `0x004fe740`)
-
-| Pet | Damage | Proximity check | Source |
-|---|---|---|---|
-| **Itchy** (2) | **1.0 HP/tick** (`_DAT_005965a8`) | Centre offset 40 (`+0x28` = 0x28) | `pet-itchy.md` (`traced`) + `0x004fe740` |
-| **Rufus** (7) | **2.0 HP/tick** per overlapping segment | Centre offset 40 | `pet-rufus.md` (`traced`) |
-| **Gash** (17) | **3.0 HP/hit** (`_DAT_005965a0`) | Centre offset 40; chase within 30.0 radius | `pet-gash.md` (`traced`) + `0x004fe740` |
-
-### 5.4 Effective TTK (time to kill, 100 HP)
-
-`static` (derived from the damage values in §5.1–5.3).
-
-| Source | Hits/ticks to kill |
-|---|---|
-| Stanley direct (30 HP) | ~4 hits |
-| Bounceback normal (15 HP) | ~7 hits |
-| Bounceback strong (55 HP) | ~2 hits |
-| Itchy alone (1 HP/tick) | 100 ticks (~1s) |
-| Rufus alone (2 HP/tick/seg) | 50 ticks per segment overlap |
-| Gash alone (3 HP/hit) | ~34 hits |
-
-## 5a. Attack mechanism: BoxingGlove creation
-
-`static` (from cached Ghidra decompilation at `0x004fb680`).
-
-Bilaterus attacks fish by **punching** them with a `Sexy::BoxingGlove` projectile. This is entirely different from how regular Aliens eat fish. The same `BoxingGlove` class is shared with Walter (`pet-walter.md`), which documents the full hit/push/draw behaviour from traced data; this section covers the Bilaterus-specific creation path.
-
-**BoxingGlove creation** (from the Bilaterus head's click handler at `0x004fb680`, type `0x17` branch):
-
-Preconditions (all must be true):
-- `segment+0x234` == `0x17` (Bilaterus head type)
-- `segment+0x1C8` == 0 (idle — no active state)
-- `segment+0x24C` == 0 (no active boxing glove)
-- `segment+0x264` == 0 (no cooldown timer)
-- `segment+0x1C4` == 0 (not in another state)
-
-Direction selection (from velocity):
-- If `segment+0x168` (x-velocity double) < 0: glove direction = **left** (param `0`)
-- Else: direction = **right** (param `1`)
-- More complex: also checks `segment+0x188` (y-velocity) via FPU comparison
-
-After creating the glove:
-- `segment+0x24C` = pointer to the new BoxingGlove
-- `segment+0x1C0` = 0 (reset state)
-- `segment+0x1C8` = `0x28` (40 ticks cooldown before the head can act again)
-- Sound `0x136` played at volume 1.0
-- Z-order rebuild triggered
-
-**Punch counter** (non-Virtual-Tank only):
-- `segment+0x260` increments on each successful punch
-- After **5 punches** (`> 4`): head enters cooldown (`segment+0x264` = `DAT_005df034`), counter resets, some cleanup occurs (virtual function call at `vtable+0x98`).
-
-## 5b. BoxingGlove constructor and lifetime
-
-`static` (from raw binary analysis of ctor @ `0x004ef7c0`).
-
-The constructor takes two arguments: `owner` (BilaterusHead pointer) and `direction` (byte: 0 = left, 1 = right). It calls `GameObject::GameObject()` and then:
-
-| Field | Value | Meaning |
-|---|---|---|
-| `+0x38, +0x3c` | **160, 80** (0xa0, 0x50) | Widget width × height |
-| `+0x30, +0x34` | −200, −200 | Initial off-screen position |
-| `+0x55` | 0 | Mouse invisible |
-| `+0x158` | owner | Owning BilaterusHead |
-| `+0x15c` | **30** | Countdown / duration (ticks) |
-| `+0x160` | direction | 0 = left, 1 = right |
-| `+0x164` | 0 | Sound gap timer |
-
-Object size: `0x168` bytes. The glove is **not** added to any board list, the master set, or the widget manager — the BilaterusHead owns, updates and draws it (same as Walter, `pet-walter.md`).
-
-**Total lifetime: 30 ticks.** The countdown at `+0x15c` decrements by 1 each tick in Update. When it reaches 0, the glove stops acting. The head's dtor or cleanup removes it.
-
-## 5c. BoxingGlove Update (`0x004e9a60`) — hit phases and targeting
-
-`static` (from raw binary analysis).
-
-Each tick the head calls the glove's Update (vtable slot 22). The function:
-
-1. **Null/pause check**: `app = [this+0x88]`, `board = [app+0x730]`; return if null or `board+0x94` (paused) is set.
-2. **Owner gate**: if `owner+0x1c8 > 35` (0x23): return without decrementing. The head's punch anim timer at `+0x1c8` starts at 40 and counts down, so the first 5 ticks after creation the timer is 40..36 (> 35), and the glove waits.
-3. **Positioning**: each tick, the glove tracks the head:
-   - Direction 0 (left): `this.x = head.x − 60`
-   - Direction 1 (right): `this.x = head.x − 20`
-   - `this.y = head.y`
-4. **Countdown**: `this+0x15c` decrements by 1. If ≤ 0: return (expired).
-5. **Sound gap**: `this+0x164` decrements by 1 if > 0.
-6. **Hit window** (by countdown value after decrement):
-
-| Countdown | Ticks | Reach (px) | Phase |
-|---|---|---|---|
-| 29–26 | 4 | 0 | Wind-up — no hits |
-| 25–21 | 5 | 30 | Narrow reach |
-| 20–13 | 8 | 60 | Full reach |
-| 12–1 | 12 | — | Retract — no hit logic |
-| 0 | 1 | — | Expire |
-
-7. **Fist position** (the collision point, not the widget):
-   - Left: `fist_x = widget.x − reach + 80`; Right: `fist_x = widget.x + reach + 80`
-   - `fist_y = widget.y + 40`
-8. **Target iteration**: walks the master object list at `board+0x104` (a linked list of all board objects). For each object whose `+0xf4` byte is set and that is not the BoxingGlove's own owner (`this+0x158`), dispatches on type code `+0x8c` via a lookup table at `0x004e9c68`:
-
-   | Type code(s) | Class(es) | Action |
-   |---|---|---|
-   | `0x00`, `0x05`–`0x07`, `0x22`–`0x24` | Guppy, Oscar, Ultra, Gekko, SylvesterFish, BallFish, BiFish | Hit test with `k = 5` |
-   | `0x15` | FishTypePet | Sub-dispatch by pet id (see below) |
-   | everything else | Alien, Bilaterus, OtherTypePet, coins, food, etc. | Skipped |
-
-   **FishTypePet sub-dispatch** (pet id at `+0x234`):
-
-   | Pet id | Pet | Strength `k` |
-   |---|---|---|
-   | 3 | **Prego** | **Skipped** (never hit) |
-   | 6, 11, 16 | Vert, Shrapnel, Amp | 5 |
-   | 21 | Nostradamus | 10 |
-   | all others | Itchy, Presto, Stanley, etc. | −1 (no clock change) |
-
-9. **Hit test** `0x004e0ed0(s, k)` per candidate — see §5d.
-10. **Sound**: if anything was hit this tick and `this+0x164 == 0`: play **PUNCH** (`0x00538340(3)`) and set `this+0x164 = 5` (cooldown before the next hit sound).
-
-The glove always passes `s = −1` (the push-direction sign) for every target, meaning Bilaterus punches always push fish **leftward**. Walter's glove passes `s = +1` or `−1` depending on the punch direction (`pet-walter.md`); the constant `−1` in BoxingGlove::Update appears to be a Bilaterus-specific quirk (the `xor ecx, ecx; lea ecx, [ecx+ecx−1]` sequence computes −1 regardless of the direction flag).
-
-## 5d. BoxingGlove hit test (`0x004e0ed0`)
-
-`static` (from raw binary analysis). Cross-referenced with `pet-walter.md` (the same function, `traced` there for Walter).
-
-The hit test receives: `ecx` = fist_x, `eax` = fist_y, stack `s` = push sign (−1 from Bilaterus), stack `k` = coin-clock strength.
-
-1. **Already pushed**: if `fish+0x20c > 0` (push timer active), skip. Each fish can only be hit once per glove lifetime (the 50-tick push timer outlasts the 30-tick glove).
-2. **Presto shield**: if the target is a FishTypePet with the Presto flag `+0x230` set and `+0x28 < 30` (fewer than 30 widget updates since creation), skip. This protects recently-transformed Presto pets.
-3. **Collision**: the fish's centre `(wx + w/2, wy + h/2)` must fall strictly inside the **±40 box** around the fist position: `fist_x − 40 < cx < fist_x + 40` and `fist_y − 40 < cy < fist_y + 40`.
-4. **On hit**, in order:
-   - If `k > 0`: **coin clock `+0x220 = +0x224 − k`**: the target's next coin/bomb/potion comes `k` ticks later (5 for most fish, 10 for Nostradamus). If `k ≤ 0`: no clock change.
-   - **Push timer `+0x20c = 50`**, misc timer `+0x210 = 180`.
-   - If `+0x11c ≠ −1`: enqueue a draw via `board+0x90` (1 global draw, the emote removal; `pet-walter.md` §hit).
-   - `0x004d6cc0`: if `+0xfc` is set, `+0x100 = 1` (or capped at 10) — the z-order visibility pair.
-   - **`grand()`** (global MTRand, 1 draw): even → **push `+0x218 = s · 15.0`**, odd → **`s · 10.0`**.
-
-For Bilaterus (`s = −1`): push velocity is **−15.0** or **−10.0** (always leftward, 50/50 via global RNG). For Walter (`s = ±1`): push direction matches the punch.
-
-**What a hit does to the target** (from `pet-walter.md`, `traced`): while `+0x20c > 0`, the target's own update applies `push *= 0.9; x += push` each tick (damped slide of ~134 px for 15, ~90 px for 10). **No damage, no death.** The fish is pushed but continues swimming normally. A Presto-flagged pet that has been pushed for 10 ticks (`+0x20c` drops below 41) **reverts to Presto** (`pet-presto.md`).
-
-## 6. Head update (`BilaterusHead`, called from `Bilaterus::Update` via `0x004f0ea0`)
-
-`static` (from raw binary analysis of the Update function and partial hex decoding).
-
-Each BilaterusHead is a steered endpoint of the worm. The owning Bilaterus calls the head update function **twice** per tick (once per head).
-
-The head likely steers toward prey (fish) using a chase mechanic, then the bones follow. Movement constants observed in the Update function:
-- Velocity increments: **±3.5**, **±4.0**
-- Position thresholds: **80.0** (segment size), **30.0**, **50.0**
-- **Visibility byte `+0x15e`**: controls whether the head is drawn (`pet-blip.md`).
-
-The two heads are the "mouths" — the worm's attack points. The movement pattern appears to be a slithering motion where the heads lead and the bones trail behind.
-
-## 7. Bone update (`BilaterusBone`)
-
-`static` (inferred from structure; not yet decoded).
-
-Each bone follows the head or the preceding bone, maintaining the worm's body shape. Bones are 80×80 segments that form the body between the two heads. BilaterusBone has an 81-slot vtable at `0x0059757c`; slot 22 is the base `Widget::Update` (`0x0046e310`), meaning bones use the default update (no custom override — they are likely positioned by the owner's Update function).
-
-## 8. Drawing
-
-`static` (from `pet-blip.md` and board.md z-order).
-
-### 8.1 BilaterusHead draw (vtable slot 26 @ `0x004e50b0`)
-
-`static` (from `pet-blip.md` Bilaterus path and binary analysis).
-
-From `pet-blip.md`:
-- The health bar is drawn at **(-20, h-3)** relative to the head widget, where `h` = widget height.
-- The bar is **mirrored when a state field == 4** (likely a head-direction state).
-- Uses `health / 100` to compute the bar fill fraction (max health 100.0).
-- Visibility is gated by byte `+0x15e` on the head.
-
-### 8.2 Z-order
-
-`static` (from `board.md` z-order rebuild sequence).
-
-From `board.md`: Bilaterus segments in `+0xf4` are drawn in the z-order rebuild sequence, interleaved with other objects. The segments appear as large in-tank objects.
-
-## 9. Death (`0x004fb4c0`)
-
-`static` (from cached Ghidra decompilation).
-
-Called on a **segment** (head) when health drops to ≤ 0 (via `owner+0x1d8`). The function accesses the owner via `segment+0x158`.
-
-```
-FUN_004fb4c0(segment):
-    owner = *(segment + 0x158)
-    if owner+0x164 != 0:          // already dead
-        FUN_004dbfb0()            // alternate cleanup
-        return
-    
-    coin_type = 4                 // gold
-    if *(segment + 0x160) != 0:
-        coin_type = 5             // diamond
-    
-    AddCoin(segment.x, segment.y, 0, coin_type)
-    FUN_004fb1c0()                // segment cleanup / removal from lists
-    
-    // remove from widget tree and board lists
-    vtable_call(segment+0x10, slot 4)   // widget removal
-    vtable_call(segment+0x88, slot 34)  // board list removal
-    
-    owner+0x164 = 1               // set dead flag
-    owner+0x15c = 0               // clear state
-    
-    if segment.shadow != NULL:
-        Shadow::vfunction76(segment.shadow)
-    
-    PlaySound(0x11d, 3, 1.0)     // death sound 1
-    PlaySound(0x11e, 3, 1.0)     // death sound 2
-```
-
-The `segment+0x160` field likely distinguishes the two heads (0 for head 0, non-zero for head 1). Only the **first** head to trigger death drops a coin; the second finds `owner+0x164 == 1` and takes the alternate cleanup path.
-
-## 10. `Bilaterus::Update` (vtable slot 22 @ `0x004fe250`)
-
-`static` (from raw binary analysis; call targets and constant references extracted from bytes).
-
-The Update function manages the entire worm each tick:
-
-1. **Null/pause check**: if no board or board paused (`+0x94`), return.
-2. **Virtual Tank lifespan**: if mode == 5 (Virtual Tank) AND tick counter (`+0x28`) > **4320** (~43.2s): triggers death/removal via `FUN_00543640` and death function.
-3. **Timer update**: calls `FUN_004f22c0` — decrements timers, manages music/animation cues.
-4. **Head updates**: calls `FUN_004f0ea0` **twice** (once per head). This function dispatches the head's chase/movement logic.
-5. **Bone positioning**: updates bone segment positions using velocity constants **±3.5** and **±4.0**, with position clamp at **80.0** spacing.
-6. **Health check**: if `owner+0x1d8 ≤ 0`, calls death function `0x004fb4c0`.
-
-Call targets from the Update function:
-| Address | Purpose |
-|---|---|
-| `0x00543640` (×3) | Position lookup / closest-fish search |
-| `0x00538230` (×2) | Sound play |
-| `0x004d6830` | Screen shake or visual effect |
-| `0x004f22c0` | Timer/state tick (music, counters) |
-| `0x004fb1c0` | Segment cleanup |
-| `0x004f0ea0` (×2) | Head update (once per head) |
-| `0x004edea0` | Bone/segment update |
-| `0x004fb4c0` (×2) | Death function (two health-check sites) |
-
-## 11. Pet interactions
-
-`static` unless the pet spec section is `traced` (noted per row).
-
-| Pet | Interaction | Source |
-|---|---|---|
-| **Rufus** (7) | Targets Bilaterus segments; deals 2.0 HP/tick per overlapping segment; centre offset 40 | `pet-rufus.md` (`traced`) |
-| **Itchy** (2) | Targets Bilaterus with centre offset 40 (vs 80 for regular aliens); 1.0 HP/tick | `pet-itchy.md` (`traced`) |
-| **Gash** (17) | Chases Bilaterus; 3.0 HP/hit per segment, kills at ≤ 0 immediately | `pet-gash.md` (`traced`) |
-| **Blip** (13) | Draws health bar on the BilaterusHead; spawn-y pin to 280 during reticle | `pet-blip.md` (`traced` for core; Bilaterus path `static`) |
-| **Wadsworth** (9) | Shelters guppies from Bilaterus (threat = alien OR Bilaterus OR missile) | `pet-wadsworth.md` (`traced`) |
-| **Gumbo** (12) | Flees from Bilaterus; targets centre offset 40 | `pet-gumbo.md` (`traced`) |
-| **Stinky** (0) | Shells while Bilaterus is present (`+0xf4` non-empty counts as "alien exists") | `pet-stinky.md` (`traced`) |
-
-## 12. Wave freeze
-
-`traced` (via `alien-sylvester.md` §1 step 2, confirmed in multiple tank-1 replays for the `+0xb8`/`+0xf4`/`+0xdc` check).
-
-The wave countdown (`board+0x2c0`) is frozen while **any** of `+0xb8` (aliens), `+0xf4` (Bilaterus segments), or `+0xdc` (missiles) is non-empty. This means the Bilaterus must be fully killed (all segments removed from `+0xf4`) before the next wave can begin counting down.
-
-## 13. Levels
-
-`static` (from `shop-bar.md` and `tank4-plan.md`).
-
-Bilaterus (kind 8) appears on:
-- **4-2**: kind 8 is the fixed wave kind.
-- **4-4**: re-rolls between kind 8 (50%) and pair kind 11 (Destructor + kind 6, 50%).
-- **4-5**: re-rolls `r % 5` → pair kind 10 (40%), pair kind 11 (40%), kind 8 (20%).
-- **Pair kind 12** (Balrog + Bilaterus): only in mode 4 on 4-5 when `waves_spawned ≥ 5` and the re-roll gave kind 8.
-
-## 14. BoxingGlove Draw (`0x004e1000`)
-
-`static` (from raw binary analysis).
-
-The draw function is called by the BilaterusHead (or Walter) as part of the owner's draw, **behind** the owner's body. It uses `IMAGE_FIST` (at global `0x005e8e50`; for Walter, this is `IMAGE_WALTER`; for Bilaterus, the image pointer may differ — needs confirmation).
-
-**Animation frame**: `d = |countdown − 15|`, creating a ping-pong. `d = 0` at full extension (countdown 15), `d = 14` at start/end.
-
-**Visibility**: `a = 9 − d`; if `a < 1` (d ≥ 9, i.e. countdown ≤ 6 or ≥ 24): not drawn. If `a ≤ 5`: `a = 6` (capped). The arm cel is `max(a, 6)`, ranging 6–9.
-
-| Countdown | d | a | Drawn? | Cel |
+| Class | Vtable | Size | On a board list? | Own `Update` (slot 22) |
 |---|---|---|---|---|
-| 29–24 | 14–9 | ≤ 0 | No | — |
-| 23 | 8 | 1 → 6 | Yes | 6 |
-| 22–16 | 7–1 | 2 → 6 | Yes | 6 |
-| 15 | 0 | 9 | Yes | 9 |
-| 14 | 1 | 8 | Yes | 8 |
-| 13 | 2 | 7 | Yes | 7 |
-| 12–8 | 3–7 | 2–6 | Yes | 6 |
-| 7 | 8 | 1 → 6 | Yes | 6 |
-| 6–1 | 9–14 | ≤ 0 | No | — |
+| `Bilaterus` | `0x00598b94` | `0x178` | yes: `+0xf4` (type `0x17`) and the master set `+0x104` | `0x004fe250` (§4) |
+| `BilaterusHead` | `0x005976cc` | `0x208` | **no**: a widget-manager child only | no-op `0x0046e310` |
+| `BilaterusBone` | `0x0059757c` | — | **no**: a widget-manager child only | no-op `0x0046e310` |
 
-Visible for **17 ticks** (countdown 7–23).
+So **one `+0xf4` entry is one whole worm.** Its heads and bones are moved, and their bites run, only from inside the Bilaterus's own update. Every pet and missile routine that walks `+0xf4` reaches the lead head through `entry+0x158` (§11).
 
-**Two draws per frame**:
-1. **Arm/body**: source rect `(cel·80, 160, 80, 80)` from the spritesheet, at dest `(−3, 2)` for left or `(83, 2)` mirrored for right.
-2. **Fist overlay**: source rect `(400, 160, 80, 80)` (a fixed frame at row 5), at dest `(6d − 20, 0)` for left or `(100 − 6d, 0)` mirrored for right. This slides with the animation: at full extension (d = 0) the fist is at x = −20 (left) or x = 100 (right); as d increases it retracts toward the centre.
+The lead head moves the Bilaterus widget to its own truncated position every tick (§5). So a pet that aims at "`b.wx + 40`" is aiming at the lead head's centre. The Bilaterus ctor does not set the worm widget's size.
 
-The first 5 ticks after creation the glove is at (−200, −200) off-screen (the owner gate in Update prevents positioning), so nothing is visible even though some of those frames compute a visible `a`.
+**Bilaterus fields:**
 
-## 15. Key unknowns (reduced)
+| Offset | Meaning | Initial |
+|---|---|---|
+| `+0x8c` | type `0x17` | |
+| `+0x55` | mouse-visible byte | 0 |
+| `+0x158` | lead head | head A |
+| `+0x15c` | tail head (0 once a head is lost) | head B |
+| `+0x160` | `std::vector` of the 6 bones; index 0 sits next to the lead head | |
+| `+0x164` | byte: one head already lost | 0 |
+| `+0x168` | 8 (`guess`: the alien kind) | 8 |
+| `+0x16c` | warp-in counter | 15 |
+| `+0x170` | flip clock | 0 |
 
-`static` — gaps requiring deeper analysis or dynamic verification:
+**Head fields** (doubles unless noted):
 
-- **Head movement/steering**: exact velocity formulas, fish-chase targeting, bounce/clamp at tank edges. Constants ±3.5, ±4.0, 80.0, 30.0, 50.0 are identified but their roles in the chase algorithm are not yet decoded.
-- **BiFish** (`+0xf8`): when and how digested fish appear inside the worm body, their lifecycle.
-- **Constructor full RNG**: only 1 draw confirmed; there may be more for sub-object placement or initial head direction.
-- **Exact coin types**: types 4 and 5 from the death function need verification against the coin type enum.
-- **Head field `+0x160`**: assumed to be head index (0 or 1) determining coin type at death; needs confirmation.
-- **BoxingGlove push sign for Bilaterus**: the code always passes `s = −1` (leftward push). If the original Bilaterus can punch rightward and the push should follow the direction, this is a subtle bug in the analysis. Needs dynamic verification.
-- **IMAGE_FIST for Bilaterus**: the draw reads from global `0x005e8e50`; for Walter this is `IMAGE_WALTER`. Needs confirmation that the Bilaterus head's draw sets up the correct image before calling the glove's draw.
+| Offset | Meaning | Initial |
+|---|---|---|
+| `+0x158` | owner | |
+| `+0x15c` | byte: "left of bone 5", written by the flip | 0 |
+| `+0x15d` | byte: "just flipped" (blocks a turn for one tick) | 0 |
+| `+0x15e` | byte: **lead** | A 1, B 0 |
+| `+0x160` | int: which head (0 = A, 1 = B; picks the debris kind) | A 0, B 1 |
+| `+0x168`, `+0x170` | x, y (top-left of the 80×80 box) | spawn (x, y) |
+| `+0x178`, `+0x180` | vx, vy | 0 / −0.1 (ctor draw), −0.5 |
+| `+0x188`, `+0x190` | wander target vx, vy | 0, 0 |
+| `+0x198` | speed divisor | 0.8 |
+| `+0x1a0` | facing: the last non-zero vx (§7) | ±1.0 |
+| `+0x1a8` / `+0x1b0` | y max / y min | 370 / 95 |
+| `+0x1ac` / `+0x1b4` | x min / x max | 10 / 540 |
+| `+0x1b8` | int: wander mode, 0..9 | `r % 10` |
+| `+0x1bc` | int: wander tick count (no reader found) | 40 |
+| `+0x1c0` | int: wander re-roll clock | 0 |
+| `+0x1c4`, `+0x1c8` | int: animation counter, cel | 0 |
+| `+0x1cc` | int: turn timer, ±20 → 0 | 0 |
+| `+0x1d0` | int: hit flash / click cooldown | 0 |
+| `+0x1d4` | int: bite delay | 100 |
+| `+0x1d8` | health | 100.0 |
+| `+0x1e0`, `+0x1e8` | follow: leader x, y | 0 |
+| `+0x1f0`, `+0x1f8` | follow: target vx, vy | 0 |
+| `+0x200` | int: follow resample clock | 12 |
+
+**Bone fields:**
+
+| Offset | Meaning | Initial |
+|---|---|---|
+| `+0x158` | owner | |
+| `+0x15c` | int: index 0..5 | |
+| `+0x160`, `+0x168` | x, y | spawn (x, y) |
+| `+0x170`, `+0x178` | vx, vy | 0 / −0.1, −0.5 |
+| `+0x190` | divisor | 0.8 |
+| `+0x198` | facing | ±1.0 |
+| `+0x1a0` / `+0x1a8` | y max / y min | 370 / 95 |
+| `+0x1a4` / `+0x1ac` | x min / x max | 10 / 540 |
+| `+0x1b8` | int, negated by the flip (`guess`: animation phase) | 0 |
+| `+0x1bc` | int timer, counts down | 0 |
+| `+0x1c0` | int: bite delay | 100 |
+| `+0x1c8`, `+0x1d0` | leader x, y | 0 |
+| `+0x1d8`, `+0x1e0` | target vx, vy | 0 |
+| `+0x1e8` | int: resample clock | 12 |
+
+## 2. Spawn (`Board::AddAlien` @ `0x00545620`, kind 8)
+
+`static`.
+
+1. Global `0x005e8f18 = app+0x484 − 216`. This is the same as for every kind; only the Virtual Tank uses it.
+2. `new Bilaterus(x, y)` (§3), with 10 app draws. The ctor also adds the two heads and six bones to the widget manager as it creates them.
+3. Warp-in `0x004edc70`: `new Warp(lead.wx − 10, lead.wy − 70)`. It goes on list `+0xf0` and is brought to front. No RNG (`alien-sylvester.md` §7.2).
+4. Add the Bilaterus to the widget manager, then `AddGameObject` → `+0xf4` and the master set.
+5. **No shadow** is made (unlike aliens).
+6. `0x00539ad0(0)` and `Board::RebuildZOrder`, as for aliens.
+7. **No arrival sample** from `AddAlien` for kind 8. The ctor plays `0x131` itself.
+
+**Spawn cost: 10 app draws, no global draws.**
+
+Warning messages are the same as before. At countdown 275, kind 8 shows **"FOURTEEN ALIEN SIGNATURES DETECTED"** (`0x5a88b4`), then **"JUST KIDDING. ONLY TWO!"** (`0x5a87a8`). Pair kinds show "MULTIPLE ALIEN SIGNATURES DETECTED" (`0x5a87c0`).
+
+## 3. Construction and its RNG
+
+`static` (`0x004fe000`, head `0x004ee210`, bone `0x004edd30`).
+
+All eight parts start at the spawn point (x, y), with widget = (trunc x, trunc y) and size 80×80. They spread out from there through the follow rules (§6). App draws, in this order:
+
+1. **Head A** (`lead = 1`):
+   - `r`: even → vx = −0.1 and facing = −1.0. Odd → vx = 0 and facing = +1.0.
+   - `r % 10` → wander mode.
+2. **Head B** (`lead = 0`): the same two draws.
+3. **Bones 0..5**, in order, one draw each: even → vx = −0.1 and facing = −1.0.
+4. **Final draw** `r`:
+   - even → **flip** (§9). That swaps A and B, so B leads, and plays `0x131`.
+   - odd → just `PlaySample(0x131, 3, 1.0)`.
+
+**Total: 10 app draws.** Both heads start with vy = −0.5, and so do the bones.
+
+## 4. `Bilaterus::Update` (slot 22 @ `0x004fe250`)
+
+`static`.
+
+Each tick:
+1. Return if there is no board or it is paused.
+2. Virtual Tank only (mode 5, after 4320 updates): the worm leaves.
+   1. Click shots go at the heads, through `AddClickShot` (`0x00543640`) at each head's centre − 40, then at the midpoint of the two.
+   2. Sample `0x136`.
+   3. Removal `0x004d6830(1)`.
+3. `PreUpdate` (`0x004f22c0`), the shared GameObject timers.
+4. **Warp-in:** if `+0x16c ≠ 0`, decrement it and return. Nothing moves for the first 15 ticks.
+5. **Flip clock:** `+0x170 += 1`. If no head has been lost (`+0x164 == 0`) and `+0x170 ≥ 1000`: flip (§9) and reset it to 0.
+6. **Lead head** update (`0x004f0ea0`, §5), if it exists.
+7. **Bones 0..5** in vector order (`0x004edea0`, §6).
+8. **Tail head** update (`0x004f0ea0`, the follow branch, §6), if it exists.
+9. If the lead head's health ≤ 0: death (`0x004fb4c0`, §12). This catches damage paths that don't call the death themselves, such as Rufus (§11).
+
+Each part reads its leader's position after the leader has already moved this tick.
+
+**Place in the tick:** the Bilaterus object is in `+0xf4`, so it updates where `RebuildZOrder` puts that list: after the first alien pass (`board.md`, z-order list). The heads and bones are never brought forward, so their own (no-op) widget updates don't matter.
+
+## 5. Lead head: chase or wander (`0x004f0ea0`, lead branch)
+
+`static`.
+
+**Chase** (`0x004f0800`) runs when all of these hold:
+- the VT gate `0x00503580` is true (always, outside the Virtual Tank);
+- the tank has fish (`0x005392a0`) or a boss is present (`board+0x110`);
+- the nearest-prey search `0x004e9470` finds something.
+
+**Prey** is the same search as an alien's (`alien-sylvester.md` §3.1):
+- **Candidates:** the master set `+0x104` in address order, with filter `+0xac < 0` and `+0x120 < 1`.
+- **By type:** guppies unless protected (`0x00500ff0`); types 5–10 always; pets `0x14`/`0x15` only with a boss.
+- **Distance:** `d²` between the head's widget centre (`wx + 40, wy + 40`) and the candidate's centre (`wx + w/2, wy + h/2`). Integers, strict `<`, starting best 100,000,000.
+
+**Steering** (`0x004ee3d0`) runs a second, identical search and aims at the point `(t.wx + 40, t.wy + 40)`. On each axis, with `h = x + 40` (doubles):
+- `h > tx`: `vx −= 0.1` if `vx > −1.8`;
+- `h < tx`: `vx += 0.1` if `vx < 1.8`.
+
+y works the same way with vy. The top chase speed is 1.8 / 0.8 = **2.25 px/tick** per axis. A knockback (§10) that pushes the head toward its prey faster than 1.8 is not reduced until a wall clamp zeroes it, as for aliens.
+
+Then, **if the bite delay `+0x1d4` < 1**, the head tries to bite (§8).
+
+**Wander** (no chase this tick):
+1. The mode sets a target velocity:
+
+   | Mode | Target |
+   |---|---|
+   | 0 | target vx `+0x188` = −1.5 |
+   | 1 | target vx = +1.5 |
+   | 2 | target vy `+0x190` = −1.5 |
+   | 3 | target vy = +1.5 |
+   | 4–9 | no change |
+
+2. vx and vy each step **0.1** toward their targets.
+3. `+0x1bc += 1`. `+0x1c0 += 1`. If `+0x1c0 > 20`, reset it to 0, then:
+   - **draw `r`**;
+   - if `r % 5 == 0`, **draw `r` again** and set mode = `r & 3`.
+
+   So a re-roll happens every 21 wander ticks. With a 1-in-5 chance it picks a new mode 0..3. Modes 4–9 come only from the ctor.
+
+The re-roll clock does not advance while chasing.
+
+**Both heads, after chase / wander / follow:**
+1. Turn and animation `0x004d4fd0` (§7).
+2. **Walls:**
+   - x < 10 → x = 10, target vx = +1.5, vx = 0;
+   - x > 540 → x = 540, target vx = −1.5, vx = 0;
+   - y > 370 → y = 370, vy = 0;
+   - y < 95 → y = 95, vy = 0.
+
+   The clamp runs **before** the move, so a head can end a tick up to one step outside the box.
+3. **Move:** `x += vx / 0.8`, `y += vy / 0.8`.
+4. Decrement the flash `+0x1d0` and the bite delay `+0x1d4` if > 0.
+5. Move the head widget to (trunc x, trunc y). The **lead** head also moves the Bilaterus widget there.
+6. Clear byte `+0x15d`.
+
+## 6. Following: tail head and bones
+
+`static` (`0x004f0ea0` tail branch, `0x004edea0`).
+
+Every follower has a **leader**:
+
+| Follower | Leader |
+|---|---|
+| bone 0 | the lead head |
+| bone *i* (*i* > 0) | bone *i* − 1 |
+| tail head | bone 5 |
+
+Each tick, a follower does the following:
+1. **Resample:** its clock goes up by 1. When it goes past 11, it resets to 0 and the target velocity becomes the leader's current (vx, vy). The clock starts at 12, so the first resample happens on the first tick.
+2. **Leader position:** copy the leader's current (x, y).
+3. **Accelerate:** vx and vy each step **0.02** toward the target velocity.
+4. Bones only: facing follows vx (`0x004d4f90`, the same rule as §7).
+5. **Leash:**
+
+   | Follower | x within leader x ± | y within leader y ± |
+   |---|---|---|
+   | bone 0 | 40 | 20 |
+   | bones 1..5 | 30 | 20 |
+   | tail head | 40 | 20 |
+
+6. Bones: clamp x to [10, 540] and y to [95, 370]. The velocity is **not** zeroed. The tail head uses the head walls of §5 instead.
+7. **Move** by vx / 0.8 and vy / 0.8. Decrement the timers. Move the widget.
+8. **Bones only:** once the bone's bite delay `+0x1c0` < 1, bite (§8) **every tick**, whether or not the lead head is chasing.
+
+The tail head never bites.
+
+## 7. Turn and animation (heads, `0x004d4fd0`)
+
+`static`. This section is drawing state only, except for the facing rule.
+
+1. **Start a turn**, only if the turn timer `+0x1cc` is 0 and byte `+0x15d` is clear:
+   - facing > 0 and vx < 0 → timer = +20;
+   - facing < 0 and vx > 0 → timer = −20.
+2. The timer moves 1 toward 0.
+3. **Cel `+0x1c8`:**
+   - **No turn running:** the counter `+0x1c4` steps 0..19 and wraps. Head A (`+0x160 = 0`) uses cel = counter / 2, giving 0..9. Head B uses |counter − 9| for counters 0..9 and counter − 10 for 10..19, giving 9..0, 0..9.
+   - **Timer t > 0:** cel = 9 − t/2.
+   - **Timer t < 0:** cel = 9 + t/2 (C truncation).
+4. **Facing:** if vx ≠ facing and both vx and facing are non-zero, facing = vx. Facing therefore holds the last non-zero vx, not a ±1 sign.
+
+## 8. Eating fish (bite `0x004e95f0`, eat hook slot 77 `0x004d5120`)
+
+`static`. This is the Bilaterus's only attack: it **eats** fish. Glove pushes do not happen.
+
+**Bite** (lead head while chasing, and each bone, §5–6):
+1. Run only if the VT gate holds.
+2. Walk the master set `+0x104` in address order, with the same filter and type rules as the prey search (§5).
+3. `dx = (wx + 40) − (o.wx + o.w/2)` and `dy` likewise (widget ints, from the previous moves).
+4. The fish is bitten if `|dx| < 30` and `|dy| < 30` (strict). The limit is **70** on both axes when the fish is an Ultravore (type 6).
+5. On the first hit, stop:
+   1. The part's eat hook runs (slot 77).
+   2. Then the fish's "eaten" hook (slot 75; for a guppy this is `0x004df0b0`, `alien-sylvester.md` §3.2: removed, `board+0x488 += 1`, no corpse).
+
+So each part eats at most one fish per call, and the worm at most **7** per tick (lead head plus 6 bones).
+
+**Eat hook** (shared by heads and bones):
+1. Global `0x005e8f18 = app+0x484`.
+2. Chomp sound `0x00538560(0)`: if it is off its cooldown, **1 app draw** `r % 3` picks `0x113` or `0x114` (as for aliens).
+3. If gore is on (`app+0x882`):
+   - **draw** `n = r % 3 + 2`;
+   - n times: `y = r % 20 + 15 + victim.wy`, then `x = r % 20 + 15 + victim.wx` (+55 instead of +15 for an Ultravore victim), then `EffectShot(x, y, 1)`. Each effect shot costs 1 app draw plus a heap-dependent extra (`alien-sylvester.md` Deviations).
+
+Unlike an alien's eat hook, it changes no health and has no cooldown. Bite timing:
+- **Lead head:** bites while chasing once its bite delay is under 1, about 115 ticks after spawn, counting the 15-tick warp.
+- **Bones:** have their own 100-tick delay.
+
+## 9. Flip (`0x004fb1c0`)
+
+`static`. Runs at spawn (on an even final draw), every 1000 ticks while both heads live, and when the first head dies.
+
+1. Swap the lead and tail head pointers. If one of them is null, stop here. That never happens on the three call paths: the timer flip needs both heads, and the death flip runs before the tail is cleared.
+2. New lead: byte `+0x15e` = 1. New tail: 0. Negate both heads' turn timers. Set both heads' vx = 0.
+3. **Reverse the bone vector.** The old bone 5 becomes bone 0, and each bone's index is rewritten.
+4. **Re-aim the new lead** (`0x004dca80`):
+   1. vx = −1.5 if its byte `+0x15c` is set, else +1.5.
+   2. Copy **bone 5**'s (x, y) and (vx, vy) into its follow fields.
+   3. Byte `+0x15c` = (x < bone5.x).
+   4. Byte `+0x15d` = 1.
+5. **Bones 0..4** (`0x004dc5d0`):
+   1. Copy the leader's position and velocity into their follow fields.
+   2. Negate `+0x1b8`.
+   3. Set vx = 0.
+
+   Bone 5 is left alone.
+6. Re-aim the new tail the same way as step 4.
+7. `PlaySample(0x131, 3, 1.0)`.
+
+Step 4 uses bone 5 for the new lead too, which is the far end of the worm. That is what the code does. Whether it is visible is open.
+
+## 10. Click damage (board mouse-down `0x00543920`)
+
+`static`. **This is what the constants ±3.5 and ±4.0 do: they are the click knockback.**
+
+**Routing.** The Bilaterus is checked when the click is a shot. That is the case when there are aliens in `+0xb8`, or when the Bilaterus list is non-empty (or a boss is present).
+1. If `+0xf4` is non-empty and click y > 40:
+   1. Walk `+0xf4` in list order, calling `0x004ffae0(cx, cy)`. Stop at the first that reports a hit.
+   2. Then `AddClickShot(cx − 40, cy − 40)` and the same shot bookkeeping as an alien click (`alien-sylvester.md` §4.1 step 4).
+2. If aliens are present too (pair kind 12, Balrog + Bilaterus), the normal alien walk follows (§4.1 there). It makes a **second** click shot.
+3. Either way, the shot sound `0x00538ae0` plays once (**2 app draws**).
+4. No food is dropped.
+
+**`0x004ffae0`:** if the worm has a lead head, run the hit test on it. On a hit: `EffectShot(cx − 40, cy − 40, 2)` (1+ app draws). This comes **after** any death caused by the hit.
+
+**Hit test `0x004fe480(cx, cy)`** on the lead head, with (x, y) its doubles:
+1. The click needs `x < cx < x + 80`, `y < cy < y + 80` and flash `+0x1d0` < 1.
+2. **Knockback** by zone. Here `s` is the divisor 0.8, so each value is `s · k` and the net move is k px/tick.
+
+   | Zone | vx | vy |
+   |---|---|---|
+   | left, top (`cx < x+30`, `cy < y+30`) | +3.5s | +3.5s |
+   | left, middle (`cx < x+30`, `y+30 ≤ cy < y+50`) | +4s | — |
+   | left, bottom (`cx < x+30`, `cy ≥ y+50`) | +3.5s | −3.5s |
+   | centre column, top (`x+30 ≤ cx < x+50`, `cy < y+30`) | — | +4s |
+   | right, bottom (`cx > x+50`, `cy > y+50`) | −3.5s | −3.5s |
+   | right, top (`cx > x+50`, `cy < y+30`) | −3.5s | +3.5s |
+   | right, middle (`cx > x+50`, `y+30 ≤ cy ≤ y+50`) | −4s | — |
+   | centre column, bottom (`x+30 ≤ cx ≤ x+50`, `cy > y+50`) | — | −4s |
+   | centre (`x+30 ≤ cx ≤ x+50`, `y+30 ≤ cy ≤ y+50`, and anything else) | — | — |
+
+   "—" means unchanged. Rows are tested top to bottom; the first match wins. `cx == x + 50` with `cy < y + 30` matches no row and falls to "centre".
+3. **Health −= 2 · laser + 2**, where laser = `board+0x3e4`. That is 6 at the base laser 2 and 26 at the cap 12.
+4. `PlaySample(0x126, 3, 1.0)`. Flash = 10, which is also the click cooldown.
+5. If health ≤ 0: death (§12).
+
+**Hits to kill** (each head has 100 HP): 17 + 17 = **34 clicks** at the base laser, 4 + 4 = 8 at the cap.
+
+## 11. Other damage: Stanley, missiles, pets
+
+`static`. The Bilaterus side of each of these is static, even where the pet spec is `traced` for aliens.
+
+Every path below damages the **current lead head**, `[entry+0x158] + 0x1d8`. Since each head has its own 100 HP, a full kill always takes **200 HP**.
+
+| Source | Damage | Notes |
+|---|---|---|
+| Stanley's ball (kind 2, `0x004fc070`) | **15** (row < 4, always) | Hit box: ball centre in (b.wx + 10, b.wx + 70) and likewise in y. Calls death at ≤ 0. Then the ball bounces (`pet-stanley.md`). |
+| A redirected kind-1 missile (`0x004fc070`) | 30, flash 10 | Only if one is flying during a Bilaterus wave. No level found where that happens. |
+| Itchy (2) | 1.0 / tick | `pet-itchy.md`, `0x004fe740` |
+| Rufus (7) | 2.0 / tick | `pet-rufus.md`. No death call: the Update check (§4 step 9) kills. |
+| Gash (17) | 3.0 / contact | `pet-gash.md`. Calls death at ≤ 0. |
+
+Pets that aim at a Bilaterus use centre offset 40 (half of 80). They aim at the lead head, because the worm widget sits on it (§1). The other pet reactions (Wadsworth, Gumbo, Stinky, Blip, Stanley's grow counter) treat a non-empty `+0xf4` like an alien being present (see each pet's spec).
+
+## 12. Death (`0x004fb4c0`, called on a head)
+
+`static`.
+
+**First head** (owner byte `+0x164` == 0):
+1. `AddMissile(head.wx, head.wy, target 0, kind 4)` for head A (`+0x160 == 0`), or kind 5 for head B. This is a debris piece (§13): 1 `grand()` and 2 app draws.
+2. **Flip** (§9). The other head now leads. Sample `0x131`.
+3. Remove the dead head from the widget manager and delete it. Set owner `+0x164 = 1` and `+0x15c = 0`. The tail slot is now empty, so the flip clock stops and there is no tail head update.
+4. Samples `0x11d`, `0x11e`.
+
+No coin is dropped and the wave goes on.
+
+**Second head** (`+0x164` set): the whole worm is removed with `0x004dbfb0(owner, 1)`.
+1. Release the missile attached to the worm (`+0x98`, a Stanley ball aimed at it), if any.
+2. If there is no boss and the coin gate `0x004d70b0` passes (always, outside the Virtual Tank): **diamond** `AddCoin(wx + 25, wy + 25, kind 4, 0, −1.0, 0)`, as for a dead alien. (wx, wy) is the worm widget, which is the last lead-head position.
+3. Debris: `AddMissile(bone.wx, bone.wy, 0, kind 3)` for bones 0..5, then kind 4/5 at the remaining head. That is 7 pieces, each 1 `grand()` + 2 app draws.
+4. Remove the worm from the widget manager and delete it, take it off `+0xf4` and the master set (`0x00541d90`), and delete its shadow if any. Then run the end-of-wave check `0x00539c90` (`alien-sylvester.md` §4.3 step 4). The remaining parts are presumably deleted by the dtor `0x004f06c0` (`guess`, not read).
+5. **Gore**, app draws in this order:
+   1. `n = (r & 1) + 2`. n times:
+      - `y = r % 40 + 10 + wy`, `x = r % 40 + 10 + wx`, `Bubble(x, y)`;
+      - `y = r % 20 + 20 + wy`, `x = r % 20 + 20 + wx`, `Bubble(x, y)`.
+
+      Each Bubble costs global draws (`alien-sylvester.md` §6).
+   2. `n = r % 3 + 4`. n times:
+      - `size = r % 3 + 3`, `y = r % 40 + 10 + wy`, `x = r % 40 + 10 + wx`, `EffectShot(x, y, size)`;
+      - `size = r % 3 + 3`, `y = r % 20 + 20 + wy`, `x = r % 20 + 20 + wx`, `EffectShot(x, y, size)`.
+   3. Samples `0x11d`, `0x11e`.
+
+   Unlike an alien, this leaves no corpse (`DeadAlien`).
+
+## 13. Debris pieces (missile kinds 3–5)
+
+`static` (Missle ctor `0x004eae40`, update `0x004ffb30`, steer `0x004ff4e0`, `0x004d80c0`).
+
+`AddMissile(x, y, 0, kind)` with kind 3, 4 or 5 makes an 80×80 `Missle` with no target.
+- **List:** these kinds go to **`+0xe0`**, not `+0xdc`, so they do **not** hold the wave countdown.
+- **Construction:**
+  1. `row = grand() & 3`.
+  2. Then **2 app draws:** `vx = T[r % 6]` and `vy = T[r % 6]`, with `T = {−6, −5, −4, +4, +5, +6}`.
+  3. Divisor 0.8. "Free-flying" byte `+0x3c = 1`.
+- **Each tick:**
+  1. No steering, no hit test.
+  2. Removed once x > 580, x < −20, y > 380 or y < 45.
+  3. Otherwise `x += vx / 0.8` and `y += vy / 0.8`. That is 5 to 7.5 px/tick, so a piece leaves the tank within about a second.
+  4. No RNG.
+
+Kind 3 is a bone piece. Kinds 4 and 5 are head A's and head B's pieces. That is a `guess` from who creates them; the images are not read.
+
+## 14. No BoxingGlove
+
+`static`.
+
+The Bilaterus has **no** BoxingGlove. The glove ctor `0x004ef7c0` has exactly one caller: the FishTypePet mouse-down `0x004fb680`. There, the value `0x17` is compared against the **pet id** `+0x234` (23 = Walter), not against a type code. The glove, its hit test and its effect on a fish (a damped sideways push, coin-clock delay, no damage) are all specified in `pet-walter.md`. None of it applies to the Bilaterus, which eats fish instead (§8).
+
+## 15. BiFish (type `0x24`) is not part of the worm
+
+`static`.
+
+`BiFish` (vtable `0x00598a24`, a `Fish` subclass using `Fish::Update`/`Draw`) is a **Virtual Tank fish**:
+- **Created by:** the Virtual Tank store factory `0x0051b260` (case `0x24`: 3-arg ctor `0x004f0630(x, y, facing byte)`, then 1 app draw `r & 1` into `+0x158`), called from the VT generators `0x0052fe10` and `0x0052f0d0`. Also by the save loader (factory `0x00537570`, default ctor `0x004f0600`).
+- **List:** `+0xf8` with SylvesterFish and BallFish.
+- **Relation to the Bilaterus:** none. The name is a coincidence. It belongs in the Virtual Tank specs, not here.
+
+## 16. Drawing and sounds
+
+`static`. The drawing is only partly read.
+
+- **Draw functions:** heads draw with slot 26 `0x004e50b0` and bones with `0x004e4220`. Neither is decoded. Each picks its cel from §7 (bones: not read).
+- **Draw order:** the parts are widget-manager children that `RebuildZOrder` never brings forward, so they likely sit behind everything it does bring forward (`guess`).
+- **Health bar:** while Blip is present, the lead head (byte `+0x15e` set) draws a health bar at (−20, h − 3) with width `trunc(barW · health / 100)`. It is mirrored when one of its fields equals 4 (`pet-blip.md`).
+- **Sounds:**
+
+  | Event | Sample(s) |
+  |---|---|
+  | spawn and every flip | `0x131` |
+  | click hit | `0x126` |
+  | chomp | `0x113`/`0x114` (1 draw) |
+  | head lost and final death | `0x11d` + `0x11e` |
+  | Virtual Tank leave | `0x136` |
+
+## 17. Wave freeze
+
+`traced` (`alien-sylvester.md` §1 step 2; the `+0xb8`/`+0xf4`/`+0xdc` check is compared in the tank-1 replays). The Bilaterus side is `static`.
+
+The wave countdown is frozen while `+0xb8`, `+0xf4` or `+0xdc` is non-empty. Losing the first head does not take the worm off `+0xf4`, so the next countdown only starts after the second head dies. The debris pieces (§13) are on `+0xe0` and don't hold it.
+
+## 18. Levels
+
+`static` (`shop-bar.md`, `alien-pairs.md`, `tank4-plan.md`).
+
+- **4-2:** kind 8 every wave.
+- **4-4:** re-rolls between kind 8 (50 %) and pair kind 11 (50 %).
+- **4-5:** `r % 5` → pair 10 (40 %), pair 11 (40 %), kind 8 (20 %).
+- **Pair kind 12** (Balrog + Bilaterus at the second spawn point): mode 4 only.
+
+## 19. RNG summary
+
+`static`.
+
+| When | Stream | Draws |
+|---|---|---|
+| Spawn (§3) | app | 10: per head parity and `% 10`, per bone parity, final parity |
+| Lead head wandering, every 21st wander tick | app | `r`; if `r % 5 == 0`, `r` again |
+| Each bite that eats (§8) | app | chomp `% 3` (if off cooldown); with gore, `% 3` and then 2 per piece plus each effect shot |
+| Click on the worm (§10) | app | on a hit: [death draws if lethal], effect shot. Always: shot sound 2 |
+| First head lost (§12) | global + app | debris piece: `grand()`, then 2 app |
+| Final death (§12) | global + app | 7 debris pieces (`grand()` + 2 app each), then gore: `& 1`, 4 per Bubble pair (+ Bubble globals), `% 3`, 6 per shot pair (+ effect-shot extras) |
+| Chase, follow, flip, turn | — | none |
+
+Within one tick the order is: lead head (wander re-roll or chase bite), bones 0..5 (bites), tail head, then the death check.
+
+## Deviations
+
+None of our own yet. The master-set address-order tie rule and the heap-dependent effect-shot draws are handled as in `alien-sylvester.md` Deviations.
+
+## Open questions
+
+- **Everything here needs a recording**: a 4-2 Bilaterus wave with clicks, at least one fish eaten, a 1000-tick flip, both head deaths and the diamond. Until then every claim is `static`.
+- **Drawing:** the head draw `0x004e50b0` and bone draw `0x004e4220` (images, cels, mirroring, which field equals 4 for the bar mirror), the bone cel source, and the draw order of the parts.
+- **Bone `+0x1b8`** (negated by the flip) and **head `+0x1bc`** (counted up while wandering): no reader found.
+- **Worm `+0x168` = 8**: the meaning is a guess (kind).
+- **The new lead's re-aim from bone 5** during a flip (§9 step 4): check in a capture how the worm turns around.
+- **The Bilaterus widget size**: the ctor doesn't set it, and the pet hit boxes assume 80. Read the `GameObject` default.
+- **The dtor `0x004f06c0`**: confirm that it deletes the remaining head and bones.
+- **Coin clicks over the worm** (`0x00539d40` checks `+0xf4`'s `+0x158`): which box it uses.
+- **Effect-shot and Bubble RNG** extras (shared with aliens): resolved by the existing re-sync policy.

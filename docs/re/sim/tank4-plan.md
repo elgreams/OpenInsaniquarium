@@ -21,7 +21,7 @@ From `SetupShop` (`0x00541200`, `sim/shop-bar.md#shop-setup`):
 - **Backdrop:** index **5** (`FUN_00538a10(5)` in `SetupShop` tank-4 branch; `+0x3e8`). Full mapping: tank 1 → 1, tank 2 → 2, tank 3 → 4, tank 4 → 5, tank 5 → 6 (backdrop 3 is skipped in Adventure). `static` (cached Ghidra decompilation of `SetupShop` at `0x00541200`). Tank-4 music: module 2, order 45 (`assets/music.md`).
 - **Pets hatched** (from `hatch-screen.md#pet-award-table`): 4-1 Nimbus (15), 4-2 Amp (16), 4-3 Gash (17), 4-4 Angie (18), 4-5 **no pet** (id 999, "Evil Alien Mastermind").
 
-`static` for the list itself; each item's confidence is in its own spec. The pair dispatch table and re-roll formulas are `confirmed` from binary analysis (`alien-pairs.md`, `shop-bar.md`). Breeder and Ultravore specs are `static` (Ghidra-analysed, no recordings). Bilaterus spec is `static` with some sections `traced` via pet specs.
+`static` for the list itself; each item's confidence is in its own spec. The pair dispatch table and re-roll formulas are `confirmed` from binary analysis (`alien-pairs.md`, `shop-bar.md`). Breeder and Ultravore specs are `static` (Ghidra-analysed, no recordings). Bilaterus spec (`alien-kind8.md`, rewritten 2026-12-07) is `static` apart from the `traced` wave freeze.
 
 ## Prerequisites
 
@@ -83,11 +83,40 @@ Since 2026-12-07 `tank4_1_clean_header` is no longer skipped in the full replay 
 
 The Bilaterus (`Sexy::Bilaterus`, type `0x17`) is the tank-4 boss alien — not an `Alien` subclass, with its own multi-segment architecture.
 
-**Spec status:** `objects/alien-kind8.md` covers: class hierarchy (Widget → GameObject → Bilaterus; BilaterusHead, BilaterusBone, BiFish, BoxingGlove sub-objects), spawn path (kind-8 branch in `AddAlien`, 1 app draw), health (100.0, single pool, hit flash 10 ticks, dead flag `+0x164`), damage formulas (no laser; Stanley direct 30 / bounceback 15 or 55; Itchy 1.0 / Rufus 2.0 / Gash 3.0), BoxingGlove attack (5-punch limit, 40-tick cooldown, sound `0x136`), Update structure (head updates × 2, bone positioning, VT lifespan 4320), death (coin type 4 or 5 by head, dual death sounds `0x11d`/`0x11e`), pet interactions (7 pets cross-referenced). Open: head steering/chase algorithm (velocity constants ±3.5/±4.0 identified but roles unclear), BoxingGlove target effect (killed? pushed?), BiFish lifecycle, full constructor RNG.
+**Spec status:** `objects/alien-kind8.md` was rewritten on 2026-12-07 and is complete enough to build from. All of it is `static` except the wave freeze, which is `traced`. It covers:
+- **Objects:** one `+0xf4` entry per worm: 2 heads (100 HP each) and 6 bones.
+- **Spawn:** Warp, no shadow, no arrival sound.
+- **Constructor RNG:** 10 app draws in a fixed order.
+- **Update order.**
+- **Lead-head chase/wander:**
+  - steering ±0.1, capped at ±1.8;
+  - 2.25 px/tick chase;
+  - wander re-roll every 21 ticks.
+- **Chain following:** resample every 12 ticks, with a leash.
+- **Flip:** every 1000 ticks.
+- **Eating:** the lead head and the bones eat fish they touch, like an alien. The tail head doesn't.
+- **Click damage:** 2·laser + 2, with knockback ±3.5/±4.0. Those are the constants the old draft could not place.
+- **Pet and Stanley damage.**
+- **Death:** first head → debris and a flip. Second head → 7 debris, gore and a diamond.
+- **Debris:** missile kinds 3–5 on `+0xe0`.
 
-**Build:** Bilaterus type, BoxingGlove, BilaterusHead, BilaterusBone, BiFish. This is the largest new object on tank 4. The head movement algorithm and BoxingGlove hit effect are the main unknowns — may require additional Ghidra work during implementation.
+Corrections to the earlier draft:
+- **BoxingGlove:** the Bilaterus has none. The glove is Walter's (`pet-walter.md`).
+- **BiFish:** it is a Virtual Tank fish, not part of the Bilaterus.
 
-**Record:** a 4-2 (or 4-4) session focused on the Bilaterus: spawn (warp-in), movement (head steering, bone trailing), attack (BoxingGlove hitting a fish), taking damage from pets and Stanley, and death.
+Open questions are listed in the spec, chiefly head/bone drawing.
+
+**Build:** a Bilaterus worm object (heads and bones as plain data inside it, not separate list entries), Bilaterus debris missiles (kinds 3–5) and the diamond drop. This is the largest new object on tank 4.
+
+**Record:** a 4-2 (or 4-4) session focused on the Bilaterus:
+- spawn (warp-in);
+- chase and wander, with a fish present and with the tank empty;
+- at least one 1000-tick flip;
+- fish being eaten by the head and by bones;
+- clicks with knockback;
+- pet and Stanley damage;
+- the first-head death (debris and flip);
+- the final death (debris and the diamond).
 
 **Test:** `tank_4_bilaterus` replays exactly.
 
@@ -152,8 +181,8 @@ After steps 2–7, remaining `static` claims from the pet specs that mention tan
 - **Blip reticle for kind 8** (`pet-blip.md`): alien health bars and spawn-y pin for Bilaterus segments.
 - **Shrapnel bombs vs Breeders** (`pet-shrapnel.md`): bomb kill list includes `+0xc0` Breeders (`0x004f2890(1)`). Path identified but not traced.
 - **Walter punches Ultravores** (`pet-walter.md`): Ultravores (type 6) are in the punch target list but not traced with an Ultravore present.
-- **Bilaterus BoxingGlove target effect** (`alien-kind8.md`): what happens to the fish hit by the glove — killed, eaten, or pushed. This is the highest-priority unknown for step 4.
-- **Bilaterus head movement** (`alien-kind8.md`): the chase/steering algorithm for the two heads. Velocity constants identified (±3.5, ±4.0, 80.0 spacing) but roles not fully decoded.
+- **Bilaterus movement and eating** (`alien-kind8.md` §5–§8): decoded statically on 2026-12-07; there is no BoxingGlove, the worm eats fish. Needs a trace to confirm the chase and wander numbers and the bone bite box.
+- **Bilaterus click knockback and per-head HP** (`alien-kind8.md` §10–§12): ±3.5/±4.0 knockback and 2·laser+2 damage per click are `static`. Confirm both against a capture.
 
 These can be batched into focused recordings on 4-2/4-4 (Bilaterus-heavy levels) or a tank-4 zoo, and folded into the step that first records the relevant level.
 

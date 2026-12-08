@@ -52,7 +52,7 @@ Each constructor stores a type code at `+0x8c`. `Board::AddGameObject` (`0x00542
 | `0x1f` | `Shadow` | `+0xe4` | Floor shadows |
 | `0x20` | `Shot` | `+0xd8` | Player/pet shots |
 | `0x21` | `Warp` | `+0xf0` | Alien warp-in effect |
-| `0x22–0x24` | `SylvesterFish`, `BallFish`, `BiFish` | `+0xf8` | TODO identify |
+| `0x22–0x24` | `SylvesterFish`, `BallFish`, `BiFish` | `+0xf8` | Virtual Tank fish (BiFish: `objects/alien-kind8.md` §15, `static`); others TODO |
 
 Codes 1–4 and 0x0b–0x13 have no case (unused or non-board objects).
 
