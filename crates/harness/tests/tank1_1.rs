@@ -1328,6 +1328,19 @@ fn tank_4_2_ultravore() {
     }
 }
 
+/// Tank 4-2 Bilaterus wave (`tank4-2_bilaterus_03`): Stinky, Zorf, Walter
+/// (not clicked); four breeders kept as prey. The worm warps in at clock
+/// 1169, eats, flips once, takes click damage, loses its first head
+/// (debris piece) and dies (debris, diamond). The worm and debris lists
+/// are compared on every tick.
+#[test]
+fn tank_4_bilaterus() {
+    if captured("tank4-2_bilaterus_03") {
+        // Asserts the worm is compared on > 1000 ticks.
+        replay_level_tank("tank4-2_bilaterus_03", 4, 2);
+    }
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {
@@ -1341,6 +1354,9 @@ fn needs_global(name: &str) -> bool {
         || name.starts_with("tank2-5")
         || name.starts_with("tank3-4")
         || name.starts_with("tank3-5")
+        // Debris rows are global draws; the board's bubbles (unmodelled)
+        // also draw on it.
+        || name.contains("bilaterus")
 }
 
 /// Captures whose replay needs per-tick app-stream re-sync (unmodelled
@@ -1686,6 +1702,20 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
         expected.snapshots.len()
     );
     let _ = pearl_ticks;
+    let worm_ticks = expected
+        .snapshots
+        .iter()
+        .filter(|s| {
+            s.state
+                .get("bilaterus")
+                .and_then(|v| v.as_array())
+                .is_some_and(|a| !a.is_empty())
+        })
+        .count();
+    if name.contains("bilaterus") {
+        eprintln!("{name}: worm on {worm_ticks} compared ticks");
+        assert!(worm_ticks > 1000, "worm on only {worm_ticks} ticks");
+    }
     // Report the first RNG divergence too: the alphabetical first field to
     // differ is often a symptom of it.
     let rng_only = |t: &Trace| Trace {

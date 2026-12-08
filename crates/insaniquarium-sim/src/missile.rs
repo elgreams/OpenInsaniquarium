@@ -117,7 +117,8 @@ impl Missile {
         const T: [f64; 6] = [-6.0, -5.0, -4.0, 4.0, 5.0, 6.0];
         let mut m = Missile::new_missile(x, y, 0, global);
         m.kind = kind;
-        m.launch = 0;
+        // `+0x190` is set with the random velocity (traced).
+        m.bounced = true;
         m.vx = T[rng.next_range(6) as usize];
         m.vy = T[rng.next_range(6) as usize];
         m
@@ -131,8 +132,13 @@ impl Missile {
         }
         self.x += self.vx / self.divisor;
         self.y += self.vy / self.divisor;
+        if self.launch > 0 {
+            self.launch -= 1;
+        }
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
+        // Ten cels for debris (traced), not the missile's five.
+        self.cel = (self.cel + 1) % 10;
         true
     }
 

@@ -1865,14 +1865,21 @@ impl Board {
         }
         self.has_aliens = self.aliens_in();
         self.end_of_wave_check();
-        // Gore: bubbles (positions only; their own global draws aren't
-        // modelled, as for every board bubble), then effect shots.
+        // Gore: bubbles (positions, then each bubble's own global draws,
+        // `0x004ffdc0`; the bubble itself isn't modelled), then effect
+        // shots. The bubble cap (30) is assumed not reached.
         let n = (self.rng.next_u31() & 1) + 2;
         for _ in 0..n {
-            self.rng.next_range(40);
-            self.rng.next_range(40);
-            self.rng.next_range(20);
-            self.rng.next_range(20);
+            for r in [40, 20] {
+                self.rng.next_range(r);
+                self.rng.next_range(r);
+                if self.global_rng.next_u31() & 3 == 3 {
+                    self.global_rng.next_u31();
+                }
+                for _ in 0..3 {
+                    self.global_rng.next_u31();
+                }
+            }
         }
         let n = self.rng.next_range(3) + 4;
         for _ in 0..n {

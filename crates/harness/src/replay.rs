@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use insaniquarium_sim::alien::{Alien, DeadAlien, Shot, Warp};
+use insaniquarium_sim::bilaterus::{Bilaterus, Bone, Follow, Head};
 use insaniquarium_sim::board::Input;
 use insaniquarium_sim::fish::{DeadFish, FishKind};
 use insaniquarium_sim::message::Message;
@@ -699,6 +700,113 @@ pub fn missile_from_raw(b: &[u8]) -> insaniquarium_sim::missile::Missile {
     }
 }
 
+fn follow_from_raw(b: &[u8], off: usize) -> Follow {
+    Follow {
+        x: rd_f64(b, off),
+        y: rd_f64(b, off + 8),
+        vx: rd_f64(b, off + 0x10),
+        vy: rd_f64(b, off + 0x18),
+        clock: rd_i32(b, off + 0x20),
+    }
+}
+
+/// A Bilaterus head from its raw bytes (alien-kind8.md#fields).
+pub fn bilaterus_head_from_raw(b: &[u8]) -> Head {
+    Head {
+        x: rd_f64(b, 0x168),
+        y: rd_f64(b, 0x170),
+        vx: rd_f64(b, 0x178),
+        vy: rd_f64(b, 0x180),
+        tvx: rd_f64(b, 0x188),
+        tvy: rd_f64(b, 0x190),
+        facing: rd_f64(b, 0x1a0),
+        left_of_tail: b[0x15c] != 0,
+        just_flipped: b[0x15d] != 0,
+        lead: b[0x15e] != 0,
+        which: rd_i32(b, 0x160),
+        mode: rd_i32(b, 0x1b8),
+        wander_ticks: rd_i32(b, 0x1bc),
+        reroll: rd_i32(b, 0x1c0),
+        anim: rd_i32(b, 0x1c4),
+        cel: rd_i32(b, 0x1c8),
+        turn: rd_i32(b, 0x1cc),
+        flash: rd_i32(b, 0x1d0),
+        bite_delay: rd_i32(b, 0x1d4),
+        health: rd_f64(b, 0x1d8),
+        follow: follow_from_raw(b, 0x1e0),
+        widget_x: rd_i32(b, 0x30),
+        widget_y: rd_i32(b, 0x34),
+    }
+}
+
+/// A Bilaterus bone from its raw bytes (alien-kind8.md#fields).
+pub fn bilaterus_bone_from_raw(b: &[u8]) -> Bone {
+    Bone {
+        index: rd_i32(b, 0x15c),
+        x: rd_f64(b, 0x160),
+        y: rd_f64(b, 0x168),
+        vx: rd_f64(b, 0x170),
+        vy: rd_f64(b, 0x178),
+        facing: rd_f64(b, 0x198),
+        phase: rd_i32(b, 0x1b8),
+        timer: rd_i32(b, 0x1bc),
+        bite_delay: rd_i32(b, 0x1c0),
+        follow: follow_from_raw(b, 0x1c8),
+        widget_x: rd_i32(b, 0x30),
+        widget_y: rd_i32(b, 0x34),
+    }
+}
+
+/// A worm from the capture's concatenated bytes (`tools/ce_capture.lua`):
+/// the worm (`0x178`), lead head, tail head (zeros once lost, `0x208`
+/// each), then the six bones (`0x1f0` each).
+pub fn bilaterus_from_raw(b: &[u8]) -> Bilaterus {
+    const W: usize = 0x178;
+    const H: usize = 0x208;
+    const B: usize = 0x1f0;
+    let tail = (rd_i32(b, 0x15c) != 0).then(|| bilaterus_head_from_raw(&b[W + H..W + 2 * H]));
+    Bilaterus {
+        lead: bilaterus_head_from_raw(&b[W..W + H]),
+        tail,
+        bones: (0..6)
+            .map(|i| bilaterus_bone_from_raw(&b[W + 2 * H + i * B..W + 2 * H + (i + 1) * B]))
+            .collect(),
+        head_lost: b[0x164] != 0,
+        warp: rd_i32(b, 0x16c),
+        clock: rd_i32(b, 0x170),
+        widget_x: rd_i32(b, 0x30),
+        widget_y: rd_i32(b, 0x34),
+    }
+}
+
+fn follow_json(f: &Follow) -> Value {
+    json!([f.x, f.y, f.vx, f.vy, f.clock])
+}
+
+fn head_json(h: &Head) -> Value {
+    json!({
+        "x": h.x, "y": h.y, "vx": h.vx, "vy": h.vy, "t": [h.tvx, h.tvy], "facing": h.facing,
+        "flags": [h.left_of_tail, h.just_flipped, h.lead], "which": h.which,
+        "mode": [h.mode, h.wander_ticks, h.reroll], "anim": [h.anim, h.cel, h.turn],
+        "flash": h.flash, "bite": h.bite_delay, "hp": h.health,
+        "follow": follow_json(&h.follow), "widget": [h.widget_x, h.widget_y],
+    })
+}
+
+fn bilaterus_json(w: &Bilaterus) -> Value {
+    json!({
+        "lead": head_json(&w.lead),
+        "tail": w.tail.as_ref().map(head_json),
+        "bones": w.bones.iter().map(|b| json!({
+            "i": b.index, "x": b.x, "y": b.y, "vx": b.vx, "vy": b.vy, "facing": b.facing,
+            "phase": [b.phase, b.timer], "bite": b.bite_delay,
+            "follow": follow_json(&b.follow), "widget": [b.widget_x, b.widget_y],
+        })).collect::<Vec<_>>(),
+        "lost": w.head_lost, "warp": w.warp, "clock": w.clock,
+        "widget": [w.widget_x, w.widget_y],
+    })
+}
+
 /// A Starcatcher from its raw bytes (starcatcher.md#fields).
 pub fn starcatcher_from_raw(b: &[u8]) -> insaniquarium_sim::starcatcher::Starcatcher {
     insaniquarium_sim::starcatcher::Starcatcher {
@@ -882,6 +990,14 @@ pub fn snapshot(board: &Board) -> Snapshot {
         Value::Array(board.missiles.iter().map(missile_json).collect()),
     );
     state.insert(
+        "bilaterus".into(),
+        Value::Array(board.bilaterus.iter().map(bilaterus_json).collect()),
+    );
+    state.insert(
+        "debris".into(),
+        Value::Array(board.debris.iter().map(missile_json).collect()),
+    );
+    state.insert(
         "starcatchers".into(),
         Value::Array(board.starcatchers.iter().map(starcatcher_json).collect()),
     );
@@ -993,11 +1109,54 @@ pub fn decode_capture(t: &Trace) -> Trace {
                     .map(|b| breeder_json(&breeder_from_raw(b)))
                     .collect();
                 s.state.insert("breeders".into(), Value::Array(brs));
+                // Every decoded field, for replays that adopt the capture's
+                // breeders (`replay_resync_app`). Not compared (the sim has
+                // no such key).
+                let full: Vec<Value> = raw_list(&s, "breeder")
+                    .iter()
+                    .map(|b| {
+                        let r = breeder_from_raw(b);
+                        json!([
+                            r.x,
+                            r.y,
+                            r.vx,
+                            r.vy,
+                            r.divisor,
+                            r.hunger,
+                            r.fade,
+                            r.fade_to_hungry,
+                            r.patrol_dir,
+                            r.mode,
+                            r.reroll_timer,
+                            r.anim,
+                            r.stage,
+                            r.growth,
+                            r.growth_needed,
+                            r.pulse_timer,
+                            r.spawn_interval,
+                            r.damp_timer,
+                            r.mode_timer,
+                            r.widget_x,
+                            r.widget_y
+                        ])
+                    })
+                    .collect();
+                s.state.insert("breeders_full".into(), Value::Array(full));
                 let missiles = raw_list(&s, "missile")
                     .iter()
                     .map(|b| missile_json(&missile_from_raw(b)))
                     .collect();
                 s.state.insert("missiles".into(), Value::Array(missiles));
+                let debris = raw_list(&s, "missile_b")
+                    .iter()
+                    .map(|b| missile_json(&missile_from_raw(b)))
+                    .collect();
+                s.state.insert("debris".into(), Value::Array(debris));
+                let worms = raw_list(&s, "bilaterus")
+                    .iter()
+                    .map(|b| bilaterus_json(&bilaterus_from_raw(b)))
+                    .collect();
+                s.state.insert("bilaterus".into(), Value::Array(worms));
             }
             let shots = raw_list(&s, "shot")
                 .iter()
@@ -2529,6 +2688,40 @@ fn replay_resync_impl(
         if !dirty.contains(&next) && board.fish_pets.iter().any(|f| f.glove.is_some()) {
             board.artifacts.glove_reversed = glove_reversed(&board, step_inputs, t, next);
         }
+        // A click that buys a breeder after a mid-frame (dirty) snapshot:
+        // the breeder's x draw sits somewhere between the last two app
+        // positions, and nothing resyncs the stream before it. A Bilaterus
+        // hunts the new breeder the same tick, so take the start whose step
+        // reproduces the capture's worm.
+        if !app.is_empty()
+            && !step_inputs.is_empty()
+            && dirty.contains(&board.tick)
+            && !board.bilaterus.is_empty()
+            && let (Some(prev), Some(end)) = (app.get(&(board.tick - 1)), app.get(&board.tick))
+            && let Some(want) = t
+                .snapshots
+                .iter()
+                .find(|s| s.tick == next)
+                .and_then(|s| s.state.get("bilaterus"))
+            && {
+                let mut trial = board.clone();
+                trial.apply_inputs(step_inputs);
+                trial.breeders.len() > board.breeders.len()
+            }
+        {
+            let span = (end.state().1 + 624 - prev.state().1) % 624;
+            let mut g = prev.clone();
+            for _ in 0..=span {
+                let mut trial = board.clone();
+                trial.rng = g.clone();
+                trial.step(step_inputs);
+                if snapshot(&trial).state.get("bilaterus") == Some(want) {
+                    board.rng = g;
+                    break;
+                }
+                g.next_u31();
+            }
+        }
         // The board's bubble systems (not modelled, `sim/board.md#the-global-
         // rng-stream-in-normal-play`) draw the global stream before the
         // object pass, so the sim's own global draws (pets, missiles) are
@@ -2546,6 +2739,30 @@ fn replay_resync_impl(
                     g.next_u31();
                 }
                 board.global_rng = g;
+            } else if ours > total
+                && dirty.contains(&board.tick)
+                && let Some(prev) = global.get(&(board.tick - 1))
+            {
+                // The previous snapshot was mid-frame: its stream already
+                // holds this tick's draws (e.g. a click's kill). Ours are
+                // the last of that frame. How many we take can depend on
+                // where they start (bubble re-rolls): take the latest start
+                // that ends on the capture's position.
+                let prev_total = (start.state().1 + 624 - prev.state().1) % 624;
+                let mut g = prev.clone();
+                let mut found = None;
+                for _ in 0..prev_total {
+                    let mut trial = board.clone();
+                    trial.global_rng = g.clone();
+                    trial.step(step_inputs);
+                    if trial.global_rng.state().1 == start.state().1 {
+                        found = Some(g.clone());
+                    }
+                    g.next_u31();
+                }
+                if let Some(g) = found {
+                    board.global_rng = g;
+                }
             }
         }
         board.step(step_inputs);
@@ -2619,6 +2836,59 @@ fn replay_resync_impl(
                     }
                 }
             }
+            // Breeders (`static`/`guess` update) drift; Bilaterus prey
+            // selection reads their widgets. Take the capture's state, keeping
+            // the sim's fields with unknown offsets.
+            if let Some(Value::Array(caps)) = t
+                .snapshots
+                .iter()
+                .find(|s| s.tick == board.tick)
+                .and_then(|s| s.state.get("breeders_full"))
+            {
+                board.breeders.truncate(caps.len());
+                for (i, c) in caps.iter().enumerate() {
+                    let f = |k: usize| c.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+                    let n = |k: usize| c.get(k).and_then(Value::as_i64).unwrap_or(0) as i32;
+                    let mut b = insaniquarium_sim::breeder::Breeder {
+                        x: f(0),
+                        y: f(1),
+                        vx: f(2),
+                        vy: f(3),
+                        divisor: f(4),
+                        hunger: n(5),
+                        fade: n(6),
+                        fade_to_hungry: c.get(7).and_then(Value::as_bool).unwrap_or(false),
+                        patrol_dir: n(8),
+                        splash: 0,
+                        mode: n(9),
+                        reroll_timer: n(10),
+                        anim: n(11),
+                        stage: n(12),
+                        growth: n(13),
+                        growth_needed: n(14),
+                        pulse_timer: n(15),
+                        spawn_interval: n(16),
+                        spawn_counter: 0,
+                        damp_timer: n(17),
+                        mode_timer: n(18),
+                        anim_c: 0,
+                        cel: 0,
+                        widget_x: n(19),
+                        widget_y: n(20),
+                        shadow_y: 410,
+                    };
+                    if let Some(old) = board.breeders.get(i) {
+                        b.spawn_counter = old.spawn_counter;
+                        b.anim_c = old.anim_c;
+                        b.cel = old.cel;
+                        b.splash = old.splash;
+                        b.shadow_y = old.shadow_y;
+                        board.breeders[i] = b;
+                    } else {
+                        board.breeders.push(b);
+                    }
+                }
+            }
             // Also resync guppy state: the shifted intra-tick draws
             // change swim mode rerolls, velocities and animation.
             // Match the guppy count too: if the breeder spawns guppies
@@ -2672,6 +2942,11 @@ fn replay_resync_impl(
                     }
                     if let Some(v) = f("facing") {
                         g.facing = v;
+                    }
+                    // A breeder-born guppy's divisor comes from a shifted
+                    // draw; the Bilaterus steers on guppy widgets.
+                    if let Some(v) = f("div") {
+                        g.divisor = v;
                     }
                     if let Some(v) = a("widget", 0) {
                         g.widget_x = v;

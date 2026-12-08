@@ -216,6 +216,23 @@ while captured < max_ticks and polls < max_ticks * 40 do
         end
         if #items > 0 then raws[#raws+1] = string.format('"%s":[%s]', l[2], table.concat(items, ",")) end
       end
+      -- Bilaterus worms (+0xf4, alien-kind8.md#1): per worm one string, the
+      -- worm (0x178), its lead head and tail head (0x208 each, zeros once
+      -- lost) and its 6 bones (0x1f0 each), concatenated.
+      local worms = {}
+      for _, w in ipairs(vec_ptrs(u32(board + 0xf4))) do
+        local parts = {hex_block(w, 0x178)}
+        for _, off in ipairs({0x158, 0x15c}) do
+          local h = u32(w + off)
+          parts[#parts+1] = (h and h ~= 0) and hex_block(h, 0x208) or string.rep("00", 0x208)
+        end
+        local bones = vec_ptrs(u32(w + 0x160))
+        for i = 1, 6 do
+          parts[#parts+1] = bones[i] and hex_block(bones[i], 0x1f0) or string.rep("00", 0x1f0)
+        end
+        worms[#worms+1] = '"' .. table.concat(parts) .. '"'
+      end
+      if #worms > 0 then raws[#raws+1] = string.format('"bilaterus":[%s]', table.concat(worms, ",")) end
     end
     -- Optional: publish board state for a scripted player (CAPTURE_GPOS).
     -- Line 1: "S paused money eggs revealed_guppy revealed_egg foods"
@@ -238,6 +255,17 @@ while captured < max_ticks and polls < max_ticks * 40 do
         end
         for _, a in ipairs(vec_ptrs(u32(board + 0xb8))) do
           gf:write(string.format("A %d %d\n", i32(a + 0x30), i32(a + 0x34)))
+        end
+        -- Bilaterus lead heads: "W x y health flip_clock" (alien-kind8.md#10).
+        for _, w in ipairs(vec_ptrs(u32(board + 0xf4))) do
+          local h = u32(w + 0x158)
+          if h and h ~= 0 then
+            gf:write(string.format("W %d %d %d %d\n", i32(h + 0x30), i32(h + 0x34), math.floor(f64(h + 0x1d8) or 0), i32(w + 0x170)))
+          end
+        end
+        -- Breeders: "B x y hunger".
+        for _, br in ipairs(vec_ptrs(u32(board + 0xc0))) do
+          gf:write(string.format("B %d %d %d\n", i32(br + 0x30), i32(br + 0x34), i32(br + 0x9c)))
         end
         -- Missiles: "M x y launch kind" (alien-kind5.md).
         for _, m in ipairs(vec_ptrs(u32(board + 0xdc))) do

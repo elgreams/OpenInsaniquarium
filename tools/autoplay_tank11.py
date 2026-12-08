@@ -102,6 +102,17 @@ POTION_CLICK = "--potion-click" in sys.argv
 # once revealed and affordable.
 MAX_GRUBBER = int(sys.argv[sys.argv.index("--grubber") + 1]) if "--grubber" in sys.argv else 0
 GRUBBER_BTN = (BTN_X[3] + 29, 33)
+# Tank 4 (`--breeders N`): keep N Breeders (slot 1, position 0, $200) and
+# feed them like guppies.
+KEEP_BREEDERS = int(sys.argv[sys.argv.index("--breeders") + 1]) if "--breeders" in sys.argv else 0
+BREEDER_BTN = (BTN_X[0] + 29, 33)
+# Bilaterus (`--worm-delay S`): leave the worm alone for S seconds after it
+# appears (no clicks in the tank, so it moves, eats and flips), then shoot
+# its lead head (alien-kind8.md#10).
+WORM_DELAY = float(sys.argv[sys.argv.index("--worm-delay") + 1]) if "--worm-delay" in sys.argv else 0
+# ... or until its 1000-tick flip clock has wrapped N times (`--worm-flips N`).
+WORM_FLIPS = int(sys.argv[sys.argv.index("--worm-flips") + 1]) if "--worm-flips" in sys.argv else 0
+WORM_ZONES = [(15, 15), (15, 40), (15, 65), (40, 15), (65, 65), (65, 15), (65, 40), (40, 65), (40, 40)]
 
 
 def window():
@@ -132,7 +143,7 @@ def read_state():
     except OSError:
         return None
     st = {"guppies": [], "coins": [], "aliens": [], "revealed": [0] * 12, "dialogs": [],
-          "oscars": []}
+          "oscars": [], "worms": [], "breeders": []}
     for ln in lines:
         p = ln.split()
         if not p:
@@ -162,6 +173,10 @@ def read_state():
             st["oscars"].append(tuple(map(int, p[1:4])))
         elif p[0] == "A":
             st["aliens"].append(tuple(map(int, p[1:3])))
+        elif p[0] == "W" and len(p) >= 4:
+            st["worms"].append(tuple(map(int, p[1:5])) if len(p) >= 5 else tuple(map(int, p[1:4])) + (0,))
+        elif p[0] == "B" and len(p) >= 4:
+            st["breeders"].append(tuple(map(int, p[1:4])))
         elif p[0] == "M" and len(p) >= 5:
             st.setdefault("missiles", []).append(tuple(map(int, p[1:5])))
         elif p[0] == "D" and len(p) >= 6:
@@ -196,6 +211,10 @@ def main():
     gus_quality = False
     gus_stars = 0
     gus_star_at = 0.0
+    worm_at = 0.0
+    worm_clock = 0
+    worm_flips = 0
+    worm_shots = 0
     while time.time() - start < MAX_S:
         st = read_state()
         if st is None:
@@ -265,8 +284,34 @@ def main():
             time.sleep(0.4)
             continue
         amp = [q for q in st.get("pets", []) if q[0] == 16 and q[3] >= q[4]]
+        if st["worms"]:
+            worm_at = worm_at or now
+            if st["worms"][0][3] < worm_clock:
+                worm_flips += 1
+                print("worm flipped", worm_flips, flush=True)
+            worm_clock = st["worms"][0][3]
+        else:
+            worm_at = 0.0
+            worm_clock = worm_flips = 0
         if st["paused"]:
             click(win, *RESUME)
+        elif (KEEP_BREEDERS and st["revealed"][1] and len(st["breeders"]) < KEEP_BREEDERS
+              and st["money"] >= 200):
+            click(win, *BREEDER_BTN)
+            print("breeder bought", flush=True)
+        elif st["worms"] and (now - worm_at < WORM_DELAY or worm_flips < WORM_FLIPS):
+            pass
+        elif st["worms"]:
+            # Cycle through the knockback zones of the 80x80 head
+            # (30/50 thresholds, alien-kind8.md#10).
+            wx, wy = st["worms"][0][:2]
+            zx, zy = WORM_ZONES[worm_shots % len(WORM_ZONES)]
+            worm_shots += 1
+            w, ox, oy = win
+            subprocess.run(["xdotool", "mousemove", str(ox + min(max(wx + zx, 10), 630)),
+                            str(oy + min(max(wy + zy, 45), 470)),
+                            "click", "--repeat", "2", "--delay", "110", "1"])
+            continue
         elif ZAP_AMP and amp and not st["aliens"] and len(st["guppies"]) >= ZAP_AMP:
             # A charged Amp (`--zap-amp N`, once N guppies are in): three
             # clicks on his middle zap the tank (pet-amp.md#clicks).
@@ -388,9 +433,9 @@ def main():
         elif not NO_COINS and any(c[2] == 0 for c in st["coins"]):
             c = max((c for c in st["coins"] if c[2] == 0), key=lambda c: c[1])
             click(win, c[0] + 36, min(c[1] + 36, 440))
-        elif (st["guppies"] and st["foods"] <= bought_quantity and now - last_feed > 0.8
-              and st["money"] >= 5):
-            g = min(st["guppies"], key=lambda g: g[2])
+        elif (st["guppies"] + st["breeders"] and st["foods"] <= bought_quantity
+              and now - last_feed > 0.8 and st["money"] >= 5):
+            g = min(st["guppies"] + st["breeders"], key=lambda g: g[2])
             if g[2] < HUNGER:
                 x = min(max(g[0] + 40, 40), 580)
                 y = min(max(g[1] - 20, 75), 390)

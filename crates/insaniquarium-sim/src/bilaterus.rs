@@ -95,8 +95,16 @@ fn follow_step(
     }
     f.x = l.x;
     f.y = l.y;
-    approach(vx, f.vx, 0.02);
-    approach(vy, f.vy, 0.02);
+    // Followers test `v < t` first (the reverse of `approach`); with
+    // rounding the order matters (traced).
+    for (v, t) in [(&mut *vx, f.vx), (&mut *vy, f.vy)] {
+        if *v < t {
+            *v += 0.02;
+        }
+        if t < *v {
+            *v -= 0.02;
+        }
+    }
     if *x > f.x + leash_x {
         *x = f.x + leash_x;
     }
@@ -485,8 +493,10 @@ impl Bilaterus {
             head_lost: false,
             warp: 15,
             clock: 0,
-            widget_x: x,
-            widget_y: y,
+            // The worm's own widget stays at (0, 0) until the first tick
+            // after the warp-in moves it onto the lead head (traced).
+            widget_x: 0,
+            widget_y: 0,
         };
         if rng.next_u31() & 1 == 0 {
             w.flip();
@@ -518,6 +528,13 @@ impl Bilaterus {
         }
         if let Some(t) = &mut self.tail {
             t.update_tail(self.bones[5].as_leader());
+            // The tail head's draw (`0x004e42c0`) records which side of
+            // bone 5 it is on while close to it; the next flip aims by it
+            // (alien-kind8.md#9).
+            let d = t.x - self.bones[5].x;
+            if -30.0 < d && d < 36.0 {
+                t.left_of_tail = d < 0.0;
+            }
         }
         WormStep {
             died: self.lead.health <= 0.0,
