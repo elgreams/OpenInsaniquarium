@@ -566,11 +566,18 @@ fn tank_1_1_from_start_with_messages() {
 /// §4 and §7.
 #[test]
 fn hatch_screen_after_1_1_matches() {
+    check_hatch_screen("tank1-1_pres_01");
+}
+
+/// The hatch screen in capture `name`, from the app RNG state when it
+/// opens: counter, jitter, app `mti`, music and (on the boss reveal after
+/// 4-5) the boss's y. Returns the pet id shown.
+fn check_hatch_screen(name: &str) -> Option<i32> {
     use harness::replay::rebase_rng;
     use insaniquarium_sim::hatch::Hatch;
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../traces/original/tank1-1_pres_01.trace.jsonl");
-    let Some(t) = Trace::open(&path) else { return };
+        .join(format!("../../traces/original/{name}.trace.jsonl"));
+    let t = Trace::open(&path)?;
     let full = t.unwrap();
     let hatch: Vec<_> = full
         .snapshots
@@ -598,7 +605,7 @@ fn hatch_screen_after_1_1_matches() {
     let mut h = Hatch::new(pet);
     let mut sound_at = None;
     let (mut prev_t, mut torn) = (None, 0);
-    for s in &hatch {
+    for (i, s) in hatch.iter().enumerate() {
         // Follow the screen's own update counter: the app counter can step
         // without a widget update (a skipped frame), so missing snapshots
         // aren't one update each.
@@ -616,8 +623,7 @@ fn hatch_screen_after_1_1_matches() {
         let repeated = prev_t == Some(t);
         prev_t = Some(t);
         let next_repeats = hatch
-            .iter()
-            .find(|n| n.tick > s.tick)
+            .get(i + 1)
             .is_some_and(|n| n.state["pres"]["hatch"]["t"].as_i64() == Some(t as i64));
         if repeated || next_repeats {
             torn += 1;
@@ -631,6 +637,9 @@ fn hatch_screen_after_1_1_matches() {
             s.state["rng_mti"]["app"].as_i64().unwrap(),
         );
         assert_eq!(got, want, "tick {} (t, jx, jy, app mti)", s.tick);
+        if let Some(y) = e.get("boss_y").and_then(|v| v.as_i64()) {
+            assert_eq!(h.boss_y as i64, y, "tick {} boss y (t {t})", s.tick);
+        }
         let m = &s.state["pres"]["music"];
         assert_eq!(
             (m["track"].as_i64(), m["order"].as_i64()),
@@ -639,10 +648,11 @@ fn hatch_screen_after_1_1_matches() {
     }
     assert_eq!(sound_at, Some(insaniquarium_sim::hatch::SOUND_AT + 1));
     eprintln!(
-        "hatch screen: {} ticks match ({torn} torn reads skipped)",
+        "{name}: hatch screen: {} ticks match ({torn} torn reads skipped)",
         hatch.len()
     );
     assert!(torn < hatch.len() / 50, "few torn reads");
+    Some(pet)
 }
 
 /// The whole of tank 1-3 (`tank1-3_full_01`), level start to the last egg
@@ -1352,6 +1362,26 @@ fn tank_4_pairs() {
     }
 }
 
+/// Tank 4-5 (`tank4-5_full_01` + `tank4-5_hatch_01`, two capture chunks of
+/// one session): Stinky, Zorf, Walter; breeders kept as prey. Chunk 1: a
+/// Bilaterus wave (the level's start kind 8), then pair 11 (pushed after
+/// the re-roll gave 8 again). Chunk 2: the wave held off, a carnivore
+/// bought, money pushed, the last three egg pieces bought, then the hatch
+/// screen's boss reveal (pet 999, "Evil Alien Mastermind").
+#[test]
+fn tank_4_5() {
+    if captured("tank4-5_full_01") {
+        replay_level_tank("tank4-5_full_01", 4, 5);
+    }
+    if captured("tank4-5_hatch_01") {
+        replay_level_tank("tank4-5_hatch_01", 4, 5);
+        assert_eq!(
+            check_hatch_screen("tank4-5_hatch_01"),
+            Some(insaniquarium_sim::profile::BOSS_REVEAL)
+        );
+    }
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {
@@ -1367,6 +1397,7 @@ fn needs_global(name: &str) -> bool {
         || name.starts_with("tank3-5")
         // Missiles (Destructor, kind 6) draw their row on it, as on 2-4/3-4.
         || name.starts_with("tank4-4")
+        || name.starts_with("tank4-5")
         // Debris rows are global draws; the board's bubbles (unmodelled)
         // also draw on it.
         || name.contains("bilaterus")
@@ -1382,6 +1413,13 @@ fn needs_app_resync(name: &str) -> bool {
         || name.starts_with("tank4-1")
         || name.starts_with("tank4-2")
         || name.starts_with("tank4-4")
+        || name.starts_with("tank4-5")
+}
+
+/// Captures whose aliens, waves and missiles are compared even under
+/// app-stream resync: the pair waves (alien-pairs.md) and 4-5.
+fn compares_aliens(name: &str) -> bool {
+    name.contains("pairs") || name.starts_with("tank4-5")
 }
 
 fn captured(name: &str) -> bool {
@@ -1637,7 +1675,7 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // The Grubber dying from a bomb produces a "Warning! Your
             // guppycruncher has died!" message the sim can't replicate
             // (the Grubber is unmodelled). Mask it.
-            if !name.contains("pairs") {
+            if !compares_aliens(name) {
                 s.state.remove("message");
             }
             // Bomb explosion shots differ: the sim's bomb doesn't hit
@@ -1650,7 +1688,7 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // ticks, shifting lockout and countdown).
             // The pair-wave replays keep them: the aliens are what they
             // test (alien-pairs.md).
-            if !name.contains("pairs") {
+            if !compares_aliens(name) {
                 s.state.remove("aliens");
                 s.state.remove("dead_aliens");
                 s.state.remove("waves");

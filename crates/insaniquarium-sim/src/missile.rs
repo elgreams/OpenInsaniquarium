@@ -174,27 +174,28 @@ impl Missile {
         MissileStep::Keep
     }
 
+    /// The start of a kind-1 update: true when it explodes now, shot down
+    /// by Stanley or its fish gone (`0x004ff4e0`), redirected or not.
+    pub fn k1_doomed(&mut self, has_target: bool) -> bool {
+        if self.shot_progress > 0 {
+            self.shot_progress += 1;
+            if self.shot_progress >= self.shot_duration {
+                return true;
+            }
+        }
+        !has_target
+    }
+
     /// `Missle::Update` (`0x004ffb30`), kind 1 (`alien-kind6.md#52`): same
     /// as kind 0 while not redirected; once redirected, no steering, no
     /// clamping, out-of-bounds removal. `sheltered` = the target guppy is
     /// under Wadsworth's shelter (kind 1 checks it; kind 0 doesn't).
-    pub fn update_missile_k1(
-        &mut self,
-        target: Option<(i32, i32)>,
-        sheltered: bool,
-    ) -> MissileStep {
-        // Shot down by Stanley.
-        if self.shot_progress > 0 {
-            self.shot_progress += 1;
-            if self.shot_progress >= self.shot_duration {
-                return MissileStep::Explode;
-            }
-        }
+    ///
+    /// The board runs [`Missile::k1_doomed`] first and, once redirected,
+    /// its own hit test (`0x004fc070`) before this.
+    pub fn update_missile_k1(&mut self, (tx, ty): (i32, i32), sheltered: bool) -> MissileStep {
         if !self.bounced {
             // Not yet redirected: steer and hit like kind 0.
-            let Some((tx, ty)) = target else {
-                return MissileStep::Explode;
-            };
             self.steer_missile(f64::from(tx), f64::from(ty));
             // Hit test with Wadsworth shelter check (alien-kind6.md#62).
             if !sheltered {
@@ -224,22 +225,35 @@ impl Missile {
         MissileStep::Keep
     }
 
-    /// Kind-1 click redirect (`0x004d82a0`, kind-1 branch,
-    /// `alien-kind6.md#64`): reverse the velocity and set the redirected
-    /// flag. Returns true if the missile was redirected (it was clickable
-    /// and not already redirected).
+    /// Kind-1 click (`0x004d82a0`, kind-1 branch, `alien-kind6.md#64`):
+    /// true if the click is in the 60 × 60 box (the board then adds the
+    /// effect shot). Once launched, it also re-aims the missile away from
+    /// the click, `v = (click − centre) / −5`, at least 1 px per axis, and
+    /// sets the redirected flag. The target link stays; a redirected
+    /// missile can be clicked again.
     pub fn click_redirect(&mut self, cx: i32, cy: i32) -> bool {
-        if self.kind != 1 || self.bounced || self.launch >= 1 {
+        if self.kind != 1 {
             return false;
         }
-        let (p, q) = (self.x + 40.0, self.y + 40.0);
         let (cx, cy) = (f64::from(cx), f64::from(cy));
-        if !(p - 30.0 < cx && cx < p + 30.0 && q - 30.0 < cy && cy < q + 30.0) {
+        if !(self.x + 10.0 < cx && cx < self.x + 70.0 && self.y + 10.0 < cy && cy < self.y + 70.0) {
             return false;
         }
-        self.bounced = true;
-        self.vx = -self.vx;
-        self.vy = -self.vy;
+        if self.launch < 1 {
+            let away = |c: f64, p: f64| {
+                let v = (c - p - 40.0) / -5.0;
+                if (0.0..1.0).contains(&v) {
+                    1.0
+                } else if -1.0 < v && v <= 0.0 {
+                    -1.0
+                } else {
+                    v
+                }
+            };
+            self.vx = away(cx, self.x);
+            self.vy = away(cy, self.y);
+            self.bounced = true;
+        }
         true
     }
 
@@ -546,7 +560,7 @@ mod tests {
         m.launch = 0; // past launch phase
         // Target at (300, 200): the missile should accelerate rightward/downward.
         for _ in 0..10 {
-            let step = m.update_missile_k1(Some((300, 200)), false);
+            let step = m.update_missile_k1((300, 200), false);
             assert_eq!(step, MissileStep::Keep);
         }
         assert!(m.vx > 0.0, "should steer right toward target: vx={}", m.vx);
@@ -563,7 +577,7 @@ mod tests {
         // Place missile centre (140, 140) right on top of the target (100, 100).
         // Hit box: tx+10 < p < tx+70, ty+10 < q < ty+70, with p=x+40, q=y+40.
         // p=140, tx=100 → 110 < 140 < 170 ✓; q=140, ty=100 → 110 < 140 < 170 ✓.
-        let step = m.update_missile_k1(Some((100, 100)), false);
+        let step = m.update_missile_k1((100, 100), false);
         assert_eq!(step, MissileStep::HitFish);
     }
 
@@ -573,45 +587,59 @@ mod tests {
         let mut m = Missile::new_missile_k1(100, 100, 1, &mut rng);
         m.launch = 0;
         // Same position as above but with shelter: should NOT hit.
-        let step = m.update_missile_k1(Some((100, 100)), true);
+        let step = m.update_missile_k1((100, 100), true);
         assert_eq!(step, MissileStep::Keep);
     }
 
     // ---- kind-1 missile redirect on click ----
 
     #[test]
-    fn missile_k1_click_redirect_reverses_velocity() {
+    fn missile_k1_click_aims_away_from_click() {
         let mut rng = make_rng();
         let mut m = Missile::new_missile_k1(200, 200, 1, &mut rng);
         m.launch = 0;
         m.vx = 1.4;
         m.vy = -0.8;
-        // Click on the missile's centre (200+40, 200+40) = (240, 240).
-        assert!(m.click_redirect(240, 240));
+        // 20 px right of and 10 px above the centre (240, 240).
+        assert!(m.click_redirect(260, 230));
         assert!(m.bounced, "should be redirected");
-        assert!((m.vx - (-1.4)).abs() < 1e-9, "vx reversed");
-        assert!((m.vy - 0.8).abs() < 1e-9, "vy reversed");
+        assert_eq!((m.vx, m.vy), (-4.0, 2.0));
     }
 
     #[test]
-    fn missile_k1_redirect_ignored_during_launch() {
-        let mut rng = make_rng();
-        let mut m = Missile::new_missile_k1(200, 200, 1, &mut rng);
-        // launch = 15, so it's too young to click.
-        assert!(!m.click_redirect(240, 240));
-        assert!(!m.bounced);
-    }
-
-    #[test]
-    fn missile_k1_redirect_only_once() {
+    fn missile_k1_click_near_centre_moves_at_least_one() {
         let mut rng = make_rng();
         let mut m = Missile::new_missile_k1(200, 200, 1, &mut rng);
         m.launch = 0;
-        m.vx = 1.0;
-        m.vy = 1.0;
+        // dx = −2 → 0.4 → 1; dy = 0 → −0.0, in [0, 1) → 1; dx = +3 → −0.6 → −1.
+        assert!(m.click_redirect(238, 240));
+        assert_eq!((m.vx, m.vy), (1.0, 1.0));
+        assert!(m.click_redirect(243, 240));
+        assert_eq!(m.vx, -1.0);
+    }
+
+    #[test]
+    fn missile_k1_click_during_launch_keeps_course() {
+        let mut rng = make_rng();
+        let mut m = Missile::new_missile_k1(200, 200, 1, &mut rng);
+        let v = (m.vx, m.vy);
+        // launch = 15: the click is taken (effect shot) but nothing changes.
         assert!(m.click_redirect(240, 240));
-        // Second click does nothing.
-        assert!(!m.click_redirect(240, 240));
+        assert!(!m.bounced);
+        assert_eq!((m.vx, m.vy), v);
+    }
+
+    #[test]
+    fn missile_k1_redirect_can_be_clicked_again() {
+        let mut rng = make_rng();
+        let mut m = Missile::new_missile_k1(200, 200, 1, &mut rng);
+        m.launch = 0;
+        assert!(m.click_redirect(260, 240));
+        assert_eq!(m.vx, -4.0);
+        assert!(m.click_redirect(220, 240));
+        assert_eq!(m.vx, 4.0);
+        // The box is strict: x + 10 < cx < x + 70.
+        assert!(!m.click_redirect(210, 240));
     }
 
     #[test]
@@ -639,17 +667,9 @@ mod tests {
         // Run until it exits the bounds.
         let mut removed = false;
         for _ in 0..500 {
-            match m.update_missile_k1(None, false) {
-                MissileStep::Remove => {
-                    removed = true;
-                    break;
-                }
-                MissileStep::Explode => {
-                    // Without a target and not redirected, it would Explode.
-                    // But we set bounced=true, so it should fly free.
-                    panic!("should not explode when redirected");
-                }
-                _ => {}
+            if let MissileStep::Remove = m.update_missile_k1((0, 0), false) {
+                removed = true;
+                break;
             }
         }
         assert!(removed, "missile should leave the tank and be removed");
@@ -664,7 +684,7 @@ mod tests {
         m.vy = -2.0;
         // Before redirect the missile is clamped (not removed), even though
         // it moves past the clamp bounds on this tick (clamp before move).
-        let step = m.update_missile_k1(Some((400, 300)), false);
+        let step = m.update_missile_k1((400, 300), false);
         assert_eq!(step, MissileStep::Keep, "not removed while unredir'd");
     }
 
@@ -677,19 +697,19 @@ mod tests {
         m.launch = 0;
         // Steer toward a target at (400, 200) for 20 ticks.
         for _ in 0..20 {
-            let step = m.update_missile_k1(Some((400, 200)), false);
+            let step = m.update_missile_k1((400, 200), false);
             assert_eq!(step, MissileStep::Keep);
         }
         assert!(m.vx > 0.0, "moving right toward target");
-        // Click-redirect: velocity reverses.
-        let cx = m.widget_x + 40;
+        // A click right of centre sends it left.
+        let cx = m.widget_x + 60;
         let cy = m.widget_y + 40;
         assert!(m.click_redirect(cx, cy));
-        assert!(m.vx < 0.0, "reversed to the left");
+        assert!(m.vx < 0.0, "sent to the left");
         // Now fly until out of bounds.
         let mut removed = false;
         for _ in 0..500 {
-            if let MissileStep::Remove = m.update_missile_k1(None, false) {
+            if let MissileStep::Remove = m.update_missile_k1((0, 0), false) {
                 removed = true;
                 break;
             }

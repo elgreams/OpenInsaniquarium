@@ -78,6 +78,12 @@ impl Hatch {
             };
         }
         self.t += 1;
+        // The boss reveal's Draw zeroes the jitter from T > 160 until the
+        // next Update re-randomises it (hatch-screen.md#5, step 6). Draw
+        // always follows Update, so do it here.
+        if self.boss && self.t > 160 {
+            self.jitter = (0, 0);
+        }
         out
     }
 

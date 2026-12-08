@@ -149,15 +149,26 @@ Not covered: 4-3 itself (its re-roll `(r & 1) ? 4 : 10` is `static`) and pair 12
 
 ### 6. 4-5 (re-roll, all wave kinds possible)
 
-`static` (a plan).
+**Done** (`traced`, `tank_4_5`). The re-roll odds themselves stay `static`: one recording shows one re-roll outcome.
+
+**Recorded 2026-12-08:** two chunks with pets Stinky, Zorf and Walter (MONEY 20000, CD 1500; autoplay `--breeders 4 --feed-first --carnivore --carnivore-min 1 --egg 99999`).
+- `tank4-5_full_01`: a Bilaterus wave (spawned at clock 1768, dead by ~2220). The re-roll gave kind 8 again, so the kind was pushed to 11 (CD 300). Pair 11 spawned at 4810 and the aliens were gone at 5603.
+- `tank4-5_hatch_01`: with money pushed to 320 000, three egg pieces were bought and the hatch screen opened (pet 999). The boss rose from y 480 to 49 and bobbed for ~4000 updates. This chunk has its own RNG header and is replayed separately, mid-level.
+
+**Test:** `tank_4_5` replays both chunks with app and global resync. Aliens, missiles, waves and the message line are compared. Then it checks the hatch screen (counter, jitter, app `mti`, music, boss y, every tick) and that the pet id is `BOSS_REVEAL`.
+
+Sim fixes from the recording:
+- Kind-1 missile click (`alien-kind6.md` §6.4): this re-aims the missile away from the click (`(click − centre) / −5`, at least 1 per axis). It doesn't reverse it, and the target link stays. It can be re-clicked, and the click shot is always added.
+- The redirected kind-1 hit test (`alien-kind6.md` §6.5, `static` apart from the path itself).
+- A redirected missile whose target died explodes (the no-target check runs first).
+- The food-lockout distance check runs only in the board's own click handler, after the fish widgets. A Breeder click doesn't end the lockout.
+- Guppies born this tick are re-indexed when a missile kills an older guppy during the same tick.
+- Boss reveal: Draw zeroes the egg jitter for T > 160 (`hatch-screen.md` §5).
+- Replay only: debris drawn on a dirty tick is matched through the artifact plan.
 
 The final non-boss level. 4-5 re-rolls `r % 5` after every wave: 40 % pair kind 10, 40 % pair kind 11, 20 % Bilaterus. Egg price is $99 999 (the cap). The hatch screen for 4-5 awards no pet (id 999, "Evil Alien Mastermind"): `SOUND_EVILLAFF` (0x11c) plays instead of `SOUND_HATCH`, the name "Evil Alien Mastermind" is drawn from T > 170, and a 4-line description replaces the pet text (`hatch-screen.md`).
 
-After the hatch screen, the profile advances to tank 4 level 6, which the advance logic maps to **5-1** (`hatch-screen.md`: "if tank 4 and level == 6: tank = 5, level = 1"). Tank 4 has no bonus round; the player goes straight to the final boss.
-
-**Record:** a 4-5 session exercising at least one Bilaterus wave and one pair wave, plus the hatch screen and its "Evil Alien Mastermind" reveal.
-
-**Test:** `tank_4_5` replays exactly.
+After the hatch screen, the profile advances to tank 4 level 6, which the advance logic maps to **5-1** (`hatch-screen.md`: "if tank 4 and level == 6: tank = 5, level = 1"). Tank 4 has no bonus round; the player goes straight to the final boss (`confirmed`: after the recording the main menu showed "Adventure: FINAL BOSS").
 
 ### 7. Boss (5-1)
 

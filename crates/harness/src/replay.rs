@@ -2453,7 +2453,16 @@ fn artifact_plan(
     };
     let mut masks: Vec<u32> = (0..1u32 << n).collect();
     masks.sort_by_key(|m| m.count_ones());
+    // With a late click that kills a Bilaterus, the next tick's own gore
+    // sparks may draw delays too, so its RNG end can't be hit with a
+    // default plan there. Its debris, drawn first in the click, shows where
+    // the stream stood: take the plan that reproduces it.
+    let debris_want = target
+        .filter(|_| then.is_some())
+        .and_then(|e| e.state.get("debris"))
+        .filter(|d| d.as_array().is_some_and(|a| !a.is_empty()));
     let mut first = None;
+    let mut debris_fit = None;
     for m in masks {
         let plan = ArtifactPlan {
             delay_draws: (0..n).map(|i| m & (1 << i) != 0).collect(),
@@ -2465,9 +2474,11 @@ fn artifact_plan(
                 return plan;
             }
             first.get_or_insert(plan);
+        } else if debris_want.is_some() && snapshot(&b).state.get("debris") == debris_want {
+            debris_fit.get_or_insert(plan);
         }
     }
-    first.unwrap_or_default()
+    debris_fit.or(first).unwrap_or_default()
 }
 
 /// The capture's app-RNG position at `tick`.
@@ -2727,13 +2738,28 @@ fn replay_resync_impl(
         // object pass, so the sim's own global draws (pets, missiles) are
         // the last of the tick: start them that many draws before the
         // capture's end-of-tick position.
+        // A click that kills a Bilaterus head draws its debris rows in the
+        // mouse-down handler, which runs before the board's update: those
+        // draws come first, before the bubbles' (alien-kind8.md#13).
+        let mut gap_after_inputs = None;
         if let (Some(start), Some(end)) = (global.get(&board.tick), global.get(&next)) {
             let total = (end.state().1 + 624 - start.state().1) % 624;
             let mut trial = board.clone();
             trial.global_rng = start.clone();
             trial.step(step_inputs);
             let ours = (trial.global_rng.state().1 + 624 - start.state().1) % 624;
-            if ours > 0 && ours <= total {
+            let ours_in = if board.bilaterus.is_empty() {
+                0
+            } else {
+                let mut t_in = board.clone();
+                t_in.global_rng = start.clone();
+                t_in.apply_inputs(step_inputs);
+                (t_in.global_rng.state().1 + 624 - start.state().1) % 624
+            };
+            if ours_in > 0 && ours <= total {
+                board.global_rng = start.clone();
+                gap_after_inputs = Some(total - ours);
+            } else if ours > 0 && ours <= total {
                 let mut g = start.clone();
                 for _ in 0..total - ours {
                     g.next_u31();
@@ -2765,7 +2791,15 @@ fn replay_resync_impl(
                 }
             }
         }
-        board.step(step_inputs);
+        if let Some(gap) = gap_after_inputs {
+            board.apply_inputs(step_inputs);
+            for _ in 0..gap {
+                board.global_rng.next_u31();
+            }
+            board.update();
+        } else {
+            board.step(step_inputs);
+        }
         board.artifacts = Default::default();
         if let Some(g) = global.get(&board.tick) {
             board.global_rng = g.clone();

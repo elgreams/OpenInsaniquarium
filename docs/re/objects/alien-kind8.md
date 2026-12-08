@@ -490,7 +490,7 @@ None of our own yet. The master-set address-order tie rule and the heap-dependen
 
 ## Open questions
 
-- **Still to record:** wandering (an empty tank), pet and Stanley damage (Itchy, Rufus, Gash, Stanley), eating an Ultravore, and a kind-8 wave on 4-4 or 4-5.
+- **Still to record:** wandering (an empty tank), pet and Stanley damage (Itchy, Rufus, Gash, Stanley), and eating an Ultravore. A kind-8 wave on 4-5 is recorded and replays (`tank_4_5`, `tank4-5_full_01`). Its debris on a torn (mid-frame) capture tick is matched by the replay's artifact plan, not by a sim change.
 - **Drawing:** the head draw `0x004e50b0` and bone draw `0x004e4220` (images, cels, mirroring, which field equals 4 for the bar mirror), the bone cel source, and the draw order of the parts.
 - **Bone `+0x1b8`** (negated by the flip) and **head `+0x1bc`** (counted up while wandering): no reader found.
 - **Worm `+0x168` = 8**: the meaning is a guess (kind).

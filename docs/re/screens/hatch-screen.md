@@ -1,6 +1,6 @@
 # Hatch screen (`Sexy::HatchScreen`)
 
-Status: per section. The update loop and its RNG are `traced` (`tank1_1.rs` `hatch_screen_after_1_1_matches`: 6060 ticks after 1-1, Stinky). Drawing is frame-checked for Niko (`hatch_niko_01`). The level-advance and save paths are `confirmed` by playing through to 1-2 (the profile file and the next level's start); the boss reveal and other modes are `static`.
+Status: per section. The update loop and its RNG are `traced` (`tank1_1.rs` `hatch_screen_after_1_1_matches`: 6060 ticks after 1-1, Stinky). Drawing is frame-checked for Niko (`hatch_niko_01`). The level-advance and save paths are `confirmed` by playing through to 1-2 (the profile file and the next level's start); the boss reveal's update (boss y, jitter zeroing) is `traced` by `tank_4_5` (`tank4-5_hatch_01`), and its drawing and the other modes are `static`.
 
 This is the "You have found:" screen that appears after the last egg piece is bought on an Adventure level. An egg in an incubator cracks, the shards fly apart, and the new pet is revealed with its name and description. Then a button takes you to the next level.
 
@@ -176,7 +176,7 @@ Here `t` is the value of `+0x94` **before** this tick's increment.
 7. If `t == 170`: the Continue label becomes **"Click Here to Continue"** and the button becomes mouse-visible (clickable).
 8. `+0x94 += 1`.
 
-`traced` for steps 3, 4 (the 141 sound) and 8 (`hatch_screen_after_1_1_matches`). Step 5 (mode 1) and step 6 (boss) are `static`. Step 4's held-mouse skip and step 7 are `static` here (the capture never held the button; the label change is frame-checked).
+`traced` for steps 3, 4 (the 141 sound) and 8 (`hatch_screen_after_1_1_matches`, and for the boss reveal `tank_4_5`). Step 6 (boss y) is `traced` (`tank_4_5`: `+0xa4` is compared every tick over 5700 ticks of the reveal after 4-5, from 480 down to 49 and the bob). Which sample plays at 141 (EVILLAFF vs HATCH) isn't under test. Step 5 (mode 1) is `static`. Step 4's held-mouse skip and step 7 are `static` here (the capture never held the button; the label change is frame-checked).
 
 ### Timeline (normal pet)
 
@@ -214,7 +214,7 @@ All coordinates are screen coordinates (the widget is at 0,0). Text positions ar
 
 6. Egg / pet, by T (`jx = +0x9c`, `jy = +0xa0`):
    - **T ≤ 80:** `IMAGE_EGGCRACK1` (13 cels of 118×145) cel `T < 56 ? 0 : (T − 56) / 2` at **(258, 60 + b)**. No jitter.
-   - **Boss (profile at 5-1), T > 80:** `IMAGE_EGGCRACK2` (10 cels of 118×145) cel = 0 for T < 120, `(T − 120) / 2` for 120..139, 9 for ≥ 140, at (258 + jx, 60 + jy + b). For T > 160 the jitter fields are zeroed first (Draw writes `+0x9c/+0xa0 = 0`; Update re-randomises them next tick). Then skip to step 8.
+   - **Boss (profile at 5-1), T > 80:** `IMAGE_EGGCRACK2` (10 cels of 118×145) cel = 0 for T < 120, `(T − 120) / 2` for 120..139, 9 for ≥ 140, at (258 + jx, 60 + jy + b). For T > 160 the jitter fields are zeroed first (Draw writes `+0x9c/+0xa0 = 0`; Update re-randomises them next tick). The zeroing is `traced` (`tank_4_5`: from T = 161 every captured `jx, jy` is 0 while the two draws go on). `Hatch::update` does it at the end of the update, since Draw always follows. Then skip to step 8.
    - **81 ≤ T ≤ 140:** `IMAGE_EGGCRACK2` cel `T < 120 ? 0 : (T − 120) / 2` at **(258 + jx, 60 + jy + b)**.
    - **T > 140: pet reveal.**
      - Clip rect: **(278, Y, 80, 80)**, with Y = 100 for Stinky (0) and Clyde (5), 70 for Niko (1), 90 otherwise. Amp (16) is the exception: (236, 100, 160, 60).

@@ -898,19 +898,6 @@ impl Board {
             self.play_collect_sound(1);
             return ClickResult::CoinCollected;
         }
-        // Food lockout after a kill only covers clicks within 50 px of the
-        // last shot; a click elsewhere ends it (`0x00543972`). This is in the
-        // board's own handler: clicks a coin or pearl takes don't reach it.
-        // TODO(spec): whether a guppy's own handler checks it.
-        if self.food_lockout > 0 {
-            // 32-bit ints that wrap (`IMUL` at `0x0054398e`): the last shot
-            // can still hold its uninitialised value (seen in a 2-3 capture).
-            let dx = self.last_shot.0.wrapping_sub(x);
-            let dy = self.last_shot.1.wrapping_sub(y);
-            if dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy)) > 2500 {
-                self.food_lockout = 0;
-            }
-        }
         // Breeders are above the guppies in z-order and drop food through
         // the same kind of handler (`0x004e4870`, breeder.md#clicking).
         if let Some(i) = self.breeders.iter().rposition(|b| {
@@ -926,6 +913,19 @@ impl Board {
         }) {
             let f = &self.guppies[i];
             return self.click_fish((f.widget_x, f.widget_y), (f.x, f.y), x, y);
+        }
+        // Food lockout after a kill only covers clicks within 50 px of the
+        // last shot; a click elsewhere ends it (`0x00543972`). This is in the
+        // board's own handler: clicks a coin, pearl or fish widget takes
+        // don't reach it (a breeder click mid-lockout keeps it, 4-5 capture).
+        if self.food_lockout > 0 {
+            // 32-bit ints that wrap (`IMUL` at `0x0054398e`): the last shot
+            // can still hold its uninitialised value (seen in a 2-3 capture).
+            let dx = self.last_shot.0.wrapping_sub(x);
+            let dy = self.last_shot.1.wrapping_sub(y);
+            if dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy)) > 2500 {
+                self.food_lockout = 0;
+            }
         }
         if !(31..=586).contains(&x) || !(61..=399).contains(&y) || self.food_lockout > 0 {
             return ClickResult::Ignored;
@@ -1055,11 +1055,8 @@ impl Board {
                     break;
                 }
                 if self.missiles[mi].click_redirect(x, y) {
-                    // Kind 1: redirect; clear both the target fish's link
-                    // and the missile's target field.
-                    let id = self.missiles[mi].id;
-                    self.missiles[mi].target = None;
-                    self.unlink_missile(id);
+                    // Kind 1: re-aimed (if launched); the links stay.
+                    self.add_effect_shot(x - 40, y - 40, 2);
                     handled = true;
                 } else if self.missiles[mi].clicked(x, y) {
                     self.explode_missile(mi);
@@ -1581,6 +1578,13 @@ impl Board {
             && target
                 .filter(|(c, _)| *c == 0)
                 .is_some_and(|(_, j)| self.guppies[j].stage < 2);
+        let Some(pos) = pos.filter(|_| !self.missiles[i].k1_doomed(true)) else {
+            self.explode_missile(i);
+            return false;
+        };
+        if self.missiles[i].bounced && self.redirected_k1_hits(i) {
+            return false;
+        }
         match self.missiles[i].update_missile_k1(pos, sheltered) {
             crate::missile::MissileStep::HitFish => {
                 let (c, j) = target.expect("target");
@@ -1607,6 +1611,85 @@ impl Board {
                 true
             }
         }
+    }
+
+    /// A redirected kind-1 missile's hit test (`0x004fc070`, the
+    /// redirected branch, alien-kind6.md#65). An alien (not invulnerable)
+    /// or the Bilaterus lead head under it takes 30 and the missile
+    /// explodes: true. Otherwise it kills the first friendly fish under it
+    /// in each list and flies on.
+    fn redirected_k1_hits(&mut self, i: usize) -> bool {
+        let id = self.missiles[i].id;
+        let (p, q) = (self.missiles[i].x + 40.0, self.missiles[i].y + 40.0);
+        let inside = |wx: i32, wy: i32, lo: f64, hx: f64, hy: f64| {
+            let (wx, wy) = (f64::from(wx), f64::from(wy));
+            wx + lo < p && p < wx + hx && wy + 10.0 < q && q < wy + hy
+        };
+        if let Some(a) = self
+            .aliens
+            .iter()
+            .position(|a| !a.invulnerable && inside(a.widget_x, a.widget_y, 30.0, 140.0, 150.0))
+        {
+            self.aliens[a].health -= 30.0;
+            self.aliens[a].cooldown = 10;
+            if self.aliens[a].health <= 0.0 {
+                let n = self.dead_aliens.len();
+                self.kill_alien(a);
+                self.update_dead_aliens_from(n);
+            }
+            // The death may have dropped Stanley's balls before it.
+            if let Some(i) = self.missiles.iter().position(|m| m.id == id) {
+                self.explode_missile(i);
+            }
+            return true;
+        }
+        // The worm's box is measured from the missile's x + 25.
+        let (p25, q25) = (p - 15.0, q - 15.0);
+        if let Some(w) = self.bilaterus.iter().position(|w| {
+            let (hx, hy) = (f64::from(w.lead.widget_x), f64::from(w.lead.widget_y));
+            hx + 10.0 < p25 && p25 < hx + 70.0 && hy + 10.0 < q25 && q25 < hy + 70.0
+        }) {
+            let h = &mut self.bilaterus[w].lead;
+            h.health -= 30.0;
+            h.flash = 10;
+            if h.health <= 0.0 {
+                self.bilaterus_head_died(w);
+            }
+            self.explode_missile(i);
+            return true;
+        }
+        // Friendly fish: one per list, guppies (not under Wadsworth's
+        // shelter while small), Oscars, Ultravores (150 box), Breeders.
+        // TODO(spec): Starcatchers, Grubbers and Beetlemunchers are hit
+        // too (`0x004f3c60`, `0x004f2890`, slot 88); not built.
+        let shelter = self.shelter.is_some();
+        if let Some(j) = self.guppies.iter().position(|f| {
+            !f.dead && !(shelter && f.stage < 2) && inside(f.widget_x, f.widget_y, 10.0, 70.0, 70.0)
+        }) {
+            self.missile_kill_fish(0, j);
+        }
+        if let Some(j) = self
+            .carnivores
+            .iter()
+            .position(|f| !f.dead && inside(f.widget_x, f.widget_y, 10.0, 70.0, 70.0))
+        {
+            self.missile_kill_fish(1, j);
+        }
+        if let Some(j) = self
+            .ultravores
+            .iter()
+            .position(|f| !f.dead && inside(f.widget_x, f.widget_y, 10.0, 150.0, 150.0))
+        {
+            self.missile_kill_fish(2, j);
+        }
+        if let Some(j) = self
+            .breeders
+            .iter()
+            .position(|b| inside(b.widget_x, b.widget_y, 10.0, 70.0, 70.0))
+        {
+            self.missile_kill_fish(3, j);
+        }
+        false
     }
 
     /// Clear every target link to missile `id`.
@@ -3497,7 +3580,7 @@ impl Board {
         self.update_breeders();
         // Guppies born from the breeder this tick: they join the end of the
         // widget list and update in the same pass, like Prego-born guppies.
-        let breeder_born: Vec<usize> = (n_pre_breeder..self.guppies.len()).collect();
+        let mut breeder_born: Vec<usize> = (n_pre_breeder..self.guppies.len()).collect();
         // Noses made from guppies join `+0xb4` and update in this pass
         // (pet-nostradamus.md#the-potion-food-kind-2). If no fish is left,
         // a random guppy is added (`0x005392a0`).
@@ -3928,7 +4011,17 @@ impl Board {
             }
             i += 1;
         }
+        let n_before = self.guppies.len();
         self.update_missiles();
+        // A redirected missile can kill a guppy older than this tick's
+        // newborns, which sit at the end of the list: shift their indices.
+        let gone = n_before - self.guppies.len();
+        for v in [&mut breeder_born, &mut born] {
+            v.retain_mut(|i| {
+                *i = i.wrapping_sub(gone);
+                *i < self.guppies.len()
+            });
+        }
         // Bilaterus debris (`+0xe0`), after `+0xdc` (alien-kind8.md#13).
         self.debris
             .retain_mut(crate::missile::Missile::update_debris);

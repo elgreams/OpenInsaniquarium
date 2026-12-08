@@ -147,7 +147,7 @@ RNG: **1 global draw** (`grand() % 4`, the row), same as kind 0. Widget 80 × 80
 Same steps as kind 0 (`alien-kind5.md` §5.2) with these differences:
 
 1. **Shot down by Stanley**: unchanged (kinds 0 and 1 both eligible, `pet-stanley.md`; the `m.kind > 1` check in Stanley's code excludes only kind 2+).
-2. **Steer and hit**: while not redirected (`+0x190 == 0`), same as kind 0 (steer toward target, hit test). Once redirected: no steering (the missile flies straight at its current velocity).
+2. **Steer and hit**: while not redirected (`+0x190 == 0`), same as kind 0 (steer toward target, hit test). Once redirected: no steering (the missile flies straight at its current velocity) and the redirected hit test (§6.5) instead. The shot-progress and no-target checks come first either way: a redirected missile whose target died explodes (`traced`, `tank_4_5`).
 3. **Hit test** (`0x004fc070`, kind-1 path at `0x004fc8b6`): same box as kind 0, but **with a Wadsworth shelter check** (`alien-kind5.md` §6.2). If the target guppy is sheltered (Wadsworth active and stage < 2), the missile does not hit.
 4. **Clamp**: while not redirected, same as kind 0 (`x ∈ [10, 550]`, `y ∈ [95, 370]`). **Once redirected, no clamping.**
 5. **Out-of-bounds removal**: once redirected, if `x > 580 || x < −20 || y > 380 || y < 45` (the same bounds as the ball, `alien-kind5.md` §5.2 note), the missile is removed (§6.3).
@@ -159,7 +159,7 @@ Same steps as kind 0 (`alien-kind5.md` §5.2) with these differences:
 
 Before redirect: identical to kind 0. Steers toward its fish, clamped to the tank, up to ~2.25 px/tick.
 
-After redirect: flies straight at its current velocity (up to ~2.5 px/tick), no clamping, exits the tank in a few seconds. The player can aim it away from their fish by choosing where to click on the missile.
+After redirect: flies straight at the velocity set by the click (1 to 6 per axis, §6.4), no clamping, exits the tank in a few seconds. It explodes on an alien or the Bilaterus head and kills friendly fish on its way (§6.5).
 
 ## 6. Targets, steering, hits, explosions, clicks
 
@@ -187,23 +187,30 @@ Same as kind 0 (`alien-kind5.md` §6.3): clear the target's `+0x98`, leave the l
 
 ### 6.4 Clicks on missiles (`0x004d82a0`), kind 1
 
-`static`
+`traced` (`tank_4_5`: the capture `tank4-5_full_01` has a kind-1 missile clicked, redirected and flown out of the tank). This section used to be a `static` guess (reverse the velocity, clear the target). Both parts were wrong.
 
-The click box is the same as kind 0: 60 × 60 around the centre, launch timer < 1 (15 ticks old). But instead of removing the missile:
+The box is strict: `x + 10 < cx < x + 70` and `y + 10 < cy < y + 70` (`x, y` = the missile's `+0x158/+0x160`). A click inside it always returns true (the walk stops), and the board adds an effect shot at `(cx − 40, cy − 40)`, kind 2 (the usual click shot with its stale-delay draw and `r % 200 + 50`). Only when the launch timer `+0x17c < 1` does the missile change:
 
-1. Set `+0x190 = 1` (**redirected**).
-2. Clear the target fish's `+0x98` (no longer homing on it).
-3. **Reverse the velocity**: `vx = −vx`, `vy = −vy`. The missile now flies in the opposite direction. (**Needs Ghidra verification**: the redirect might use the click position to set the direction instead of a simple reversal.)
-4. Return true (the walk stops).
+1. **Re-aim away from the click**: `vx = (cx − x − 40) / −5.0`, `vy = (cy − y − 40) / −5.0` (doubles; `−5.0` @ `0x5966b8`, `40.0` @ `0x5965d8`). A component in `[0, 1)` becomes `1.0` and one in `(−1, 0]` becomes `−1.0` (constant `−1.0` @ `0x5c3d80`), so the missile always moves at least 1 per axis. A click exactly level with the centre gives `−0.0`, which the x87 compare (`0x4d835e`) treats as 0, so it becomes `+1.0` (`static`). A click right of centre sends it left, and so on. The furthest click (30 px off centre) gives ±6.
+2. Set `+0x190 = 1` (**redirected**).
+
+It does **not** clear the target link (`+0x1a4` and the fish's `+0x98` stay; confirmed in the capture: the pointer is still set while the missile flies out). The redirected flag isn't checked, so a redirected missile can be clicked again and re-aimed.
 
 After redirect, the missile:
-- No longer steers toward any target.
-- Is no longer clamped to the tank bounds.
-- Is removed when it reaches the out-of-bounds zone (§5.2 step 5).
+- No longer steers or clamps (§5.2).
+- Uses the redirected hit test (§6.5) instead of the target hit test.
+- Is removed when it leaves the out-of-bounds zone (§5.2 step 5), or explodes as soon as its target is gone (the no-target check in §5.2 runs whether redirected or not).
 - Can still be shot down by Stanley.
-- Can still hit its former target if it circles back (unlikely with a reversal).
 
-**A redirected missile does not explode on click.** Subsequent clicks on the same missile have no effect (the `redirected` flag is already set, and the kind-1 click code only runs when not yet redirected — **needs Ghidra verification**).
+### 6.5 Redirected hit test (`0x004fc070`, redirected branch), kind 1
+
+`static` (from Ghidra). `tank_4_5` passes with this branch built, and its redirected missile flies out without exploding. No capture is known to hit anything with a redirected missile.
+
+Run each tick before the move while `+0x190 ≠ 0`, with `p = x + 40`, `q = y + 40`:
+
+1. **Aliens**, in list order: the first alien that isn't invulnerable with `wx + 30 < p < wx + 140` and `wy + 10 < q < wy + 150` (widget position) takes 30 damage (`30.0` @ `0x5966b0`) and its hit cooldown is set to 10. If its health drops to ≤ 0, it dies the usual way. Then the missile explodes (§6.3) and the update ends.
+2. **Bilaterus**: measured from `x + 25` (`25.0` @ `0x596830`) rather than the centre. If the lead head's `hx + 10 < x + 25 < hx + 70` and `hy + 10 < y + 25 < hy + 70`, the head takes 30 and flashes for 10 ticks, dies if ≤ 0 (`alien-kind8.md`), and the missile explodes.
+3. **Friendly fish**, at most one per list, in this order: guppies (skipped while Wadsworth shelters them and stage < 2; box `10..70`), Oscars (`10..70`), Ultravores (`10..150`), Breeders (`10..70`). Each victim dies as if a missile hit it (DIE, corpse). The missile **keeps flying**. Starcatchers, Grubbers and Beetlemunchers are also tested (`0x004f3c60`, `0x004f2890`, slot 88). That's `static` and not built. Pets and the boss: not checked.
 
 ## 7. Drawing and sound
 

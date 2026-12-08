@@ -22,7 +22,7 @@ Confidence: per section below. Kind 1 on tank 1-2 is `traced`; anything about ot
 | `+0x2bc` | int | next alien kind (0 = this level has no waves) |
 | `+0x2c0` | int | wave countdown, ticks |
 | `+0x2c4` | int | set to 35 on spawn, −1 per tick while non-zero (read by `0x0053be54`; purpose TODO) |
-| `+0x2c8` | int | set to 36 when the last alien dies (`0x00539c90`); −1 per tick at the top of `Board::Update`. While > 0, clicks **within 50 px of the last shot** (`+0x3d0/+0x3d4`, `dx²+dy² ≤ 2500`) can't drop food; a click farther away resets it to 0 (`0x00543972`). Confirmed |
+| `+0x2c8` | int | set to 36 when the last alien dies (`0x00539c90`); −1 per tick at the top of `Board::Update`. While > 0, clicks **within 50 px of the last shot** (`+0x3d0/+0x3d4`, `dx²+dy² ≤ 2500`) can't drop food; a click farther away resets it to 0 (`0x00543972`, in `Board::MouseDown`). A click a fish widget (Breeder, guppy) takes never reaches that handler and leaves the lockout running (`traced`, `tank_4_5`: a Breeder click mid-lockout on 4-5). Confirmed |
 | `+0x2cc`,`+0x2d0` | int | spawn position A (x, y), rolled at the warning |
 | `+0x2d4`,`+0x2d8` | int | spawn position B, used only by the two-alien kinds 9–12 |
 | `+0x3e4` | int | laser level (damage, §4) |

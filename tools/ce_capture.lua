@@ -136,8 +136,8 @@ local function presentation(app)
   -- Hatch screen counter and pet (hatch-screen.md#2).
   local h = u32(app + 0x814)
   if h and h ~= 0 then
-    parts[#parts+1] = string.format('"hatch":{"t":%d,"pet":%d,"jx":%d,"jy":%d}',
-      i32(h + 0x94), i32(h + 0x98), i32(h + 0x9c), i32(h + 0xa0))
+    parts[#parts+1] = string.format('"hatch":{"t":%d,"pet":%d,"jx":%d,"jy":%d,"boss_y":%d}',
+      i32(h + 0x94), i32(h + 0x98), i32(h + 0x9c), i32(h + 0xa0), i32(h + 0xa4))
   end
   -- Bonus screen (bonus-screen.md): widget update counter, price, anim, purchased.
   local bs = u32(app + 0x818)
