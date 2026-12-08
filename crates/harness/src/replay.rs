@@ -299,6 +299,8 @@ pub fn alien_from_raw(b: &[u8]) -> Alien {
         state_period: rd_i32(b, 0x198),
         invulnerable: b.get(0x204).is_some_and(|&v| v != 0),
         has_submerged: b.get(0x19c).is_some_and(|&v| v != 0),
+        wave_summon: rd_i32(b, 0x1dc),
+        mini_summon: rd_i32(b, 0x1e0),
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
     }

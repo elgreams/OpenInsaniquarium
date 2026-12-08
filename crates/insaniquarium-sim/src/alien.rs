@@ -60,8 +60,26 @@ pub struct Alien {
     /// `+0x19c`: set to 1 on the first submerge (natural or panic dive)
     /// and stays 1 forever.  The panic dive only fires while this is 0.
     pub has_submerged: bool,
+    /// Kind 0x15 (boss.md#7): `+0x1dc` wave-summon and `+0x1e0`
+    /// mini-summon counters (periods 300 and 75).
+    pub wave_summon: i32,
+    pub mini_summon: i32,
     pub widget_x: i32,
     pub widget_y: i32,
+}
+
+/// Kind 0x14: the boss's MiniSylvester (boss.md#8), list `+0xbc`.
+pub const MINI: i32 = 0x14;
+/// Kind 0x15: the final boss, Cyrax (boss.md#1), held in `board+0x110`.
+pub const BOSS: i32 = 0x15;
+/// The boss's summon periods (`+0x1e4`, `+0x1e8`; boss.md#5).
+pub const WAVE_SUMMON_PERIOD: i32 = 300;
+pub const MINI_SUMMON_PERIOD: i32 = 75;
+
+/// The boss's health (boss.md#5): 5000, minus 125 for each lost fight in
+/// which it took more than 1000 damage (`profile+0x54`), down to 2500.
+pub fn boss_health(losses: i32) -> f64 {
+    f64::from(5000 - ((losses - 1).clamp(0, 20) * 2500) / 20)
 }
 
 /// What an alien tick asks the board to do.
@@ -102,9 +120,18 @@ impl Alien {
             5 => (1.2, 150.0),
             6 => (3.5, 220.0),
             7 => (0.5, 260.0),
+            MINI => (0.8, 1.0),
+            BOSS => (2.0, boss_health(0)),
             _ => (2.0, 50.0),
         };
         let right = rng.next_u31() & 1 != 0;
+        // The mini draws its speed between the direction and the mode
+        // (boss.md#8): divisor `0.8 + rand(5) / 10`.
+        let divisor = if kind == MINI {
+            divisor + f64::from(rng.next_range(5)) / 10.0
+        } else {
+            divisor
+        };
         let mode = rng.next_range(10) as i32;
         let mut a = Alien {
             kind,
@@ -115,7 +142,7 @@ impl Alien {
             vy: 0.0,
             tvx: 0.0,
             tvy: 0.0,
-            eat_delay: 100,
+            eat_delay: if kind == MINI { 40 } else { 100 },
             anim: 0,
             turn: 0,
             cel: 1,
@@ -126,7 +153,7 @@ impl Alien {
             reroll: 20,
             health,
             max_health: health,
-            cooldown: 0,
+            cooldown: if kind == MINI { 30 } else { 0 },
             fire_timer: 0,
             fire_interval: 75,
             fire_anim: 0,
@@ -134,6 +161,8 @@ impl Alien {
             state_period: if kind == 7 { 400 } else { 0 },
             invulnerable: false,
             has_submerged: false,
+            wave_summon: 0,
+            mini_summon: 0,
             widget_x: x,
             widget_y: y,
         };
@@ -143,6 +172,20 @@ impl Alien {
             a.widget_y = 280;
         }
         a
+    }
+
+    /// The boss (kind 0x15, boss.md#5): 2 ctor draws, health from the
+    /// lost-fight count `profile+0x54`.
+    pub fn boss(x: i32, y: i32, losses: i32, rng: &mut MtRand) -> Self {
+        let mut a = Alien::new(x, y, BOSS, rng);
+        a.health = boss_health(losses);
+        a.max_health = a.health;
+        a
+    }
+
+    /// Widget size: 80 for a mini, else 160.
+    pub fn size(&self) -> i32 {
+        if self.kind == MINI { 80 } else { 160 }
     }
 
     /// `Alien::Update` (`0x004fd560`), kind 1.
@@ -190,16 +233,9 @@ impl Alien {
         rng: &mut MtRand,
         out: &mut AlienOut,
     ) {
-        let mut lunge = 0.0;
-        if self.warp != 0 {
-            if self.warp <= 10 {
-                lunge = if self.vx >= 0.0 { 3.0 } else { -3.0 };
-            }
-            self.warp -= 1;
-            if self.warp > 8 {
-                return;
-            }
-        }
+        let Some(lunge) = self.warp_step() else {
+            return;
+        };
         // Chase the nearest guppy, else wander.
         // TODO(spec): candidates come from the master set in object-address
         // order; we use list order (ties are rare: equal squared distance).
@@ -228,6 +264,42 @@ impl Alien {
                 None => self.wander(rng),
             }
         }
+        self.finish_update(lunge, guppies, hidden, rng, out);
+    }
+
+    /// The warp-in step of `Alien::Update`: `None` while the alien is
+    /// still frozen in the warp (the rest of the update is skipped), else
+    /// this tick's lunge.
+    pub fn warp_step(&mut self) -> Option<f64> {
+        let mut lunge = 0.0;
+        if self.warp != 0 {
+            if self.warp <= 10 {
+                lunge = if self.vx >= 0.0 { 3.0 } else { -3.0 };
+            }
+            self.warp -= 1;
+            if self.warp > 8 {
+                return None;
+            }
+        }
+        Some(lunge)
+    }
+
+    /// The boss's steering (boss.md#6): the chase helper runs its summons
+    /// (the board does those first) and returns 0, so it always wanders.
+    pub fn boss_steer(&mut self, rng: &mut MtRand) {
+        self.wander(rng);
+    }
+
+    /// `Alien::Update` after the steering: timers, clamp, move, firing,
+    /// animation and the death check.
+    pub fn finish_update(
+        &mut self,
+        lunge: f64,
+        guppies: &[&Fish],
+        hidden: &[bool],
+        rng: &mut MtRand,
+        out: &mut AlienOut,
+    ) {
         // Kind 7 state toggle: +0x194 increments each tick; at >= +0x198
         // the state flips (normal ↔ invulnerable), divisor changes, timer
         // resets to rand(100), and the fire animation plays.
@@ -247,20 +319,26 @@ impl Alien {
                 }
             }
         }
-        // Explicit compares in the original's order (§3 step 4).
+        // Explicit compares in the original's order (§3 step 4). The mini
+        // has its own box (boss.md#8).
+        let (min_x, max_x, min_y, max_y) = if self.kind == MINI {
+            (10.0, 540.0, 95.0, 370.0)
+        } else {
+            (MIN_X, MAX_X, MIN_Y, MAX_Y)
+        };
         #[allow(clippy::manual_clamp)]
-        if self.x < MIN_X {
-            self.x = MIN_X;
+        if self.x < min_x {
+            self.x = min_x;
         }
-        if self.x > MAX_X {
-            self.x = MAX_X;
+        if self.x > max_x {
+            self.x = max_x;
         }
         #[allow(clippy::manual_clamp)]
-        if self.y < MIN_Y {
-            self.y = MIN_Y;
+        if self.y < min_y {
+            self.y = min_y;
         }
-        if self.y > MAX_Y {
-            self.y = MAX_Y;
+        if self.y > max_y {
+            self.y = max_y;
         }
         // Kind 6 vx manipulation (`0x004fd560` lines 172–205): keyed on
         // cel%5 when fire_anim==0 (normal swim), or clamped to [-0.1, 0.1]
@@ -470,7 +548,8 @@ impl Alien {
     }
 
     fn centre(&self) -> (i32, i32) {
-        (self.widget_x + 80, self.widget_y + 80)
+        let h = self.size() / 2;
+        (self.widget_x + h, self.widget_y + h)
     }
 
     /// `0x004e8b60`: nearest guppy by widget centre.
@@ -499,32 +578,40 @@ impl Alien {
     }
 
     /// `0x004ed460`, default branch.
+    /// The mini steers from its own centre, `+40.0` (boss.md#8).
     fn steer(&mut self, t: &Fish) {
         let (tx, ty) = (f64::from(t.widget_x + 40), f64::from(t.widget_y + 40));
-        if self.x + 80.0 > tx {
+        let c = f64::from(self.size() / 2);
+        if self.x + c > tx {
             if self.vx > -1.8 {
                 self.vx -= 0.1;
             }
-        } else if self.x + 80.0 < tx && self.vx < 1.8 {
+        } else if self.x + c < tx && self.vx < 1.8 {
             self.vx += 0.1;
         }
-        if self.y + 80.0 > ty {
+        if self.y + c > ty {
             if self.vy > -1.8 {
                 self.vy -= 0.1;
             }
-        } else if self.y + 80.0 < ty && self.vy < 1.8 {
+        } else if self.y + c < ty && self.vy < 1.8 {
             self.vy += 0.1;
         }
     }
 
-    /// `0x004e8f70`: first guppy inside the 45×65 half-extent box.
+    /// `0x004e8f70`: first guppy inside the 45×65 half-extent box (30×30
+    /// for a mini, boss.md#8).
     fn eat_test(&self, guppies: &[&Fish], hidden: &[bool], prefer: Option<usize>) -> Option<usize> {
         let (cx, cy) = self.centre();
+        let (bx, by) = if self.kind == MINI {
+            (30, 30)
+        } else {
+            (45, 65)
+        };
         let open = |i: usize| hidden.get(i) != Some(&true);
         let inside = |g: &Fish| {
             let dx = cx - (g.widget_x + 40);
             let dy = cy - (g.widget_y + 40);
-            dx.abs() < 45 && dy.abs() < 65
+            dx.abs() < bx && dy.abs() < by
         };
         prefer
             .filter(|&p| p < guppies.len() && open(p) && inside(guppies[p]))
@@ -638,7 +725,7 @@ impl Alien {
             };
             self.anim = (self.anim + inc) % 80;
             self.cel = self.anim / 8;
-        } else if matches!(self.kind, 5 | 7) || (-1.6..=1.6).contains(&self.vx) {
+        } else if matches!(self.kind, 5 | 7 | BOSS) || (-1.6..=1.6).contains(&self.vx) {
             self.anim += 1;
             if self.anim > 19 {
                 self.anim = 0;
@@ -679,8 +766,9 @@ impl Alien {
     /// The widget rect test (`Widget` slot 68 @ `0x0046e800`): the 160×160
     /// widget contains the point (integer, half-open).
     pub fn contains(&self, x: i32, y: i32) -> bool {
-        (self.widget_x..self.widget_x + 160).contains(&x)
-            && (self.widget_y..self.widget_y + 160).contains(&y)
+        let s = self.size();
+        (self.widget_x..self.widget_x + s).contains(&x)
+            && (self.widget_y..self.widget_y + s).contains(&y)
     }
 
     /// `Alien::Hit(cx, cy)` (`0x004fa6f0`): returns `Some(killed)` if hit.
@@ -699,7 +787,8 @@ impl Alien {
     ) -> Option<bool> {
         let (icx, icy) = (cx, cy);
         let (cx, cy) = (f64::from(cx), f64::from(cy));
-        if !(self.x < cx && cx < self.x + 160.0 && self.y < cy && cy < self.y + 160.0) {
+        let size = f64::from(self.size());
+        if !(self.x < cx && cx < self.x + size && self.y < cy && cy < self.y + size) {
             return None;
         }
         if self.cooldown > 0 {
