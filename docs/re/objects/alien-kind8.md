@@ -1,6 +1,6 @@
 # Alien kind 8: Bilaterus (`Sexy::Bilaterus`, type `0x17`, board list `+0xf4`)
 
-Status: everything is `static` (Ghidra reads of the target build, rewritten 2026-12-07) unless a section says otherwise. Nothing here has been checked against a recording of the original yet. The only `traced` part is the wave freeze (§17), which the tank-1 replays cover. Addresses are inner-PE VAs. Offsets are raw `this`-relative. Notation is as in `alien-sylvester.md`:
+Status: per section. Ghidra reads of the target build (rewritten 2026-12-07), then replayed against `tank4-2_bilaterus_03` (2026-12-08). What that recording covers is `traced` (`tank_4_bilaterus`): the worm and debris lists are compared on every tick and never re-synced. Wandering, pet and Stanley damage, and pair kind 12 are still `static`. Addresses are inner-PE VAs. Offsets are raw `this`-relative. Notation is as in `alien-sylvester.md`:
 - `r` is one app `MTRand` draw (`0x0040aeb0`), so `r % n` means `rand(n)`.
 - `grand()` is the global `Sexy::Rand` (`0x0040f9e0`).
 - A "tick" is one logic update.
@@ -21,7 +21,7 @@ The Bilaterus is a worm made of 8 widgets: two heads (each 80×80, each with its
 
 ## 1. Objects and fields
 
-`static` (RTTI, ctors `0x004fe000` / `0x004ee210` / `0x004edd30`, `Board::AddGameObject` `0x00542ee0`).
+`traced` (`tank_4_bilaterus`) for the offsets the capture decodes: worm `+0x15c`/`+0x164`/`+0x16c`/`+0x170` and every head and bone field the harness reads. The rest is `static` (RTTI, ctors `0x004fe000` / `0x004ee210` / `0x004edd30`, `Board::AddGameObject` `0x00542ee0`).
 
 Bilaterus inherits `Widget → GameObject → Bilaterus`, not `Alien`. Three classes are involved:
 
@@ -98,7 +98,7 @@ The lead head moves the Bilaterus widget to its own truncated position every tic
 
 ## 2. Spawn (`Board::AddAlien` @ `0x00545620`, kind 8)
 
-`static`.
+`traced` (`tank_4_bilaterus`) for the spawn and warp-in (4-2 waves 1 and 2). The warning text and the re-rolls are `static`.
 
 1. Global `0x005e8f18 = app+0x484 − 216`. This is the same as for every kind; only the Virtual Tank uses it.
 2. `new Bilaterus(x, y)` (§3), with 11 app draws. The ctor also adds the two heads and six bones to the widget manager as it creates them.
@@ -116,7 +116,7 @@ The lead head moves the Bilaterus widget to its own truncated position every tic
 
 ## 3. Construction and its RNG
 
-`static` (`0x004fe000`, head `0x004ee210`, bone `0x004edd30`).
+`traced` (`tank_4_bilaterus`): the head modes (4 and 5 in both waves), the parities and the start flip all match. Read from `0x004fe000`, head `0x004ee210`, bone `0x004edd30`).
 
 All eight parts start at the spawn point (x, y), with widget = (trunc x, trunc y) and size 80×80. They spread out from there through the follow rules (§6). App draws, in this order:
 
@@ -133,7 +133,9 @@ All eight parts start at the spawn point (x, y), with widget = (trunc x, trunc y
 
 ## 4. `Bilaterus::Update` (slot 22 @ `0x004fe250`)
 
-`static`.
+`traced` (`tank_4_bilaterus`) outside the Virtual Tank. Step 2 is `static`.
+
+The worm's own widget stays at (0, 0) from the ctor until the lead head moves it, on the first tick after the warp-in (`traced`, `tank_4_bilaterus`).
 
 Each tick:
 1. Return if there is no board or it is paused.
@@ -155,7 +157,7 @@ Each part reads its leader's position after the leader has already moved this ti
 
 ## 5. Lead head: chase or wander (`0x004f0ea0`, lead branch)
 
-`static`.
+Chase, walls and move are `traced` (`tank_4_bilaterus`); the constants were read back as `0x596780` = 1.8, `0x597570` = −1.8 and `0x5c3cd0` = 0.1. **Wander is `static`:** the recording always had prey, so the re-roll clock `+0x1c0` stayed 0.
 
 **Chase** (`0x004f0800`) runs when all of these hold:
 - the VT gate `0x00503580` is true (always, outside the Virtual Tank);
@@ -211,7 +213,7 @@ The re-roll clock does not advance while chasing.
 
 ## 6. Following: tail head and bones
 
-`static` (`0x004f0ea0` tail branch, `0x004edea0`).
+`traced` (`tank_4_bilaterus`; `0x004f0ea0` tail branch, `0x004edea0`).
 
 Every follower has a **leader**:
 
@@ -224,7 +226,7 @@ Every follower has a **leader**:
 Each tick, a follower does the following:
 1. **Resample:** its clock goes up by 1. When it goes past 11, it resets to 0 and the target velocity becomes the leader's current (vx, vy). The clock starts at 12, so the first resample happens on the first tick.
 2. **Leader position:** copy the leader's current (x, y).
-3. **Accelerate:** vx and vy each step **0.02** toward the target velocity.
+3. **Accelerate:** vx and vy each step **0.02** toward the target velocity, in this order: `if v < t: v += 0.02`, then `if t < v: v −= 0.02`. That is the reverse of the heads' step, and with rounding the order matters (`traced`).
 4. Bones only: facing follows vx (`0x004d4f90`, the same rule as §7).
 5. **Leash:**
 
@@ -242,7 +244,7 @@ The tail head never bites.
 
 ## 7. Turn and animation (heads, `0x004d4fd0`)
 
-`static`. This section is drawing state only, except for the facing rule.
+`traced` (`tank_4_bilaterus`). This section is drawing state only, except for the facing rule.
 
 1. **Start a turn**, only if the turn timer `+0x1cc` is 0 and byte `+0x15d` is clear:
    - facing > 0 and vx < 0 → timer = +20;
@@ -256,7 +258,7 @@ The tail head never bites.
 
 ## 8. Eating fish (bite `0x004e95f0`, eat hook slot 77 `0x004d5120`)
 
-`static`. This is the Bilaterus's only attack: it **eats** fish. Glove pushes do not happen.
+`confirmed` (`tank4-2_bilaterus_03`): breeders vanish within the ±30 box of the lead head or a bone (41 eats, the nearest part ≤ 30 px on both axes). It is not `traced`, because the replay takes the breeder list from the capture each tick. The Ultravore box (±70) and the gore offsets are `static`. This is the Bilaterus's only attack: it **eats** fish. Glove pushes do not happen.
 
 **Bite** (lead head while chasing, and each bone, §5–6):
 1. Run only if the VT gate holds.
@@ -282,7 +284,9 @@ Unlike an alien's eat hook, it changes no health and has no cooldown. Bite timin
 
 ## 9. Flip (`0x004fb1c0`)
 
-`static`. Runs at spawn (on an even final draw), every 1000 ticks while both heads live, and when the first head dies.
+`traced` (`tank_4_bilaterus`): the start flip, the timer flip at clock 2183 and the death flip at 2466.
+
+**Where `+0x15c` also comes from** (`traced`): the tail head's draw (`0x004e42c0`) sets it every frame while the head is close to bone 5. With `d = tail.x − bone5.x`, if `−30 < d < 36` then `+0x15c = (d < 0)`. The next flip aims the new lead by it (step 4.1). Runs at spawn (on an even final draw), every 1000 ticks while both heads live, and when the first head dies.
 
 1. Swap the lead and tail head pointers (the swap happens before the null check). If one of them is null, stop here. That never happens on the three call paths: the timer flip needs both heads, and the death flip runs before the tail is cleared.
 2. New lead: byte `+0x15e` = 1. New tail: 0. Negate both heads' turn timers. Set both heads' vx = 0.
@@ -305,7 +309,7 @@ Step 4 uses bone 5 for the new lead too, which is the far end of the worm. That 
 
 ## 10. Click damage (board mouse-down `0x00543920`)
 
-`static`. **This is what the constants ±3.5 and ±4.0 do: they are the click knockback.**
+`traced` (`tank_4_bilaterus`) for the damage (34 hits of 6 at laser 2), the flash/cooldown and the knockback (velocities 3.5·0.8 and 4·0.8 both seen). Not every zone row was hit. The coin-over-worm and pair-kind-12 routing are `static`. **This is what the constants ±3.5 and ±4.0 do: they are the click knockback.**
 
 **Routing.** The Bilaterus is checked when the click is a shot. That is the case when there are aliens in `+0xb8`, or when the Bilaterus list is non-empty (or a boss is present).
 1. If `+0xf4` is non-empty and click y > 40:
@@ -360,7 +364,9 @@ Pets that aim at a Bilaterus use centre offset 40 (half of 80). They aim at the 
 
 ## 12. Death (`0x004fb4c0`, called on a head)
 
-`static`.
+`traced` (`tank_4_bilaterus`) for both deaths, the debris (1 piece, then 7), the gore draws on both streams and the wave restart after the second death. The diamond is `confirmed`: a kind-4 coin appears at the worm widget + 25 on the death tick, but coins are masked in the replay. Step 1 of the second death (a Stanley ball) and the boss gate are `static`.
+
+Each gore Bubble (step 5.1) also takes global draws (`0x004ffdc0`): `rand & 3`, one more draw if that is 3, then 3 more (`traced`).
 
 **First head** (owner byte `+0x164` == 0):
 1. `AddMissile(head.wx, head.wy, target 0, kind 4)` for head A (`+0x160 == 0`), or kind 5 for head B. This is a debris piece (§13): 1 `grand()` and 2 app draws.
@@ -390,7 +396,7 @@ No coin is dropped and the wave goes on.
 
 ## 13. Debris pieces (missile kinds 3–5)
 
-`static` (Missle ctor `0x004eae40`, update `0x004ffb30`, steer `0x004ff4e0`, `0x004d80c0`).
+`traced` (`tank_4_bilaterus`). The ctor also sets `bounced` (`+0x190`) and launch 15, which counts down to 0. The cel cycles through 10 values (`(cel + 1) % 10`). Read from Missle ctor `0x004eae40`, update `0x004ffb30`, steer `0x004ff4e0`, `0x004d80c0`).
 
 `AddMissile(x, y, 0, kind)` with kind 3, 4 or 5 makes an 80×80 `Missle` with no target.
 - **List:** these kinds go to **`+0xe0`**, not `+0xdc`, so they do **not** hold the wave countdown.
@@ -440,7 +446,7 @@ The Bilaterus has **no** BoxingGlove. The glove ctor `0x004ef7c0` has exactly on
 
 ## 17. Wave freeze
 
-`traced` (`alien-sylvester.md` §1 step 2; the `+0xb8`/`+0xf4`/`+0xdc` check is compared in the tank-1 replays). The Bilaterus side is `static`.
+`traced` (`alien-sylvester.md` §1 step 2; the `+0xb8`/`+0xf4`/`+0xdc` check is compared in the tank-1 replays). The Bilaterus side is `traced` (`tank_4_bilaterus`): the countdown holds at 3000 through the first head's death and restarts the tick after the second.
 
 The wave countdown is frozen while `+0xb8`, `+0xf4` or `+0xdc` is non-empty. Losing the first head does not take the worm off `+0xf4`, so the next countdown only starts after the second head dies. The debris pieces (§13) are on `+0xe0` and don't hold it.
 
@@ -455,7 +461,7 @@ The wave countdown is frozen while `+0xb8`, `+0xf4` or `+0xdc` is non-empty. Los
 
 ## 19. RNG summary
 
-`static`.
+`traced` (`tank_4_bilaterus`), except the wander row and the pair-kind-12 click, which are `static`.
 
 | When | Stream | Draws |
 |---|---|---|
@@ -471,13 +477,12 @@ Within one tick the order is: lead head (wander re-roll or chase bite), bones 0.
 
 ## Implementation
 
-`static` (nothing here is traced yet). Built 2026-12-07 in `crates/insaniquarium-sim/src/bilaterus.rs` (worm, heads and bones as plain data) and `board.rs` (`bilaterus` = `+0xf4`, `debris` = `+0xe0`, the kind-8 spawn and re-rolls, click routing, deaths). Unit tests: `bilaterus_*`.
+`traced` (`tank_4_bilaterus` replays `tank4-2_bilaterus_03`; the `bilaterus_*` unit tests come from the spec). Built 2026-12-07 in `crates/insaniquarium-sim/src/bilaterus.rs` (worm, heads and bones as plain data) and `board.rs` (`bilaterus` = `+0xf4`, `debris` = `+0xe0`, the kind-8 spawn and re-rolls, click routing, deaths). Unit tests: `bilaterus_*`.
 
 Not built yet:
 - Pet and Stanley damage against the worm (§11), and the pets' reactions to a non-empty `+0xf4`. The sim's pets still only see `+0xb8`.
 - Pair kind 12 and mode 4's 8 → 12 re-roll.
 - The final death's release of an attached Stanley ball, and the boss gate on the diamond.
-- The bubble draws on the global stream (as for every board bubble).
 
 ## Deviations
 
@@ -485,11 +490,10 @@ None of our own yet. The master-set address-order tie rule and the heap-dependen
 
 ## Open questions
 
-- **Everything here needs a recording**: a 4-2 Bilaterus wave with clicks, at least one fish eaten, a 1000-tick flip, both head deaths and the diamond. Until then every claim is `static`.
+- **Still to record:** wandering (an empty tank), pet and Stanley damage (Itchy, Rufus, Gash, Stanley), eating an Ultravore, and a kind-8 wave on 4-4 or 4-5.
 - **Drawing:** the head draw `0x004e50b0` and bone draw `0x004e4220` (images, cels, mirroring, which field equals 4 for the bar mirror), the bone cel source, and the draw order of the parts.
 - **Bone `+0x1b8`** (negated by the flip) and **head `+0x1bc`** (counted up while wandering): no reader found.
 - **Worm `+0x168` = 8**: the meaning is a guess (kind).
-- **The new lead's re-aim from bone 5** during a flip (§9 step 4): check in a capture how the worm turns around.
 - **The Bilaterus widget size**: the ctor doesn't set it, and the pet hit boxes assume 80. Read the `GameObject` default.
 - **The dtor `0x004f06c0`**: confirm that it deletes the remaining head and bones.
 - **Coin clicks over the worm** (`0x00539d40` checks `+0xf4`'s `+0x158`): which box it uses.

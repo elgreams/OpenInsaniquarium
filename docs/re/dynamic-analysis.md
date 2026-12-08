@@ -104,6 +104,8 @@ Keep each recording **short and focused on one ability**: one capture of ~2800 t
 - **CE already running:** `pgrep -x cheatengine-x86` misses it (the process name is truncated to 15 characters, `cheatengine-x86_64` → no match). Check with `pgrep -f cheatengine-x86_64` or the CE MCP `ping` before starting a second one.
 - **The capture file is root-owned**: copy it before editing; its last line is often torn when the game quits.
 - **"Game still running" after quit**: `pgrep -f 'game.exe -changedir'` run from a shell also matches that shell's own command line. Check that `popcap.dmo` was rewritten (its mtime) instead.
+- **Bilaterus eats the whole tank → game over** (4-2: two attempts lost all fish before the kill): start with `MONEY=20000` and keep breeders as prey with `--breeders 4 --feed-first --no-egg`. Autoplay rebuys each one the worm eats. `tank4-2_bilaterus_03` used this.
+- **`zstdcat` / `sudo wc` on traces are blocked by baton:** scan `/tmp/capture.jsonl` (plain `wc`, python) before `record.sh save`.
 - **Autoplay's `--max-seconds` runs out mid-wave**: the tank is then left to itself (an armed potion stays armed, Gus eats the guppies). Size it for the whole plan (wave included) or restart autoplay at once.
 - **Holding a wave off**: push the countdown up (`orig_mem.py PID cd=9000`); the replay adopts a pushed value above 3000 as well as a drop.
 

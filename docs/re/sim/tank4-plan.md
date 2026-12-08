@@ -79,7 +79,7 @@ Since 2026-12-07 `tank4_1_clean_header` is no longer skipped in the full replay 
 
 ### 4. Bilaterus (alien kind 8)
 
-`static` (a plan).
+**Done** (build: `t4-bilat-build`; record: `t4-bilat-record`). `traced` (`tank_4_bilaterus`) for the parts the recording covers (see Record below); pet and Stanley damage, wandering and pair kind 12 stay `static`.
 
 The Bilaterus (`Sexy::Bilaterus`, type `0x17`) is the tank-4 boss alien — not an `Alien` subclass, with its own multi-segment architecture.
 
@@ -120,7 +120,13 @@ Open questions are listed in the spec, chiefly head/bone drawing.
 - the first-head death (debris and flip);
 - the final death (debris and the diamond).
 
-**Test:** `tank_4_bilaterus` replays exactly.
+**Recorded 2026-12-08:** `tank4-2_bilaterus_03` (Stinky, Zorf, Walter (not clicked); MONEY 20000, CD pushed to 900; autoplay `--breeders 4 --feed-first --no-egg --worm-flips 1`). Warp-in at clock 1169, the worm chases and eats breeders (rebought to keep 4), flip at 2183, 34 click hits (−6 HP each, knockback velocities 3.5·0.8 and 4·0.8 both seen), first head lost at 2466 (1 debris piece), final death at 2721 (7 debris, gore, a kind-4 coin at the worm widget), and a second wave at 5721 to the end of the capture. `_01` and `_02` (game over before the kill: keep breeders with plenty of money) are kept but not tested.
+
+Not covered by the recording: wandering (the tank always had prey, so the 21-tick re-roll never ran), pet and Stanley damage (no Itchy, Rufus, Gash or Stanley), and BoxingGlove hits (Walter's, not the worm's).
+
+**Test:** `tank_4_bilaterus` passes. It replays with app-stream resync (the breeder's draws are still guessed), and the worm and debris lists are compared on every tick (4415 worm ticks), never re-synced. Breeders, fish, coins and money are masked, as in the other tank-4 replays. Breeder state and breeder-born guppies' divisor are taken from the capture each clean tick, because the worm steers on their widgets.
+
+Sim fixes from the recording: the worm widget stays at (0, 0) until the first tick after the warp-in; followers step toward the target with `+0.02` first, then `−0.02`; the tail head's `left_of_tail` is set in its draw (`0x004e42c0`) when `−30 < tail.x − bone5.x < 36`; debris pieces start `bounced`, count launch 15 → 0 and cycle 10 cels; each final-death gore Bubble takes global draws (`rand & 3`, one re-roll on 3, then 3 more).
 
 ### 5. Pair wave kinds (10, 11)
 
