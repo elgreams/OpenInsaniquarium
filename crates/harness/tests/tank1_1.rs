@@ -1746,7 +1746,10 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
         }
         eprintln!("{name}: pairs compared {pairs:?}");
         for k in [vec![3, 7], vec![5, 6]] {
-            assert!(pairs.get(&k).is_some_and(|&n| n > 100), "pair {k:?}: {pairs:?}");
+            assert!(
+                pairs.get(&k).is_some_and(|&n| n > 100),
+                "pair {k:?}: {pairs:?}"
+            );
         }
     }
     if name.contains("bilaterus") {

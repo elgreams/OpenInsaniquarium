@@ -126,18 +126,20 @@ Verification against `tank4-1_full_01` capture: Draw #4 at MTI 49 yields `Next()
 
 ### Shop purchase (`Board::BuyBreeder` @ `0x005470a0`)
 
-Called from shop slot 1 (`shop-bar.md#per-slot-behaviour`). The function body is not in the decomp cache. Expected pattern (by analogy with BuyGuppycruncher):
+Called from shop slot 1 (`shop-bar.md#per-slot-behaviour`). App draws, in order:
 
-1. **RNG** `x = r % 520 + 20` (position draw).
-2. `new Breeder(x, ...)`: constructor draws (unknown count).
-3. y override (probably to 65.0, same as Grubber and Starcatcher for floor fish).
-4. `AddGameObject(obj, 1)` → appended to `+0xc0`.
-5. Shadow (`0x00544800`): 1 draw.
-6. `RebuildZOrder`.
+1. `x = r % 520 + 20`.
+2. `r % 265 + 105`, a y that is drawn but never used (the y is set below).
+3. `Breeder::Breeder`: the 6 constructor draws (above).
+4. `vy (+0x170) = r % 5 + 18` (it drops in from the top).
+5. Damp timer `+0x1d8 = r % 10 + 45`.
+6. `y (+0x160) = 30.0`, widget `(x, 30)`, `AddGameObject` (appended to `+0xc0`), then the shadow (`0x00544800`, 1 draw `r % 5 + 410`).
 
-**Shop purchase** (slot 1, `shop-bar.md`): `TrySpend(200)` → BuyBreeder → `SOUND_GROW` (gap 3) → **PlaySplash** (1 draw `r % 3`). Then reveal: buy carnivore → reveal chain.
+The shop slot then plays `SOUND_GROW` (gap 3) and the splash (`PlaySplash`, 1 draw `r % 3`). That is **12 app draws** for a purchase.
 
-`static` (shop slot and price from `shop-bar.md`; the internal BuyBreeder steps are `guess` by analogy).
+There is no separate splash timer on the Breeder. The drop-in is the damp timer: `vy` decays by ×0.9 per tick while it runs, and the breeder emits bubbles while sinking (see [Per-tick update](#per-tick-update)).
+
+`traced` (`tank_4_pairs`: four breeders bought in tank4-4_pairs_01; the draws were read in Ghidra at `0x5470a0` and match the capture's app stream).
 
 ### Level start (`0x005471e0`)
 
@@ -155,8 +157,14 @@ The Update function address is not identified, but cross-references reveal the s
 4. **Starving check** (`0x004d69d0`): if hunger ≤ 0, die.
 5. **Food chase**: when hungry (hunger below threshold), chase the nearest food pellet.
 6. **Swim modes**: expected 10-mode table (same as Grubber/Starcatcher).
-7. **Guppy spawning**: on a timer (see below).
-8. **Animation, integrate, widget update**.
+7. **Timers** (`0x4f4c5d`): `+0x1b4 += 1`, `+0x1b8 += 1`; when `+0x1b8 > 20` it resets and draws `r % 10`; on 0 (or with mode −1) the mode is redrawn `r % 9 + 1`. This swim reroll is inside the Breeder's own Update, so it runs in the Breeder list's z-order slot, not after the aliens.
+8. **Guppy spawning**: on a timer (see below).
+9. **Damp step** (`0x4f4d0e`): while `+0x1d8 > 0`, `vy *= 0.9` and `+0x1d8 −= 1`.
+10. **Clamps, sinking bubbles, wall deceleration, animation, integrate** (see [Wall deceleration](#wall-deceleration-in-breederupdate--0x004f4180-0x4f4f60-0x4f4fd1)).
+
+**Sinking bubbles** (`0x4f4e49`): if the damp timer `+0x1d8 > 0` and `vy > 0`, the breeder is sinking in after a purchase. If the timer is above 30, draw `r % n` with `n = 1` above 40 and `n = 2` otherwise; on 0, two more draws `r % 30` place a bubble at `(wx + 40 − r₁, wy + 40 − r₂)` (`0x00538ac0`). While sinking, the y ≥ 95 ceiling clamp is skipped.
+
+`traced` (`tank_4_pairs`) for the reroll's position in the tick and for the sinking bubbles: the reroll ran as a separate pass after the aliens before, and the replay diverged at tick 6162 of tank4-4_pairs_01, where an alien re-roll consumed a breeder draw.
 
 The Breeder eats food pellets, not fish. Zorf checks the breeder list for hungry breeders (`pet-zorf.md`: `board+0xc0`, hunger `+0x9c < 300`), confirming hunger mechanics. Nostradamus's spec notes "Breeders eat food too" (`pet-nostradamus.md`).
 
@@ -235,9 +243,9 @@ A Shrapnel bomb iterates `board+0xc0` (Breeders) and calls `0x004dd5d0(1)` on ea
 
 ### Killed by a missile
 
-Missiles (`004fc070.c`) walk `board+0xc0` (Breeders) with the 80×80 hitbox (`wx + 10` to `wx + 70`, `wy + 10` to `wy + 70`). On a hit the Breeder is destroyed (same die path as Shrapnel).
+Missile volleys of kinds 5 (Destructor) and 6 target Breeders too: `PickTarget` walks guppies, carnivores, ultravores **and** `board+0xc0`, aiming at the breeder's widget centre (`wx + 40`, `wy + 40`). The breeder records the missile at `+0x98`. Missiles (`004fc070.c`) walk `board+0xc0` with the 80×80 hitbox (`wx + 10` to `wx + 70`, `wy + 10` to `wy + 70`). On a hit the Breeder dies through the die path above (DeadFish corpse, DIE sound).
 
-`static`.
+`traced` (`tank_4_pairs`) for the Destructor's volleys at breeders and the kills in tank4-4_pairs_01. Kind 6 uses the same `PickTarget` (`static`).
 
 ## Interactions
 
@@ -275,7 +283,7 @@ The sprite sheet is expected to be **`IMAGE_BREEDER`** (80×80 cels). The draw f
 
 Order at the end of Update, after swim/food steering and the damp/drift steps:
 
-1. Clamp `x` to `[+0x194, +0x19c]` = `[10, 540]`, and `y` to `≤ +0x190` = 370 and (unless flung upward) `≥ +0x198` = 95.
+1. Clamp `x` to `[+0x194, +0x19c]` = `[10, 540]`, and `y` to `≤ +0x190` = 370 and (unless sinking: damp timer > 0 and `vy > 0`, which emits bubbles instead) `≥ +0x198` = 95.
 2. If `y ≤ +0x198` and mode is −1: re-roll the mode (`r % 9 + 1`).
 3. **Right wall:** `x > (int)(+0x19c − 5)` (= 535, compared as a double) **and** `vx > 0.1` → `vx −= 0.1`.
 4. **Left wall:** `x < 15.0` (constant at `0x596578`) **and** `vx < −0.1` (`0x596788`) → `vx += 0.1` (`0x5c3cd0`).
@@ -296,7 +304,8 @@ The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+
 
 | When | Stream | Draws |
 |---|---|---|
-| Shop purchase tick | app | position, 6 ctor, shadow, splash (expected 9 total) |
+| Shop purchase tick | app | x, unused y, 6 ctor, vy, damp, shadow, splash = 12 (`traced`, `tank_4_pairs`) |
+| Sinking after a purchase | app | while damp > 30 and `vy > 0`: 1 (`r % 1` / `r % 2`), +2 (`r % 30`) on 0 |
 | Level start | app | 2 (position) + 6 (ctor) + 1 (shadow) = 9 |
 | Rhubarb fling | app | 1 per flung Breeder |
 | Per-tick (swim reroll) | app | 1 every 21 ticks (`r % 10`), +1 (`r % 9 + 1`) on a reroll |
@@ -313,7 +322,6 @@ None. An earlier "within-tick food divergence" workaround (the harness replaced 
 
 ## Open questions
 
-- **BuyBreeder** (`0x005470a0`): full draw count (expected 9: 1 position + 6 ctor + 1 shadow + 1 splash), y override, any extra setup.
 - **Update function**: full step order (the address is `0x004f4180`).
 - **Guppy spawn**: RNG draws and sound of the spawn itself (`0x004f4030`); the replay diverges at tick 15129 of tank4-1_full_02.
 - **Drawing**: sprite sheet, cel layout, mirroring, hungry overlay.

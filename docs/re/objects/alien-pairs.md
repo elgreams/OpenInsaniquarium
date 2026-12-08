@@ -1,12 +1,12 @@
 # Pair-kind aliens (wave kinds 9–12)
 
-Status: per section below. The pair dispatch table is `confirmed` from binary analysis. Spawn mechanics, list insertion, update order and RNG cost are `static` (from cached Ghidra decompilation of `AddAlien` and `Board::AddGameObject`; not dynamically verified). Re-roll formulas for 4-3/4-4/4-5 are `static` (assembly-verified, not yet under test).
+Status: per section below. Pair kinds 10 and 11 are `traced` by `tank_4_pairs` (capture `tank4-4_pairs_01`: 4-4 with the wave kind pushed to 11, then to 10; both pairs fought to the end with aliens, missiles, waves and the message line compared every tick). Pair 12 (Challenge only) and the 4-3/4-5 re-rolls are `static`.
 
 Notation: same as `alien-sylvester.md`. Addresses are inner-PE VAs.
 
 ## 1. Pair dispatch table (`Board::AddAlien` @ `0x00545620`)
 
-`confirmed` — component kinds verified from x86 PUSH immediates at the recursive call sites in `AddAlien`. Kind 9 is `traced` (`tank_1_5_won`); kinds 10–12 are `static`.
+`confirmed` — component kinds verified from x86 PUSH immediates at the recursive call sites in `AddAlien`. Kind 9 is `traced` (`tank_1_5_won`); kinds 10 and 11 are `traced` (`tank_4_pairs`); kind 12 is `static`.
 
 A "pair kind" is a wave kind that spawns two aliens in a single wave. `AddAlien(pair_kind, A.x, A.y, sound)` calls itself **recursively** twice:
 
@@ -16,21 +16,21 @@ A "pair kind" is a wave kind that spawns two aliens in a single wave. `AddAlien(
 | Pair kind | Component A (pos A) | Component B (pos B) | First Adventure appearance | PUSH addresses |
 |---|---|---|---|---|
 | 9 | 1 (Sylvester) | 3 (Balrog) | 1-5 (`traced`) | `0x545673`/`0x54568b` |
-| 10 | 7 (kind 7) | 3 (Balrog) | 4-3 | `0x5456a7`/`0x5456bf` |
-| 11 | 5 (Destructor) | 6 (kind 6) | 4-4 | `0x5456db`/`0x5456f3` |
+| 10 | 7 (kind 7) | 3 (Balrog) | 4-3 (`traced` on 4-4) | `0x5456a7`/`0x5456bf` |
+| 11 | 5 (Destructor) | 6 (kind 6) | 4-4 (`traced`) | `0x5456db`/`0x5456f3` |
 | 12 | 3 (Balrog) | 8 (Bilaterus) | mode 4 only | `0x54570f`/`0x545727` |
 
 Each component call goes through the full individual creation path (§2). No other pair kinds exist; kinds 1–8 and 0x15 go through individual creation directly.
 
 ## 2. Per-component spawn sequence
 
-`static` (from cached decompilation of `AddAlien` and `Board::AddGameObject`).
+`traced` (`tank_4_pairs`) for kinds 3, 5, 6 and 7; the Bilaterus path is `traced` alone by `tank_4_bilaterus` (`alien-kind8.md`) but not as a pair component (`static`).
 
 Each recursive call to `AddAlien(kind, x, y, sound)` for a single alien executes:
 
 ### Normal aliens (kinds 1–7)
 
-`static` (from cached decompilation of `AddAlien` and `Board::AddGameObject`).
+`traced` (`tank_4_pairs`, kinds 3/5/6/7).
 
 1. `new Alien(x, y, kind)` @ `0x004ecfa0` (0x208 bytes) — **2 app draws**: `rand()` for direction, `rand(10)` for wander mode.
 2. Warp-in effect @ `0x004ed370`: creates a `Warp` object (type `0x21`, list `+0xf0`) at `(alien.ix + 30, alien.iy − 40)`. **No RNG.**
@@ -58,7 +58,7 @@ Each recursive call to `AddAlien(kind, x, y, sound)` for a single alien executes
 
 ## 3. Full pair spawn sequence
 
-`static`.
+`traced` (`tank_4_pairs`) for pairs 10 and 11; pair 12 `static`.
 
 When a pair kind fires (countdown reaches 0), `Board::Update` calls `AddAlien(pair_kind, A.x, A.y, 1)`. The function:
 
@@ -71,13 +71,13 @@ When a pair kind fires (countdown reaches 0), `Board::Update` calls `AddAlien(pa
 
 ### List insertion order
 
-`static` (from cached decompilation of `AddAlien`).
+`traced` (`tank_4_pairs`: kind 5 before 6, kind 7 before 3); pair 12 `static`.
 
 Component A is inserted into its board list first, then component B. For pair kinds 9–11, both aliens are type `0x16` (Alien) and go to list `+0xb8` in order: A first, B second. For pair kind 12, the Balrog (type `0x16`) goes to `+0xb8` and the Bilaterus (type `0x17`) goes to `+0xf4` — they are on separate lists.
 
 ### Update order
 
-`static` (from cached decompilation of `Board::Update` and `board.md` z-order).
+`traced` (`tank_4_pairs`) for pairs 10 and 11; pair 12 `static`.
 
 Update order follows the z-order rebuild sequence (`board.md`). The rebuild walks `+0xb8` before `+0xf4`, so:
 
@@ -88,7 +88,7 @@ Within the same list, insertion order is preserved: A is earlier than B.
 
 ### RNG cost per pair spawn
 
-`static` (from cached decompilation of `AddAlien` spawn paths; draw counts per component from §2).
+`traced` (`tank_4_pairs`) for pairs 10 and 11; pairs 9 by `tank_1_5_won`; pair 12 `static`.
 
 | Pair kind | Component A draws | Component B draws | Total app draws |
 |---|---|---|---|
@@ -101,7 +101,7 @@ These are in addition to the 4 warning draws at countdown 275 (`rand(450)`, `ran
 
 ## 4. Sound per pair kind
 
-`static` (from the sound switch at `0x00545866`–`0x0054593e`).
+`static` (from the sound switch at `0x00545866`–`0x0054593e`). Sounds are masked in `tank_4_pairs` (the per-tick app-stream resync shifts unmodelled objects' sounds).
 
 Each component alien plays its own roar during its recursive `AddAlien` call. The outer pair-kind call plays nothing (kinds 9–12 don't match the switch). Sound ids from DAT globals:
 
@@ -114,7 +114,7 @@ Each component alien plays its own roar during its recursive `AddAlien` call. Th
 
 ## 5. Re-roll formulas for tank 4
 
-`static` (from assembly at `0x548d35`–`0x548dea` in `Board::Update`; verified against the x86 encoding, matches `shop-bar.md`).
+4-4 `traced` (`tank_4_pairs`: both pair spawns re-rolled to 11, and the wave kind is compared); 4-3 and 4-5 `static` (from assembly at `0x548d35`–`0x548dea` in `Board::Update`; verified against the x86 encoding, matches `shop-bar.md`).
 
 After each wave spawns, `Board::Update` re-rolls the kind for the next wave. 4-1 and 4-2 keep their kind. Tank 4 levels 3–5:
 
@@ -139,7 +139,7 @@ Each re-roll draws **1 app draw** from MTRand.
 
 ## 6. Warning messages
 
-`static` (from string addresses pushed at countdown 275/276 in `Board::Update`).
+The 4-4 FOURTEEN / JUST KIDDING lines and "MULTIPLE ALIEN SIGNATURES DETECTED" are `traced` (`tank_4_pairs`, message line compared); the rest `static` (from string addresses pushed at countdown 275/276 in `Board::Update`).
 
 At countdown 276, one-time hint messages may appear. At countdown 275, the warning message depends on the wave kind:
 
@@ -153,7 +153,7 @@ The warning also plays sound `0x106` (AWOOGA) and triggers alien music. **No RNG
 
 ## 7. Position draws at the warning
 
-`traced` for kind 9 (`tank_1_5_won`); `static` for other pair kinds.
+`traced` for kind 9 (`tank_1_5_won`) and kinds 10/11 (`tank_4_pairs`); `static` for kind 12.
 
 At countdown 275, `Board::Update` draws **4 app values** in order:
 
@@ -168,7 +168,7 @@ With `board+0x178` set (Blip reticle), the draw code at `0x0053ffa2` overrides `
 
 ## 8. Wave freeze with pairs
 
-`static` (follows from `alien-sylvester.md` §1 step 2 and `alien-kind8.md` §12).
+`traced` (`tank_4_pairs`: the countdown stays frozen after the first of the pair dies, and resumes only after both are dead and the missiles are gone) for pairs 10/11; pair 12 `static`.
 
 The countdown is frozen while any of `+0xb8`, `+0xf4` or `+0xdc` is non-empty. For a pair of two regular aliens (kinds 9–11), both are on `+0xb8`: the countdown resumes only when **both** are dead and all missiles are gone. For pair kind 12, the Balrog is on `+0xb8` and the Bilaterus segments are on `+0xf4`: both lists must be empty.
 
@@ -179,5 +179,4 @@ None identified for pair-kind mechanics. The heap-dependent effect-shot delay de
 ## Open questions
 
 - **`FUN_004edc70`** (Bilaterus post-ctor setup in `AddAlien`): exact purpose not decompiled. It is called with the Bilaterus as `this` after construction, before widget registration. It may add sub-objects (heads, bones) to the board lists and widget manager. The Ghidra MCP was offline during this analysis.
-- **Warning message conditions**: the pair-kind message at countdown 275 appears to be gated by level/tank conditions (possibly only on specific hint-byte states). Need CE verification.
 - **Bilaterus Warp equivalent**: normal aliens get a `Warp` object (visual warp-in hole). Bilaterus uses `0x004edc70` instead; the visual warp-in may be internal to the Bilaterus (its `+0x158` counter starts at 15, same as Alien's warp-in).

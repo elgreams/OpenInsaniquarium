@@ -853,7 +853,6 @@ pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
         fade_to_hungry: b[0xa8] != 0,
         // +0x178: patrol direction (1 or -1) for modes 5–9.
         patrol_dir: rd_i32(b, 0x178),
-        splash: 0,
         // +0x1b0: swim mode (0–9). Now sim-managed (in Update, not Draw).
         mode: rd_i32(b, 0x1b0),
         // +0x1b8: reroll timer (21-tick cycle, same as fish/pet reroll).
@@ -2860,7 +2859,6 @@ fn replay_resync_impl(
                         fade: n(6),
                         fade_to_hungry: c.get(7).and_then(Value::as_bool).unwrap_or(false),
                         patrol_dir: n(8),
-                        splash: 0,
                         mode: n(9),
                         reroll_timer: n(10),
                         anim: n(11),
@@ -2883,7 +2881,6 @@ fn replay_resync_impl(
                         b.spawn_counter = old.spawn_counter;
                         b.anim_c = old.anim_c;
                         b.cel = old.cel;
-                        b.splash = old.splash;
                         b.shadow_y = old.shadow_y;
                         b.missile = old.missile;
                         board.breeders[i] = b;
@@ -2897,7 +2894,7 @@ fn replay_resync_impl(
             // Match the guppy count too: if the breeder spawns guppies
             // at a different tick (position-dependent), extra or missing
             // guppy reroll draws shift the app RNG within the tick,
-            // causing mode divergence at the breeder's draw_reroll.
+            // causing mode divergence at the breeder's swim reroll.
             if let Some(Value::Array(fish)) = t
                 .snapshots
                 .iter()

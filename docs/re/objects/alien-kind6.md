@@ -167,7 +167,7 @@ After redirect: flies straight at its current velocity (up to ~2.5 px/tick), no 
 
 `traced` (`tank_3_4`)
 
-Same as kind 5 (`alien-kind5.md` §6.1): `PickTarget` picks the farthest eligible fish; steering is the same table. No change for kind 6 or kind 1.
+Same as kind 5 (`alien-kind5.md` §6.1): `PickTarget` picks the farthest eligible fish; steering is the same table. No change for kind 6 or kind 1. Breeder targets `traced` (`tank_4_pairs`).
 
 ### 6.2 Hit test, kind 1
 
@@ -175,7 +175,7 @@ Same as kind 5 (`alien-kind5.md` §6.1): `PickTarget` picks the farthest eligibl
 
 Same box as kind 0 (alien-kind5.md §6.2), but with the **Wadsworth shelter check** at `0x004fc8b6` (`pet-wadsworth.md`): if `0x005e89d0 ≠ 0` (Wadsworth is sheltering) and the target guppy's stage `+0x1a0 < 2`, the hit is blocked. The missile keeps flying past the fish. (Kind 0 has no such check: a sheltered guppy that was targeted before Wadsworth started is still hit by kind 0.)
 
-The shelter check on the kind-1 path mirrors the prey filter `FUN_00500ff0`, which also gates on fish type `+0x8c == 0` (guppy); for kind-1 missiles this is always true since `PickTarget` only selects guppies. The traced `alien-kind5.md` §6.2 explicitly confirms: "the check at `0x004fc8b6` … belongs to the kind-1 path" and "Kind 1 differs in … its hit path (which has the Wadsworth check)." The traced `pet-wadsworth.md` lists `0x004fc070 (0x004fc8b6)` as a reader of `DAT_005e89d0`.
+The shelter check on the kind-1 path mirrors the prey filter `FUN_00500ff0`, which also gates on fish type `+0x8c == 0` (guppy), so the shelter never blocks a hit on another target type. **Correction:** this used to say `PickTarget` only selects guppies; it takes types 5–10 too (`alien-kind5.md` §6.1), and in `tank4-4_pairs_01` the kind-6 volleys target Breeders (`traced`, `tank_4_pairs`). The traced `alien-kind5.md` §6.2 explicitly confirms: "the check at `0x004fc8b6` … belongs to the kind-1 path" and "Kind 1 differs in … its hit path (which has the Wadsworth check)." The traced `pet-wadsworth.md` lists `0x004fc070 (0x004fc8b6)` as a reader of `DAT_005e89d0`.
 
 On a hit (not sheltered), the same as kind 0: clear `+0x98`, kill the target fish (DIE, corpse), remove the missile (§6.3).
 

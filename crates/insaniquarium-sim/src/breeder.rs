@@ -26,9 +26,6 @@ pub struct Breeder {
     pub fade_to_hungry: bool,
     /// `+0x178`: patrol direction (1 or -1). Used by modes 5–9 (patrol).
     pub patrol_dir: i32,
-    /// Splash timer (bought breeder enters from above; cosmetic in binary
-    /// at `+0x128`, but gates the ceiling clamp in the sim).
-    pub splash: i32,
     /// `+0x1b0`: swim mode (0–9).
     pub mode: i32,
     /// `+0x1b8`: mode-reroll timer (fires when > 20, 21-tick cycle).
@@ -80,17 +77,23 @@ pub struct BreederOut {
 }
 
 impl Breeder {
-    /// `Board::BuyBreeder` (`0x005470a0`): the x draw, then 6 ctor draws,
-    /// y overwritten to 65 (drop from top). `confirmed` (breeder.md, PE analysis).
+    /// `Board::BuyBreeder` (`0x005470a0`, breeder.md#shop-purchase): x
+    /// `r % 520 + 20`, a y draw `r % 265 + 105` that is then overwritten,
+    /// the 6 ctor draws, then the drop-in: vy `r % 5 + 18`, y 30.0 and the
+    /// vy-damp timer `r % 10 + 45`. The shadow draw follows (in the board).
     pub fn bought(rng: &mut MtRand) -> Self {
         let x = rng.next_range(520) as i32 + 20;
+        rng.next_range(265);
         let b = Self::init(rng);
+        let vy = f64::from(rng.next_range(5) + 18);
+        let damp_timer = rng.next_range(10) as i32 + 45;
         Breeder {
             x: f64::from(x),
-            y: 65.0,
+            y: 30.0,
+            vy,
+            damp_timer,
             widget_x: x,
-            widget_y: 65,
-            splash: 45,
+            widget_y: 30,
             growth: 0,
             ..b
         }
@@ -127,7 +130,6 @@ impl Breeder {
             fade: 0,
             fade_to_hungry: false,
             patrol_dir: 1,
-            splash: 0,
             mode,
             reroll_timer: 0,
             anim: 0,
@@ -159,7 +161,6 @@ impl Breeder {
             y: f64::from(y),
             widget_x: x,
             widget_y: y,
-            splash: 0,
             growth: 2,
             ..b
         };
@@ -180,7 +181,13 @@ impl Breeder {
     /// modes 0–4 and patrol 5–9, 40-tick mode_timer threshold).
     ///
     /// `traced` (tank4-1_full_01).
-    pub fn update(&mut self, has_aliens: bool, gus_first: bool, foods: &[Food]) -> BreederOut {
+    pub fn update(
+        &mut self,
+        has_aliens: bool,
+        gus_first: bool,
+        foods: &[Food],
+        rng: &mut MtRand,
+    ) -> BreederOut {
         let mut out = BreederOut::default();
 
         // Hunger fade.
@@ -211,11 +218,6 @@ impl Breeder {
             out.died_at = (self.x, self.y, self.vx);
         }
 
-        // Splash timer (cosmetic in original at +0x128; we use it to gate
-        // the ceiling clamp for bought breeders entering from above).
-        if self.splash >= 1 {
-            self.splash -= 1;
-        }
         // Pulse timer (cosmetic, +0x1ac): 9→0 after a stage advance.
         if self.pulse_timer > 0 {
             self.pulse_timer -= 1;
@@ -235,8 +237,7 @@ impl Breeder {
 
         // Timer increments (binary at `0x4f4c5f`).
         self.mode_timer += 1;
-        // Note: reroll_timer increment and check are in Breeder::Draw
-        // (`0x004dce10`), not here. See `draw_reroll()`.
+        self.reroll(rng);
 
         // Guppy spawn timer (`0x004f4030`, breeder.md#guppy-spawning).
         // During stage 0 the counter stays at 0. At stage 0→1 the board
@@ -265,10 +266,19 @@ impl Breeder {
         if self.y > 370.0 {
             self.y = 370.0;
         }
-        // Y clamp: ceiling (gated by splash and damp like the guppy).
+        // Sinking in after a drop (`0x4f4e49`): while the damp timer is
+        // above 30 and vy > 0, bubbles (`r % 1` above 40, else `r % 2`;
+        // on 0 two `r % 30` positions). The ceiling clamp only applies
+        // when not sinking (breeder.md#per-tick-update).
         if self.damp_timer > 0 && self.vy > 0.0 {
-            // Being flung upward — skip ceiling clamp.
-        } else if self.splash == 0 && self.y < 95.0 {
+            if self.damp_timer > 30 {
+                let n = if self.damp_timer > 40 { 1 } else { 2 };
+                if rng.next_u31().is_multiple_of(n) {
+                    rng.next_range(30);
+                    rng.next_range(30);
+                }
+            }
+        } else if self.y < 95.0 {
             self.y = 95.0;
         }
 
@@ -293,13 +303,10 @@ impl Breeder {
         out
     }
 
-    /// `Breeder::Draw` (`0x004dce10`): the breeder's swim-mode reroll is
-    /// in the draw function, not in Update. It fires every 21 ticks (same
-    /// cycle as the other entities' rerolls in their Update functions).
-    /// Draws 1 app RNG value (r%10 reroll check), and if the check passes
-    /// or mode is -1, 1 more (r%9+1 for the new mode 1–9).
-    /// `traced` (tank4-1_full_01).
-    pub fn draw_reroll(&mut self, rng: &mut MtRand) {
+    /// Swim-mode reroll (`0x4f4c5d`, in Update before the damp step): every
+    /// 21 ticks `r % 10`; on 0, or with mode −1, a new mode `r % 9 + 1`.
+    /// `traced` (tank4-1_full_01, tank4-4_pairs_01).
+    fn reroll(&mut self, rng: &mut MtRand) {
         self.reroll_timer += 1;
         if self.reroll_timer > 20 {
             self.reroll_timer = 0;

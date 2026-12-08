@@ -246,7 +246,7 @@ Score: `d² = (acx − (o.ix + o.w/2))² + (acy − (o.iy + o.h/2))²` (ints), w
 
 **Ultravore targets** (type 6, 160×160) use the wide bands of the ball (`pet-stanley.md`): `tx + 200`, `tx − 40`, `tx + 110`, `tx + 50`, `tx + 80` (and the same for y), still with `c = 40`, so the centre goes to `tx + 120`.
 
-`traced` by `destructor_missiles` (`tank2-4_destructor_01`) for guppies. Ultravore targets are `static`.
+`traced` by `destructor_missiles` (`tank2-4_destructor_01`) for guppies, and by `tank_4_pairs` (`tank4-4_pairs_01`) for Breeder targets (type 10, aimed at the 80×80 centre like a guppy). Ultravore targets are `static`.
 
 ### 6.2 Hit test (`0x004fc070`, kind-0 path at `0x004fd44d`) and what a hit does
 
@@ -262,7 +262,7 @@ On a hit, the missile calls its own vtable `+0x134` (`0x004f93a0`, Ghidra's `vfu
 1. Clear the target's `+0x98`.
 2. **Kill the target** by its type, with argument 1 (the "real death" flag):
    - 0 guppy, 5 Oscar, 6 Ultravore, 7 Gekko: `Fish::Die` (vtable `+0x160`, `0x004d5f90` for the base class): sample `0x117` `DIE` (gap 3), a **`DeadFish` corpse**, then removal (list, widget manager, master set, shadow), `board+0x488 += 1`. No RNG (`fish-guppy.md#dead-fish`, `carnivore.md`).
-   - 8 Starcatcher: `0x004f3c60(1)`; 9 Grubber: `0x004f2890(1)`; 10 Breeder: `0x004dd5d0(1)` (their own deaths, no RNG; `pet-shrapnel.md` lists the same routines).
+   - 8 Starcatcher: `0x004f3c60(1)`; 9 Grubber: `0x004f2890(1)`; 10 Breeder: `0x004dd5d0(1)` (their own deaths, no RNG; `pet-shrapnel.md` lists the same routines). The Breeder kill is `traced` (`tank_4_pairs`); Starcatcher and Grubber `static`.
    - `0x14/0x15` pets (boss only): their slot 76 (`0x004e0e70`), removal.
 3. Remove the missile (§6.3): explosion and debris.
 

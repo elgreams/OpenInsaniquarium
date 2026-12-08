@@ -130,11 +130,22 @@ Sim fixes from the recording: the worm widget stays at (0, 0) until the first ti
 
 ### 5. Pair wave kinds (10, 11)
 
-**Done** (`static`/`confirmed`).
+**Done** (`traced`, `tank_4_pairs`).
 
-Pair-kind mechanics fully analysed from Ghidra: recursive `AddAlien` spawn sequence, pair dispatch table (`confirmed` from PUSH immediates), list insertion and update order, RNG cost per pair (6 draws for kinds 10/11), warning messages, and wave freeze behaviour. Full spec in `objects/alien-pairs.md`. Re-roll formulas for 4-3/4-4/4-5 also recorded in `shop-bar.md`.
+Pair-kind mechanics were analysed in Ghidra first: the recursive `AddAlien` spawn, the pair dispatch table, list insertion and update order, the RNG cost per pair, the warning messages and the wave freeze. Full spec in `objects/alien-pairs.md`.
 
-Remaining for this step: recording a 4-3 or 4-4 session to turn `static` into `traced`.
+**Recorded 2026-12-08:** `tank4-4_pairs_01` (Stinky, Itchy, Zorf; MONEY 20000, CD held at 1500 so autoplay could buy 4 breeders, wave kind pushed to 11; autoplay `--breeders 4 --feed-first --no-egg`). FOURTEEN ALIEN SIGNATURES at clock 1493 and JUST KIDDING at 1668. Pair 11 (Destructor + kind 6) spawned at 1768 and was fought to the end at 2503. Then the kind was pushed to 10 with CD 400: MULTIPLE ALIEN SIGNATURES at 4085, pair 10 (kind 7 + Balrog) spawned at 4360, the Balrog died at 4823, and the game was over at 4998 (the breeders were eaten).
+
+**Test:** `tank_4_pairs` passes. Aliens, missiles, waves, warps, dead aliens and the message line are compared every tick (pair [5,6] on 281 ticks, [3,7] on 390), with per-tick app-stream resync. Breeders, fish, coins and money stay masked, as in the other tank-4 replays.
+
+Sim fixes from the recording:
+- `PickTarget` volleys (kinds 5 and 6) include Breeders. They aim at the breeder's centre, the breeder holds the missile link at `+0x98`, and a hit kills it into a DeadFish corpse.
+- `BuyBreeder` draws were corrected to x, an unused y, the ctor, vy `r%5+18` and damp `r%10+45`, with y = 30.
+- Breeders sinking in after a purchase emit bubbles (1–3 draws a tick).
+- The breeder swim re-roll runs inside the breeder's Update, not in a later pass.
+- 4-4 now has the FOURTEEN / JUST KIDDING joke.
+
+Not covered: 4-3 itself (its re-roll `(r & 1) ? 4 : 10` is `static`) and pair 12 (Challenge only).
 
 ### 6. 4-5 (re-roll, all wave kinds possible)
 

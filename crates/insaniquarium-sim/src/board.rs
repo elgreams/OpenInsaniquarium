@@ -1216,7 +1216,7 @@ impl Board {
         while i < self.breeders.len() {
             let has_aliens = !self.aliens.is_empty();
             let gus_first = self.aliens.first().is_some_and(|a| a.kind == 4);
-            let out = self.breeders[i].update(has_aliens, gus_first, &self.foods);
+            let out = self.breeders[i].update(has_aliens, gus_first, &self.foods, &mut self.rng);
             if let Some(fi) = out.ate_food {
                 if self.sample_ready(0x138, 3) {
                     let s = Sound::slurp(self.rng.next_range(5));
@@ -1665,7 +1665,16 @@ impl Board {
                 .map(|(j, f)| (0u8, j, f))
                 .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
                 .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
-                .map(|(c, j, f)| (c, j, f.missile, c == 0 && f.stage < 2, f.widget_x, f.widget_y))
+                .map(|(c, j, f)| {
+                    (
+                        c,
+                        j,
+                        f.missile,
+                        c == 0 && f.stage < 2,
+                        f.widget_x,
+                        f.widget_y,
+                    )
+                })
                 .chain(
                     self.breeders
                         .iter()
@@ -1720,7 +1729,16 @@ impl Board {
                 .map(|(j, f)| (0u8, j, f))
                 .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
                 .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
-                .map(|(c, j, f)| (c, j, f.missile, c == 0 && f.stage < 2, f.widget_x, f.widget_y))
+                .map(|(c, j, f)| {
+                    (
+                        c,
+                        j,
+                        f.missile,
+                        c == 0 && f.stage < 2,
+                        f.widget_x,
+                        f.widget_y,
+                    )
+                })
                 .chain(
                     self.breeders
                         .iter()
@@ -3109,10 +3127,6 @@ impl Board {
         // board is paused; the board clock (`+0x28`) does not.
         // The board clock `+0x28` (widget update count) runs while paused.
         self.clock += 1;
-        sexy_core::rand::DBG_TRACE.with(|c| c.set([1849, 2007].contains(&self.clock)));
-        if [1849, 2007].contains(&self.clock) {
-            eprintln!("DBGRNG clock {} app {}", self.clock, self.rng.state().1);
-        }
         if self.dialog.is_some() {
             self.dialog_age += 1;
         }
@@ -3679,13 +3693,6 @@ impl Board {
         // Bilaterus worms (`+0xf4`), right after the first alien pass
         // (board.md z-order; alien-kind8.md#4).
         self.update_bilaterus();
-        // Breeder draw-phase reroll: in the original, the swim-mode reroll
-        // lives in `Breeder::Draw` (vtable slot 80, `0x004dce10`), which runs
-        // after all entity Updates but before pet/fish-pet rerolls in z-order.
-        // `traced` (tank4-1_full_01).
-        for b in &mut self.breeders {
-            b.draw_reroll(&mut self.rng);
-        }
         // Pets (`+0xb0`) update after aliens and before coins (z-order).
         for i in 0..self.pets.len() {
             if self.pets[i].id != NIKO {
