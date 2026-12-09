@@ -189,6 +189,27 @@ A level in progress, saved on quit and resumed on return. The writer (`0x0054699
 
 This is a snapshot of the whole sim, not progress. The importer **does not need it**: dropping it restarts the level at the profile's tank/level, which is also what the original does when the file is deleted (`tools/set_profile.py`). A full layout is out of scope here. `static`.
 
+## When the profile is saved
+
+The game writes `user<N>.dat` at these points. `static` (read from the callers of `ProfileMgr::SaveProfile`), not yet observed by watching the file change:
+
+- **Hatch screen** (`ShowHatchScreen`): after the level is recorded and the profile advanced. This is why the hatch screen says "Your game has been saved."
+- **Bonus screen** (`ShowBonusScreen`): the profile is already advanced past the tank when it opens.
+- **A bonus-screen purchase** (an extra pet slot or the shells spent).
+- **LEAVE** in Leave Game? (`0x00552230`): the level's board save (`adv<N>.dat`) and the profile.
+- Creating a profile (NEW USER) and switching to another one also write `users.dat`.
+
+Our engine asks for a save at the same four game points (`Game::take_save_request`, `insaniquarium-sim/src/game.rs`), and the app writes the file. `static` for the original's list; the sim side is covered by the unit test `save_requested_at_hatch_bonus_and_leave`.
+
+## Our format
+
+What OpenInsaniquarium writes (`insaniquarium-sim/src/save.rs`; the app's `saves.rs` does the files). This is our own design, not the original's, so it needs no confidence tag beyond the tests; it is described here so the importer and the format sit side by side. Tests: `save_profile_round_trips`, `save_users_round_trip_and_stamps`, `save_highscores_round_trip`, `save_dir_round_trip`, `save_profiles_new_user_and_switch`. `confirmed` by those tests.
+
+- Directory: `<config dir>/openinsaniquarium/userdata/` (`$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows): `users.txt`, `user<N>.txt`, `highscores.txt`. Each is written to a `.tmp` file and renamed over the old one, so a crash never leaves half a file.
+- Text, UTF-8, one `key value…` per line after a header `openinsaniquarium-profile 1` (or `-users`, `-highscores`). Unknown keys are skipped and missing keys keep their reset value, so saves stay readable across versions; a newer version number is refused rather than misread.
+- Every field the original's profile has is kept (store, story pages, cheat flags, best times), even the ones our engine doesn't use yet, so an imported profile loses nothing.
+- **Import:** on a start with no `users.txt`, the app looks for the original's `userdata/` (the `--import <dir>` flag first, then `userdata/` in the game data folder), runs the importer checklist below, and writes our files. The original's files are never changed. If none are found, NEW USER opens. Tested by `save_import_from_original_userdata` (synthetic files) and `save_import_original_snapshots` (the real `re/backup/` snapshots; skipped without them).
+
 ## Importer checklist
 
 What an importer must do to reproduce the original's state from `userdata/`:
