@@ -3836,6 +3836,7 @@ impl Board {
                     .any(|f| f.kind == crate::fish::FishKind::Brinkley),
                 balled: &balled,
                 missiles: &missile_views,
+                tank5: self.tank == 5,
             };
             // The gate publishes the position from before his move.
             let (pre_wx, pre_wy) = (self.fish_pets[i].widget_x, self.fish_pets[i].widget_y);
