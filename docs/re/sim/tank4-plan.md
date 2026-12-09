@@ -198,6 +198,10 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 
 **Recorded** (2026-12-09): `tank5-1_boss_01` (profile set to 5-1 with `set_profile.py`, `tools/record.sh` with `HATCH=1`). It covers the level start, the boss's arrival, six summoned waves (kinds 6, 7, 5, 7, 5, 4), 40 minis, three fish pets lost (two to missiles, one eaten), the boss's death and the egg reveal. The egg click and the hatch screen fall past the board replay.
 
+**Recorded** (2026-12-09, second set): `tank5-1_loss_01` (summon patched to kind 9, pets lost), `tank5-1_loss_02` (summon patched to 8, the Bilaterus eats the pets) and `tank5-1_bilat_01` (`boss_losses` = 21 so the boss has 2500 HP, summon 8, boss killed with the worm in). Recorder additions: `orig_mem.py summon=K losses=N boss_hp=N`, autoplay `--boss-damage D --egg-delay S`.
+
+**Test:** `tank_5_1_boss_loss` replays all three exactly. It traced pair 9's stale position B, the Bilaterus eating pets with the boss in, the Bilaterus outliving the boss cleanup, and the loss (`profile+0x54` +1, `+0x4ee` cleared, dialog 0x11), which the replay now compares on tank 5. Fixes: the Bilaterus takes pets as prey with the boss in; `AddAlien` sets `+0x4ee` for the boss and the loss clears it; replay-only: `summon_kind` hint, a warping worm (clock 0) isn't a torn read, and the spark-delay plan also has to match the tick's sounds (an ambient bubble burst can land on the same RNG position).
+
 **Test:** `tank_5_1_boss` replays the whole board window (ticks 1365–4723) exactly. The replay found: aliens update after the boss while it is in; same-tick updates for summoned warps and new missiles; missiles target pets; a submerged kind 7 neither heals nor warns with the boss in; the prey centre uses half the prey's size; the lockout check runs before the boss click (all in `objects/boss.md#implementation-notes`).
 
 ### 8. Open static claims and integration

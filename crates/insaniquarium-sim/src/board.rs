@@ -2360,6 +2360,9 @@ impl Board {
             let boss = Alien::boss(a.0, a.1, self.boss_losses, &mut self.rng);
             self.warps.push(Warp::for_alien(&boss));
             self.boss = Some(boss);
+            // `+0x4ee = 1` (`0x00545796`): the fight counts as a level in
+            // progress (traced, `tank_5_1_boss_loss`).
+            self.fed = true;
             self.rng.next_range(5);
             self.laser = 10;
             self.sounds.push(Sound::Roar.into());
@@ -2621,7 +2624,7 @@ impl Board {
         }
     }
 
-    /// `Board::Update`'s tank-5 checks (boss.md#10, #12; `static`), in
+    /// `Board::Update`'s tank-5 checks (boss.md#10, #12), in
     /// place of the no-fish game over: every pet gone loses the fight (a
     /// boss that took more than 1000 damage counts against the next one);
     /// a defeated boss reveals the egg.
@@ -2632,6 +2635,7 @@ impl Board {
             {
                 self.boss_losses += 1;
             }
+            self.fed = false;
             self.paused = true;
             self.dialog = Some(Dialog::AllPetsDied);
         }

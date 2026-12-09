@@ -62,7 +62,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 5. Constructor (kind `0x15`)
 
-`traced` (`tank_5_1_boss`) for `profile+0x54 = 0` (5000 HP); the health formula for other values is `static`. Shared Alien ctor (`0x004ecfa0`). The kind-specific values:
+`traced` (`tank_5_1_boss`) for `profile+0x54 = 0` (5000 HP) and (`tank_5_1_boss_loss`, `tank5-1_bilat_01`) for `profile+0x54 = 21` (2500 HP); the formula between those is `static`. Shared Alien ctor (`0x004ecfa0`). The kind-specific values:
 
 | Field | Value |
 |---|---|
@@ -91,13 +91,14 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 7. Summons
 
-`traced` (`tank_5_1_boss`) for kinds 4, 5, 6 and 7 (the recording summoned 6, 7, 5, 7, 5, 4). Kinds 8 (Bilaterus) and 9 (pair) are `static`. These are also in the chase helper `0x004f03d0` and run every tick the boss updates, in this order:
+`traced` (`tank_5_1_boss`) for kinds 4, 5, 6 and 7 (the recording summoned 6, 7, 5, 7, 5, 4), and (`tank_5_1_boss_loss`) for kinds 9 (`tank5-1_loss_01`) and 8 (`tank5-1_loss_02`, `tank5-1_bilat_01`). Those three recordings patched the rolled kind with `orig_mem.py summon=K`; the replay takes the summoned kind from the capture (`ArtifactPlan::summon_kind`), so the `rand(6) + 4` roll itself is traced only through the draw count. These are also in the chase helper `0x004f03d0` and run every tick the boss updates, in this order:
 
 1. **Wave summon** (only while there are no aliens in `+0xb8` and no Bilaterus in `+0xf4`):
    - `+0x1dc += 1`. When it reaches `+0x1e4` (300): reset to 0, set `board+0x2bc = rand(6) + 4` (kinds **4..9**), then call `0x005475b0(kind, 1)`.
    - `0x005475b0` makes **2 draws**, `x = rand(450) + 20` then `y = rand(195) + 105`, and calls `AddAlien(kind, x, y, sound)`. That spawn makes its own draws (per kind; see the kind's spec).
    - Kinds: 4 Gus, 5 Destructor, 6, 7, 8 Bilaterus, 9 = pair (Sylvester + Balrog).
-   - For pair 9 the second alien goes to spawn position B (`+0x2d4/+0x2d8`), which was last rolled at the boss's warning and is never re-rolled. It is a `guess` whether that's visible.
+   - For pair 9 the second alien goes to spawn position B (`+0x2d4/+0x2d8`), which was last rolled at the boss's warning and is never re-rolled (`traced`, `tank_5_1_boss_loss`: Sylvester at A, Balrog at B = (43, 160), the warning's roll).
+   - A summoned Bilaterus (kind 8) chases and eats **pets** while the boss is in (`traced`, `tank_5_1_boss_loss`; `alien-kind8.md` §5).
    - So a new wave arrives 300 ticks after the last summoned alien dies, and never while one is alive.
 2. **Mini summon** (always):
    - `+0x1e0 += 1`. When it reaches `+0x1e8` (75): reset to 0, then call `0x00545580(ix, iy)`.
@@ -146,10 +147,10 @@ Pets don't attack the boss or the minis: the attacking pets are gated off on tan
 
 ## 10. Losing
 
-`static`. `Board::Update` (`0x00548fc0`), tank 5. The normal "no fish left" game over (`0x005392a0`) is skipped on tank 5, since there are no fish. Instead, **when both pet lists `+0xb4` (fish-type) and `+0xb0` (other) are empty**:
+`traced` (`tank_5_1_boss_loss`: `tank5-1_loss_01` and `_02` lose, each with the boss over 1000 damage; the replay compares `profile+0x54`, `+0x4ee` and the board dialog on tank 5). Step 1's purpose stays `static`. `Board::Update` (`0x00548fc0`), tank 5. The normal "no fish left" game over (`0x005392a0`) is skipped on tank 5, since there are no fish. Instead, **when both pet lists `+0xb4` (fish-type) and `+0xb0` (other) are empty**:
 
 1. `0x0053db80(1)` (purpose TODO).
-2. `+0x4ee = 0`.
+2. `+0x4ee = 0`. `AddAlien` sets it to 1 when it spawns the boss (`0x00545796`), so it reads as "boss fight on"; the sim keeps it in `Board::fed` (the same byte).
 3. If the boss exists and `maxhp − hp > 1000.0` (`0x005c3d30`): `++profile+0x54`, which makes the next boss weaker (§5).
 4. Dialog id `0x11` (`0x0054b5b0`): "Oops! All of your pets have died!" (`0x005a86b8`), title "GAME OVER" (`0x005a86dc`), button "Click to Continue" (`0x005a8360`).
 
@@ -157,7 +158,7 @@ So the fight is lost when every pet is gone. Pets die by being eaten by minis an
 
 ## 11. Death and cleanup
 
-`traced` (`tank_5_1_boss`) (the boss died with a mini in `+0xbc` and no alien or missile left). The Bilaterus question below is `static`. `Alien` death (`0x004f9c70`) for kind 0x15:
+`traced` (`tank_5_1_boss`) (the boss died with a mini in `+0xbc` and no alien or missile left), and (`tank_5_1_boss_loss`, `tank5-1_bilat_01`) with a summoned Bilaterus in. `Alien` death (`0x004f9c70`) for kind 0x15:
 
 - **No diamond**: the diamond drop is gated on `board+0x110 == 0`, and the boss is still in `+0x110` at that point. The same gate means **no alien drops a diamond on 5-1 while the boss lives**.
 - Debris: the generic branch. `rand() & 1` blood pairs, `rand(3)` gib pairs, `rand() & 1` pairs, sounds `0x11d` and `0x11e`, then a DeadAlien (`0x005442c0`). The DeadAlien's RNG is heap-dependent as for other aliens (`objects/alien-sylvester.md`).
@@ -167,7 +168,7 @@ So the fight is lost when every pet is gone. Pets die by being eaten by minis an
   - Every mini in `+0xbc` is removed (`0x005420e0`).
   - Every alien in `+0xb8` and every missile in `+0xdc` is collected and killed with `0x004d6830(1)`.
 
-Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilaterus outlives the boss is a `guess`-level open question.
+Bilaterus (`+0xf4`) is not in the cleanup list, and a summoned Bilaterus **outlives the boss** (`traced`, `tank_5_1_boss_loss`): in `tank5-1_bilat_01` the boss died at clock 1306 and the worm stayed in `+0xf4` until the egg was bought (about clock 1600). With the boss gone the pets stop counting as prey, so with no fish on 5-1 the worm wanders; the egg still reveals with it alive.
 
 ## 12. Completion
 
@@ -194,13 +195,11 @@ Step 1 (egg reveal) `traced` (`tank_5_1_boss`). Steps 2-5 `static`: the recordin
 
 ## 14. Open questions
 
-`tank_5_1_boss` settled the pets' tank-5 gates and minis and summoned aliens eating pets. Still open:
+`static` (a list). `tank_5_1_boss` settled the pets' tank-5 gates and minis and summoned aliens eating pets; `tank_5_1_boss_loss` settled pair 9's stale B, the Bilaterus outliving the cleanup and the loss bookkeeping. Still open:
 
 - Where the nearest-prey scan's master-set order puts pets relative to fish (the sim puts pets after every fish list; tank 5 has no fish, so this only matters for summoned aliens if fish ever appear).
-- Kind-9 summons put Balrog at the stale position B: verify.
-- Is a summoned Bilaterus left alive by the boss cleanup?
 - What does `0x0053db80(1)` do on the loss path?
-- The exact meaning of `profile+0x54` (assumed "boss-fight losses with > 1000 damage").
+- The exact meaning of `profile+0x54` (it counts lost fights with > 1000 damage, traced; whether anything else writes it is not known).
 - The boss's music and the arrival sample.
 - The health-bar geometry.
 - What `+0x2a5` and `+0x3af` gate in the egg reveal.

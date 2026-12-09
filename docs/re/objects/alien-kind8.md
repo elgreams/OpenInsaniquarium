@@ -157,7 +157,7 @@ Each part reads its leader's position after the leader has already moved this ti
 
 ## 5. Lead head: chase or wander (`0x004f0ea0`, lead branch)
 
-Chase, walls and move are `traced` (`tank_4_bilaterus`); the constants were read back as `0x596780` = 1.8, `0x597570` = −1.8 and `0x5c3cd0` = 0.1. **Wander is `static`:** the recording always had prey, so the re-roll clock `+0x1c0` stayed 0.
+Chase, walls and move are `traced` (`tank_4_bilaterus`); the constants were read back as `0x596780` = 1.8, `0x597570` = −1.8 and `0x5c3cd0` = 0.1. Pets as prey while the boss is in are `traced` (`tank_5_1_boss_loss`, `tank5-1_loss_02`: a summoned worm eats pets until the fight is lost). **Wander** is `traced` (`tank_5_1_boss_loss`, `tank5-1_bilat_01`): after the boss dies there is no prey on 5-1, and the worm wanders for about 300 ticks until the egg is bought.
 
 **Chase** (`0x004f0800`) runs when all of these hold:
 - the VT gate `0x00503580` is true (always, outside the Virtual Tank);

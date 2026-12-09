@@ -974,7 +974,16 @@ fn raw_present(s: &Snapshot) -> bool {
 /// Sim state as a snapshot.
 pub fn snapshot(board: &Board) -> Snapshot {
     let mut state = BTreeMap::new();
-    state.insert("board".into(), json!({ "money": board.money }));
+    let mut b = json!({ "money": board.money });
+    // 5-1's fight bookkeeping (boss.md#10, #11): lost fights `profile+0x54`,
+    // the fight byte `+0x4ee`, boss defeated `+0x4f4`, and the board dialog.
+    if board.tank == 5 {
+        b["boss_losses"] = json!(board.boss_losses);
+        b["boss_fight"] = json!(i32::from(board.fed));
+        b["boss_defeated"] = json!(i32::from(board.boss_defeated));
+        b["dialog"] = json!(board.dialog.map(crate::presentation::dialog_id));
+    }
+    state.insert("board".into(), b);
     state.insert(
         "fish".into(),
         Value::Array(board.guppies.iter().map(fish_json).collect()),
@@ -1279,6 +1288,16 @@ pub fn decode_capture(t: &Trace) -> Trace {
             // fields) so long traces stay small in memory.
             s.state.remove("raw");
             s.state.remove("guppies");
+            // The board's dialog, beside the fight bytes (compared on tank 5).
+            let dialog = s
+                .state
+                .get("pres")
+                .and_then(|p| p.get("dialogs")?.as_array()?.first().cloned());
+            if let Some(Value::Object(b)) = s.state.get_mut("board")
+                && b.contains_key("boss_fight")
+            {
+                b.insert("dialog".into(), dialog.unwrap_or(Value::Null));
+            }
             if let Some(Value::Object(b)) = s.state.get_mut("board")
                 && let Some(Value::String(h)) = b.remove("samples")
                 && let Some(raw) = hex_bytes(&h)
@@ -1473,11 +1492,15 @@ pub fn torn_snapshots(t: &Trace) -> Vec<u32> {
 /// Snapshots in a [`by_board_clock`] trace whose Bilaterus was read before
 /// its update: the worm's own clock (`+0x170`, +1 per update) advanced less
 /// than the board clock since the previous snapshot. The read is torn; mask
-/// it (`tank_4_pets`, keyed tick 9074).
+/// it (`tank_4_pets`, keyed tick 9074). The clock holds at 0 while the worm
+/// warps in, so those snapshots are not torn (`tank_5_1_boss_loss`).
 pub fn torn_worms(t: &Trace) -> Vec<u32> {
     let worm_clock = |s: &Snapshot| {
         let w = raw_list(s, "bilaterus");
-        (w.len() == 1).then(|| rd_i32(&w[0], 0x170))
+        // Clock 0: still warping in, not updated yet (no tear to see).
+        (w.len() == 1)
+            .then(|| rd_i32(&w[0], 0x170))
+            .filter(|&c| c > 0)
     };
     t.snapshots
         .windows(2)
@@ -2574,6 +2597,22 @@ fn artifact_plan(
                     (Some(x), Some(y)) => x == y,
                     _ => true,
                 })
+                // The ambient bubbles' roll comes after the sparks: two
+                // plans can land on the same position, one through a burst
+                // (`0x110`). The sounds tell them apart (less the shot
+                // sounds the capture masks).
+                && {
+                    let ids = |v: Option<&Value>| -> Vec<i64> {
+                        v.and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_i64)
+                            .filter(|x| !matches!(x, 0x145 | 0x132))
+                            .collect()
+                    };
+                    e.state.get("sounds").is_none()
+                        || ids(e.state.get("sounds")) == ids(snap.state.get("sounds"))
+                }
         })
     };
     let run = |plan: &ArtifactPlan| {

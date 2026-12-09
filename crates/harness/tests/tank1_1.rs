@@ -1890,6 +1890,9 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
         ))
     }) {
         for t in a..=b {
+            if let Some(i) = inferred.inputs.get(&t) {
+                eprintln!("inputs {t}: {i:?}");
+            }
             let e = expected.snapshots.iter().find(|s| s.tick == t);
             let a = actual.snapshots.iter().find(|s| s.tick == t);
             eprintln!(
