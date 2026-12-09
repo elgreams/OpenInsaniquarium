@@ -138,6 +138,16 @@ local function presentation(app)
   if h and h ~= 0 then
     parts[#parts+1] = string.format('"hatch":{"t":%d,"pet":%d,"jx":%d,"jy":%d,"boss_y":%d}',
       i32(h + 0x94), i32(h + 0x98), i32(h + 0x9c), i32(h + 0xa0), i32(h + 0xa4))
+    -- The profile after the level-end bookkeeping (hatch-screen.md#1,
+    -- boss.md#12): next level, shells, owned count, Presto, times beaten,
+    -- lost fights, completed, has-progress, 5-1 best-time slot (+0x108).
+    local prof = u32(app + 0x8b8)
+    if prof and prof ~= 0 then
+      parts[#parts+1] = string.format('"prof":{"tank":%d,"level":%d,"shells":%d,"owned":%d,"presto":%d,"beaten":%d,"losses":%d,"completed":%d,"progress":%d,"best51":%d}',
+        i32(prof + 0x1c), i32(prof + 0x20), i32(prof + 0x48), i32(prof + 0x18),
+        readBytes(prof + 0x13, 1) or 0, i32(prof + 0x50), i32(prof + 0x54),
+        readBytes(prof + 0x59, 1) or 0, readBytes(prof + 0x58, 1) or 0, i32(prof + 0x108))
+    end
   end
   -- Bonus screen (bonus-screen.md): widget update counter, price, anim, purchased.
   local bs = u32(app + 0x818)
