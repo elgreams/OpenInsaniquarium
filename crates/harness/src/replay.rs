@@ -2610,7 +2610,7 @@ fn artifact_plan(
                             .filter(|x| !matches!(x, 0x145 | 0x132))
                             .collect()
                     };
-                    e.state.get("sounds").is_none()
+                    !e.state.contains_key("sounds")
                         || ids(e.state.get("sounds")) == ids(snap.state.get("sounds"))
                 }
         })
