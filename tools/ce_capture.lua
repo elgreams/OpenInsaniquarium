@@ -233,6 +233,9 @@ while captured < max_ticks and polls < max_ticks * 40 do
         worms[#worms+1] = '"' .. table.concat(parts) .. '"'
       end
       if #worms > 0 then raws[#raws+1] = string.format('"bilaterus":[%s]', table.concat(worms, ",")) end
+      -- The 5-1 boss (+0x110, an Alien of kind 0x15 in no list; boss.md#4).
+      local boss = u32(board + 0x110)
+      if boss and boss ~= 0 then raws[#raws+1] = string.format('"boss":["%s"]', hex_block(boss, 0x210)) end
     end
     -- Optional: publish board state for a scripted player (CAPTURE_GPOS).
     -- Line 1: "S paused money eggs revealed_guppy revealed_egg foods"
@@ -254,7 +257,15 @@ while captured < max_ticks and polls < max_ticks * 40 do
           gf:write(string.format("C %d %d %d %d\n", i32(c + 0x30), i32(c + 0x34), readBytes(c + 0x198, 1) or 0, i32(c + 0x194)))
         end
         for _, a in ipairs(vec_ptrs(u32(board + 0xb8))) do
-          gf:write(string.format("A %d %d\n", i32(a + 0x30), i32(a + 0x34)))
+          gf:write(string.format("A %d %d %d\n", i32(a + 0x30), i32(a + 0x34), i32(a + 0x1ec)))
+        end
+        -- The 5-1 boss "X x y hp cooldown" and its minis "N x y cooldown" (boss.md).
+        local boss = u32(board + 0x110)
+        if boss and boss ~= 0 then
+          gf:write(string.format("X %d %d %d %d\n", i32(boss + 0x30), i32(boss + 0x34), math.floor(f64(boss + 0x1f0) or 0), i32(boss + 0x200)))
+        end
+        for _, a in ipairs(vec_ptrs(u32(board + 0xbc))) do
+          gf:write(string.format("N %d %d %d\n", i32(a + 0x30), i32(a + 0x34), i32(a + 0x200)))
         end
         -- Bilaterus lead heads: "W x y health flip_clock" (alien-kind8.md#10).
         for _, w in ipairs(vec_ptrs(u32(board + 0xf4))) do
@@ -339,6 +350,12 @@ while captured < max_ticks and polls < max_ticks * 40 do
       local prof = u32(app + 0x8b8)
       if prof and prof ~= 0 then
         bclock = bclock .. string.format(',"owned":"%s"', hex_block(prof, 24))
+        -- Boss-fight profile fields (boss.md#5, #12): times beaten +0x50,
+        -- lost fights +0x54, game completed +0x59; board fight byte +0x4ee
+        -- and boss-defeated byte +0x4f4.
+        bclock = bclock .. string.format(',"beaten":%d,"boss_losses":%d,"completed":%d,"boss_fight":%d,"boss_defeated":%d',
+          i32(prof + 0x50), i32(prof + 0x54), readBytes(prof + 0x59, 1) or 0,
+          readBytes(board + 0x4ee, 1) or 0, readBytes(board + 0x4f4, 1) or 0)
       end
     end
     local board_json = "null"

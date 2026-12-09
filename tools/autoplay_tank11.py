@@ -112,6 +112,10 @@ BREEDER_BTN = (BTN_X[0] + 29, 33)
 WORM_DELAY = float(sys.argv[sys.argv.index("--worm-delay") + 1]) if "--worm-delay" in sys.argv else 0
 # ... or until its 1000-tick flip clock has wrapped N times (`--worm-flips N`).
 WORM_FLIPS = int(sys.argv[sys.argv.index("--worm-flips") + 1]) if "--worm-flips" in sys.argv else 0
+# 5-1 boss (`--boss`): shoot the boss's centre in bursts while it lives
+# (minis spawn there too), then buy the revealed $0 egg (boss.md#9, #12).
+# Nothing else: no feeding, no coins (tank 5 has no fish and no food).
+BOSS = "--boss" in sys.argv
 WORM_ZONES = [(15, 15), (15, 40), (15, 65), (40, 15), (65, 65), (65, 15), (65, 40), (40, 65), (40, 40)]
 
 
@@ -173,6 +177,10 @@ def read_state():
             st["oscars"].append(tuple(map(int, p[1:4])))
         elif p[0] == "A":
             st["aliens"].append(tuple(map(int, p[1:3])))
+        elif p[0] == "X" and len(p) >= 5:
+            st["boss"] = tuple(map(int, p[1:5]))
+        elif p[0] == "N" and len(p) >= 4:
+            st.setdefault("minis", []).append(tuple(map(int, p[1:4])))
         elif p[0] == "W" and len(p) >= 4:
             st["worms"].append(tuple(map(int, p[1:5])) if len(p) >= 5 else tuple(map(int, p[1:4])) + (0,))
         elif p[0] == "B" and len(p) >= 4:
@@ -282,6 +290,32 @@ def main():
             _, dx, dy, dw, dh = st["dialogs"][0]
             click(win, dx + dw // 2, dy + dh - 36 - 16)
             time.sleep(0.4)
+            continue
+        if BOSS:
+            if st["paused"]:
+                click(win, *RESUME)
+            elif "boss" in st:
+                # Minis first (they eat the pets; hittable once their
+                # 30-tick cooldown is out), then summoned aliens, else the
+                # boss's centre. A click on a mini also hits the boss when
+                # it lands in the boss's box.
+                minis = [m for m in st.get("minis", []) if m[2] <= 0]
+                if minis:
+                    tx, ty = minis[0][0] + 40, minis[0][1] + 40
+                elif st["aliens"]:
+                    tx, ty = st["aliens"][0][0] + 60, st["aliens"][0][1] + 60
+                else:
+                    tx, ty = st["boss"][0] + 80, st["boss"][1] + 80
+                w, ox, oy = win
+                subprocess.run(["xdotool", "mousemove", str(ox + min(max(tx, 10), 630)),
+                                str(oy + min(max(ty, 45), 470)), "click", "1"])
+                time.sleep(0.06)
+                continue
+            elif st["revealed"][11]:
+                click(win, *EGG_BTN)
+                print("boss: egg bought", flush=True)
+                time.sleep(1.0)
+            time.sleep(0.2)
             continue
         amp = [q for q in st.get("pets", []) if q[0] == 16 and q[3] >= q[4]]
         if st["worms"]:

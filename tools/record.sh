@@ -5,10 +5,11 @@
 #
 #   tools/record.sh launch T-L            backup saves, set level, launch -record; prints PID
 #   (CE MCP: open_process PID; then evaluate_lua with the capture, see docs)
-#   tools/record.sh go PID "ID ID.." [autoplay args...]
+#   tools/record.sh go PID "ID ID.."|- [autoplay args...]   (- = no pet screen, 5-1)
 #                                         in the background: Adventure, pick pets on the
 #                                         pet screen, Continue, autoplay; returns at once
 #   tools/record.sh quit                  Resume/Menu/Back/Leave, then Quit the game
+#                                         (HATCH=1: after a won 5-1, hatch -> credits -> menu)
 #   tools/record.sh save NAME             demo + capture into traces/, restore saves
 #
 # Env: MONEY=N, CD=N and KIND=N (wave kind) pushed 6 s after the level
@@ -52,10 +53,12 @@ go)
   (
     sleep 4; sudo rm -f /tmp/gpos
     click 465 90; sleep 3                     # Adventure -> pet screen
-    n=0
-    for id in $PETS; do read -r x y < <(pet_xy "$id"); click "$x" "$y"; sleep 0.7; n=$((n+1)); done
-    click 318 264; sleep 1.5                  # Continue
-    ((n < 3)) && click 243 271                # "Select more pets?" -> Yes
+    if [ "$PETS" != "-" ]; then               # "-": no pet screen (tank 5)
+      n=0
+      for id in $PETS; do read -r x y < <(pet_xy "$id"); click "$x" "$y"; sleep 0.7; n=$((n+1)); done
+      click 318 264; sleep 1.5                # Continue
+      ((n < 3)) && click 243 271              # "Select more pets?" -> Yes
+    fi
     python3 tools/autoplay_tank11.py /tmp/gpos "$@" >/tmp/auto.log 2>&1 &
     sleep 6
     args=()
@@ -70,7 +73,11 @@ go)
 quit)
   pkill -f '[a]utoplay_tank11' || true
   click 312 258; sleep 1.5                    # Resume / Game over Continue (harmless otherwise)
-  click 573 17; sleep 1.5; click 314 300; sleep 1.5; click 244 285; sleep 3
+  if [ "${HATCH:-}" = 1 ]; then               # 5-1 won: hatch screen -> credits -> main menu
+    click 320 457; sleep 4; click 546 459; sleep 4
+  else
+    click 573 17; sleep 1.5; click 314 300; sleep 1.5; click 244 285; sleep 3
+  fi
   click 556 426; sleep 2; click 244 258; sleep 8
   pgrep -f 'game.exe -changedir' >/dev/null && echo "game still running: screenshot it" || echo "game quit"
   ;;
