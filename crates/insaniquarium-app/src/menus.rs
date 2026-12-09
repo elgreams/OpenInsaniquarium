@@ -10,6 +10,7 @@ use sexy_core::data_dir::DataDir;
 use sexy_core::image::Rgba;
 
 use crate::assets::GameImages;
+use crate::saves::Notice;
 use crate::text::ImageFont;
 
 const W: u32 = 640;
@@ -83,8 +84,12 @@ impl Btn {
 /// What a menus layer shows; also its cache key.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Layer {
-    /// The main menu with one button hovered or pressed.
-    Menu { hot: Option<(MenuWidget, Btn)> },
+    /// The main menu with one button hovered or pressed, and who's
+    /// playing (none before NEW USER).
+    Menu {
+        hot: Option<(MenuWidget, Btn)>,
+        who: Option<Welcome>,
+    },
     /// "Stop the insanity?" over the menu; the hovered button (0 QUIT, 1
     /// CANCEL).
     QuitConfirm { hot: Option<(usize, Btn)> },
@@ -99,6 +104,92 @@ pub enum Layer {
     Paused(Btn),
     /// The preview's end card.
     PreviewEnd,
+    /// NEW USER with the name typed so far; hot = 0 OK, 1 CANCEL.
+    NewUser {
+        text: String,
+        hot: Option<(usize, Btn)>,
+    },
+    /// A one-button notice over NEW USER.
+    Notice { notice: Notice, hot: Btn },
+    /// WHO ARE YOU?: the rows, the highlighted one; hot = 0 OK, 1 CANCEL.
+    WhoAreYou {
+        rows: Vec<String>,
+        selected: usize,
+        hot: Option<(usize, Btn)>,
+    },
+}
+
+/// The current player as the menu shows them (`game-selector.md#profiles`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Welcome {
+    pub name: String,
+    /// WELCOME BACK once a level has been started, else WELCOME TO.
+    pub back: bool,
+    /// Adventure's label ([`adventure_label`]).
+    pub adventure: &'static str,
+    /// At 1-1 and the game not beaten: Adventure's "New to…" hint.
+    pub new_player: bool,
+    /// The mouse is over "If this is not you, click here."
+    pub link_over: bool,
+}
+
+/// Adventure's label (`0x0051eb70`): "Bonus Adventure" once the game is
+/// beaten, "Start Adventure" at 1-1, else "Adventure" (also with no
+/// profile).
+pub fn adventure_label(p: Option<&insaniquarium_sim::profile::Profile>) -> &'static str {
+    match p {
+        Some(p) if p.completed => "Bonus Adventure",
+        Some(p) if (p.tank, p.level) == (1, 1) => "Start Adventure",
+        _ => "Adventure",
+    }
+}
+
+/// The bubble's link (`HyperlinkWidget` at (0x61, 0x5a), `FONT_TINY`).
+pub const LINK_TEXT: &str = "If this is not you, click here.";
+const LINK_POS: (i32, i32) = (0x61, 0x5a);
+
+/// The profile dialogs' width (`0x00534740`, `0x00536450`).
+const PROFILE_W: i32 = 400;
+/// NEW USER's edit box height (a guess; `IMAGE_EDITBOX` is a 9-grid).
+const EDIT_H: i32 = 30;
+/// WHO ARE YOU? shows at most this many rows (no scrolling).
+pub const WHO_ROWS_MAX: usize = 10;
+
+/// A profile dialog's layout: where it goes, its size, and its parts
+/// relative to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DialogGeom {
+    pub pos: (i32, i32),
+    pub size: (i32, i32),
+    /// OK then CANCEL (one button for a notice).
+    pub buttons: Vec<Rect>,
+    pub edit: Option<Rect>,
+    pub rows: Vec<Rect>,
+}
+
+impl DialogGeom {
+    /// A part's rect in screen pixels.
+    pub fn screen(&self, (x, y, w, h): Rect) -> Rect {
+        (x + self.pos.0, y + self.pos.1, w, h)
+    }
+
+    /// The button under `p` (screen pixels).
+    pub fn button_at(&self, p: (i32, i32)) -> Option<usize> {
+        self.buttons.iter().position(|r| inside(self.screen(*r), p))
+    }
+
+    /// The row under `p` (screen pixels).
+    pub fn row_at(&self, p: (i32, i32)) -> Option<usize> {
+        self.rows.iter().position(|r| inside(self.screen(*r), p))
+    }
+}
+
+/// Which profile dialog to lay out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileDialog {
+    NewUser,
+    Notice(Notice),
+    WhoAreYou { rows: usize },
 }
 
 /// Fonts and images for the menus, and rendered layers by state.
@@ -109,6 +200,11 @@ pub struct MenuArt {
     f10: Option<ImageFont>,
     f12: Option<ImageFont>,
     hint: Option<ImageFont>,
+    /// `FONT_BLAMBOTPRO15` (the name), `FONT_TINY` (the link),
+    /// `FONT_LIDDIE12` (WHO ARE YOU?'s list).
+    name: Option<ImageFont>,
+    tiny: Option<ImageFont>,
+    list: Option<ImageFont>,
     cache: HashMap<Layer, (Arc<Rgba>, (i32, i32))>,
 }
 
@@ -130,6 +226,9 @@ impl MenuArt {
             f10: f("data/JungleFever10outline.txt"),
             f12: f("data/JungleFever12outline.txt"),
             hint: f("data/BlambotPro8.txt"),
+            name: f("data/BlambotPro15.txt"),
+            tiny: f("data/Pix118.txt"),
+            list: f("data/Liddie12.txt"),
             cache: HashMap::new(),
         }
     }
@@ -139,8 +238,30 @@ impl MenuArt {
         if let Some(v) = self.cache.get(l) {
             return Some(v.clone());
         }
+        if self.cache.len() > 256 {
+            // Typed names make new layers; don't keep them all.
+            self.cache.clear();
+        }
         let v = match l {
-            Layer::Menu { hot } => (self.render_menu(img, *hot)?, (0, 0)),
+            Layer::Menu { hot, who } => (self.render_menu(img, *hot, who.as_ref())?, (0, 0)),
+            Layer::NewUser { text, hot } => {
+                let g = self.profile_geom(img, ProfileDialog::NewUser)?;
+                (self.render_new_user(img, &g, text, *hot)?, g.pos)
+            }
+            Layer::Notice { notice, hot } => {
+                let (header, body) = notice.text();
+                let h = (*hot != Btn::Up).then_some((0, *hot));
+                let g = self.profile_geom(img, ProfileDialog::Notice(*notice))?;
+                (self.one_button_dialog(img, header, body, "OK", h)?, g.pos)
+            }
+            Layer::WhoAreYou {
+                rows,
+                selected,
+                hot,
+            } => {
+                let g = self.profile_geom(img, ProfileDialog::WhoAreYou { rows: rows.len() })?;
+                (self.render_who(img, &g, rows, *selected, *hot)?, g.pos)
+            }
             Layer::QuitConfirm { hot } => {
                 let (im, _) = self.two_button_dialog(
                     img,
@@ -194,14 +315,19 @@ impl MenuArt {
     /// `GameSelector::Draw`: the backdrop holds the mermaid, the panel and
     /// the purple pills; a hovered big button draws its over image, a
     /// pressed one its down image; small buttons are DialogButtons.
-    fn render_menu(&self, img: &GameImages, hot: Option<(MenuWidget, Btn)>) -> Option<Rgba> {
+    fn render_menu(
+        &self,
+        img: &GameImages,
+        hot: Option<(MenuWidget, Btn)>,
+        who: Option<&Welcome>,
+    ) -> Option<Rgba> {
         let (f15, f10, hint) = (self.f15.as_ref()?, self.f10.as_ref()?, self.hint.as_ref()?);
         let mut out = img.get("IMAGE_SELECTORSCREEN")?.clone();
         for (w, r) in MENU_WIDGETS {
             let state = hot.filter(|h| h.0 == w).map_or(Btn::Up, |h| h.1);
             let big = matches!(w, MenuWidget::Adventure | MenuWidget::VirtualTank);
             let label = match w {
-                MenuWidget::Adventure => "Start Adventure",
+                MenuWidget::Adventure => who.map_or("Adventure", |w| w.adventure),
                 MenuWidget::TimeTrial => "Time Trial",
                 MenuWidget::Challenge => "Challenge",
                 MenuWidget::VirtualTank => "Virtual Tank",
@@ -266,11 +392,14 @@ impl MenuArt {
                 f10.draw(&mut out, label.as_bytes(), lx, ly, colour);
             }
         }
-        // The speech bubble with the hovered mode's hint
-        // (`game-selector.md#drawing`); no profile, so no welcome.
+        // The speech bubble: the hovered mode's hint, else the welcome
+        // (`game-selector.md#drawing`).
         let text = hot.and_then(|(w, _)| match w {
-            MenuWidget::Adventure => {
+            MenuWidget::Adventure if who.is_none_or(|w| w.new_player) => {
                 Some("New to Insaniquarium? Click here to start your aquatic adventure!")
+            }
+            MenuWidget::Adventure => {
+                Some("Feed fish and fight aliens!\nClick here to continue\nyour adventure...")
             }
             MenuWidget::TimeTrial => Some("How much money can you earn before time runs out?"),
             MenuWidget::Challenge => Some("Can you fend off the increasingly difficult aliens?"),
@@ -288,7 +417,7 @@ impl MenuArt {
                 (0, 0, W as i32, H as i32),
             );
             let (rx, ry, rw, rh) = (64, 40, 214, 60);
-            let lines = hint.wrap(t, rw);
+            let lines: Vec<String> = t.split('\n').flat_map(|p| hint.wrap(p, rw)).collect();
             let lh = hint.line_spacing();
             let mut y = ry + (rh - lines.len() as i32 * lh) / 2 + hint.ascent();
             for l in &lines {
@@ -296,6 +425,178 @@ impl MenuArt {
                 hint.draw(&mut out, l.as_bytes(), x, y, [0, 0, 100]);
                 y += lh;
             }
+        } else if let (Some(w), Some(bubble)) = (who, img.get("IMAGE_SELECTORSPEECHBUBBLE")) {
+            self.draw_welcome(img, &mut out, bubble, w);
+        }
+        Some(out)
+    }
+
+    /// The welcome (`0x0051e280`): WELCOME BACK / WELCOME TO centred in
+    /// the bubble at y 0x21, the name in `FONT_BLAMBOTPRO15` centred with
+    /// its baseline at 0x4d, and the link under it.
+    fn draw_welcome(&self, img: &GameImages, out: &mut Rgba, bubble: &Rgba, w: &Welcome) {
+        let full = (0, 0, W as i32, H as i32);
+        out.blit(
+            bubble,
+            (0, 0, bubble.width as i32, bubble.height as i32),
+            (45, 20),
+            [255; 3],
+            full,
+        );
+        let centre = |width: i32| (250 - width) / 2 + 45;
+        let id = if w.back {
+            "IMAGE_WELCOMEBACK"
+        } else {
+            "IMAGE_WELCOMETO"
+        };
+        if let Some(t) = img.get(id) {
+            out.blit(
+                t,
+                (0, 0, t.width as i32, t.height as i32),
+                (centre(t.width as i32), 0x21),
+                [255; 3],
+                full,
+            );
+        }
+        if let Some(f) = &self.name {
+            let n = w.name.as_bytes();
+            f.draw(out, n, centre(f.width(n)), 0x4d, [0, 0, 100]);
+        }
+        if let (Some(f), Some(r)) = (&self.tiny, self.link_rect()) {
+            let colour = if w.link_over {
+                [100, 100, 0xdc]
+            } else {
+                [0, 0, 0x78]
+            };
+            let base = r.1 + f.ascent();
+            f.draw(out, LINK_TEXT.as_bytes(), r.0, base, colour);
+            fill(out, (r.0, base + 1, r.2, 1), colour);
+        }
+    }
+
+    /// The bubble link's rect (screen pixels).
+    pub fn link_rect(&self) -> Option<Rect> {
+        let f = self.tiny.as_ref()?;
+        Some((
+            LINK_POS.0,
+            LINK_POS.1,
+            f.width(LINK_TEXT.as_bytes()),
+            f.ascent() + 2,
+        ))
+    }
+
+    /// Where a profile dialog goes and its parts: NEW USER and WHO ARE
+    /// YOU? are 400 wide and centred; a notice is a standard one-button
+    /// dialog.
+    pub fn profile_geom(&self, img: &GameImages, d: ProfileDialog) -> Option<DialogGeom> {
+        let (left, top, right, bottom) = INSETS;
+        match d {
+            ProfileDialog::Notice(n) => {
+                let body = n.text().1;
+                let h = self.dialog_height(img, body, 0)?;
+                Some(DialogGeom {
+                    pos: (DIALOG_X, DIALOG_Y),
+                    size: (348, h),
+                    buttons: vec![(left, h - bottom - BTN_H, 348 - left - right, BTN_H)],
+                    edit: None,
+                    rows: Vec::new(),
+                })
+            }
+            ProfileDialog::NewUser => {
+                let h = self.dialog_height_w(img, PROFILE_W, NEW_USER_BODY, 13 + EDIT_H + 10)?;
+                let buttons = two_button_rects(PROFILE_W, h);
+                let ey = buttons[0].1 - 10 - EDIT_H;
+                Some(DialogGeom {
+                    pos: ((W as i32 - PROFILE_W) / 2, (H as i32 - h) / 2),
+                    size: (PROFILE_W, h),
+                    buttons: buttons.to_vec(),
+                    edit: Some((left + 20, ey, PROFILE_W - left - right - 40, EDIT_H)),
+                    rows: Vec::new(),
+                })
+            }
+            ProfileDialog::WhoAreYou { rows } => {
+                let (head, list) = (self.f15.as_ref()?, self.list.as_ref()?);
+                let lh = list.line_spacing() + 2;
+                let n = rows.min(WHO_ROWS_MAX) as i32;
+                let list_y = top + head.line_spacing() + 10;
+                let h = list_y + n * lh + 4 + 8 + 13 + BTN_H + bottom;
+                let inner = PROFILE_W - left - right;
+                Some(DialogGeom {
+                    pos: ((W as i32 - PROFILE_W) / 2, (H as i32 - h) / 2),
+                    size: (PROFILE_W, h),
+                    buttons: two_button_rects(PROFILE_W, h).to_vec(),
+                    edit: None,
+                    rows: (0..n)
+                        .map(|i| (left + 2, list_y + 2 + i * lh, inner - 4, lh))
+                        .collect(),
+                })
+            }
+        }
+    }
+
+    fn render_new_user(
+        &self,
+        img: &GameImages,
+        g: &DialogGeom,
+        text: &str,
+        hot: Option<(usize, Btn)>,
+    ) -> Option<Rgba> {
+        let (w, h) = g.size;
+        let mut out = self.panel(img, w, h, "NEW USER", NEW_USER_BODY)?;
+        let e = g.edit?;
+        if let Some(b) = img.get("IMAGE_EDITBOX") {
+            out.draw_image_box(b, e);
+        }
+        let f = self.f12.as_ref()?;
+        let t = text.as_bytes();
+        let x = e.0 + 8;
+        let base = e.1 + (e.3 + f.ascent()) / 2 - 2;
+        f.draw(&mut out, t, x, base, [255; 3]);
+        // The caret after the text.
+        fill(
+            &mut out,
+            (x + f.width(t) + 1, base - f.ascent() + 2, 2, f.ascent()),
+            [255; 3],
+        );
+        for (k, (r, label)) in g.buttons.iter().zip(["OK", "CANCEL"]).enumerate() {
+            let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
+            self.button(img, &mut out, *r, label, s)?;
+        }
+        Some(out)
+    }
+
+    fn render_who(
+        &self,
+        img: &GameImages,
+        g: &DialogGeom,
+        rows: &[String],
+        selected: usize,
+        hot: Option<(usize, Btn)>,
+    ) -> Option<Rgba> {
+        let (w, h) = g.size;
+        let mut out = self.panel(img, w, h, "WHO ARE YOU?", "")?;
+        let f = self.list.as_ref()?;
+        let (first, last) = (g.rows.first()?, g.rows.last()?);
+        let frame = (
+            first.0 - 2,
+            first.1 - 2,
+            first.2 + 4,
+            last.1 + last.3 - first.1 + 4,
+        );
+        fill(&mut out, frame, [0, 0, 0]);
+        for (i, (r, name)) in g.rows.iter().zip(rows).enumerate() {
+            let colour = if i == selected {
+                fill(&mut out, *r, [255, 255, 100]);
+                [0, 0, 0]
+            } else {
+                [255, 255, 255]
+            };
+            let base = r.1 + (r.3 + f.ascent()) / 2 - 1;
+            f.draw(&mut out, name.as_bytes(), r.0 + 4, base, colour);
+        }
+        for (k, (r, label)) in g.buttons.iter().zip(["OK", "CANCEL"]).enumerate() {
+            let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
+            self.button(img, &mut out, *r, label, s)?;
         }
         Some(out)
     }
@@ -346,10 +647,14 @@ impl MenuArt {
     }
 
     fn dialog_height(&self, img: &GameImages, body: &str, extra: i32) -> Option<i32> {
+        self.dialog_height_w(img, 348, body, extra)
+    }
+
+    fn dialog_height_w(&self, img: &GameImages, w: i32, body: &str, extra: i32) -> Option<i32> {
         let (head, f10) = (self.f15.as_ref()?, self.f10.as_ref()?);
         let panel = img.get("IMAGE_DIALOG")?;
         let (left, top, right, bottom) = INSETS;
-        let inner = 348 - left - right;
+        let inner = w - left - right;
         let pref = top
             + head.line_spacing()
             + 10
@@ -411,7 +716,7 @@ impl MenuArt {
     ) -> Option<(Rgba, [Rect; 2])> {
         let h = self.dialog_height(img, body, 13)?;
         let mut out = self.panel(img, 348, h, header, body)?;
-        let rects = two_button_rects(h);
+        let rects = two_button_rects(348, h);
         for (k, r) in rects.iter().enumerate() {
             let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
             self.button(img, &mut out, *r, labels[k], s)?;
@@ -423,7 +728,7 @@ impl MenuArt {
     /// LEAVE/CANCEL).
     pub fn two_button_screen_rects(&self, img: &GameImages, body: &str) -> Option<[Rect; 2]> {
         let h = self.dialog_height(img, body, 13)?;
-        Some(two_button_rects(h).map(|(x, y, w, hh)| (x + DIALOG_X, y + DIALOG_Y, w, hh)))
+        Some(two_button_rects(348, h).map(|(x, y, w, hh)| (x + DIALOG_X, y + DIALOG_Y, w, hh)))
     }
 
     /// Screen rect of a one-button dialog's button (Game Paused).
@@ -524,9 +829,9 @@ impl MenuArt {
     }
 }
 
-fn two_button_rects(h: i32) -> [Rect; 2] {
+fn two_button_rects(w: i32, h: i32) -> [Rect; 2] {
     let (left, _, right, bottom) = INSETS;
-    let inner = 348 - left - right;
+    let inner = w - left - right;
     let bw = (inner - 8) / 2;
     let by = h - bottom - BTN_H;
     [(left, by, bw, BTN_H), (left + bw + 8, by, bw, BTN_H)]
@@ -548,6 +853,17 @@ fn options_buttons() -> [(Rect, &'static str); 3] {
 /// Options' buttons in screen pixels: Help, Back to Main Menu, OK.
 pub fn options_screen_rects() -> [Rect; 3] {
     options_buttons().map(|((x, y, w, h), _)| (x + OPTIONS_POS.0, y + OPTIONS_POS.1, w, h))
+}
+
+const NEW_USER_BODY: &str = "\nPlease enter your name.";
+
+/// Fill a rect with an opaque colour, clipped to the image.
+fn fill(img: &mut Rgba, (x, y, w, h): Rect, [r, g, b]: [u8; 3]) {
+    for j in y.max(0)..(y + h).min(img.height as i32) {
+        for i in x.max(0)..(x + w).min(img.width as i32) {
+            img.pixels[(j as u32 * img.width + i as u32) as usize] = [r, g, b, 255];
+        }
+    }
 }
 
 pub const LEAVE_BODY: &str = "Do you want to return to the\nmain menu?\n\nYour game will be saved.";

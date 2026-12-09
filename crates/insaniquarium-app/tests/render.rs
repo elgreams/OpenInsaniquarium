@@ -60,3 +60,84 @@ fn renders_tank_1_2() {
         .unwrap();
     }
 }
+
+/// The menu's profile layers render, and their hit rects line up with
+/// what's drawn. `RENDER_OUT=1` writes them to `target/profile-*.png`.
+#[test]
+fn renders_profile_dialogs() {
+    use insaniquarium_app::menus::{Btn, Layer, MenuArt, ProfileDialog, Welcome};
+    use insaniquarium_app::saves::{CREATE_ROW, Notice};
+    let Some(data) = test_data_dir() else { return };
+    let src = std::fs::read_to_string(data.join("properties/resources.xml")).unwrap();
+    let manifest = Manifest::parse(&src).unwrap();
+    let images = GameImages::load(&data, &manifest).unwrap();
+    let mut art = MenuArt::load(&data);
+
+    let welcome = Welcome {
+        name: "Ann Bonny".into(),
+        back: true,
+        adventure: "Adventure",
+        new_player: false,
+        link_over: false,
+    };
+    let rows = vec![CREATE_ROW.to_owned(), "Ann Bonny".into(), "Bea".into()];
+    let layers = [
+        (
+            "menu",
+            Layer::Menu {
+                hot: None,
+                who: Some(welcome),
+            },
+        ),
+        (
+            "newuser",
+            Layer::NewUser {
+                text: "Ann".into(),
+                hot: Some((0, Btn::Over)),
+            },
+        ),
+        (
+            "notice",
+            Layer::Notice {
+                notice: Notice::NameConflict,
+                hot: Btn::Up,
+            },
+        ),
+        (
+            "who",
+            Layer::WhoAreYou {
+                rows: rows.clone(),
+                selected: 1,
+                hot: None,
+            },
+        ),
+    ];
+    for (name, l) in &layers {
+        let (img, (x, y)) = art.layer(&images, l).expect(name);
+        assert!(x >= 0 && y >= 0, "{name} on screen");
+        assert!(x + img.width as i32 <= 640 && y + img.height as i32 <= 480);
+        if std::env::var_os("RENDER_OUT").is_some() {
+            let out = format!(
+                "{}/../../target/profile-{name}.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            image::save_buffer(
+                out,
+                img.as_bytes(),
+                img.width,
+                img.height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .unwrap();
+        }
+    }
+    let g = art
+        .profile_geom(&images, ProfileDialog::WhoAreYou { rows: rows.len() })
+        .unwrap();
+    assert_eq!(g.rows.len(), 3);
+    let r = g.screen(g.rows[2]);
+    assert_eq!(g.row_at((r.0 + 5, r.1 + 2)), Some(2));
+    let ok = g.screen(g.buttons[0]);
+    assert_eq!(g.button_at((ok.0 + 5, ok.1 + 5)), Some(0));
+    assert!(art.link_rect().is_some());
+}

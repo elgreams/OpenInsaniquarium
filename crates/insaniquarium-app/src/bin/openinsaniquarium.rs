@@ -1,9 +1,12 @@
 //! OpenInsaniquarium: the game. Starts at the main menu; Adventure runs
 //! `insaniquarium-sim` at the original's 28 ms tick and draws its state
-//! (tank 1 in v0.1.0; progress lasts for the session).
+//! (tanks 1–3). Profiles are saved in our own format under the config dir
+//! (`insaniquarium_app::saves`); the first start imports the original's
+//! `userdata/*.dat` if it finds them.
 //!
-//! Usage: `cargo run --bin openinsaniquarium -- --data <install> [--level N] [--seed N] [--no-music] [--finish]`
-//! (`--finish` puts the last egg piece up for sale, to reach the hatch screen.)
+//! Usage: `cargo run --bin openinsaniquarium -- --data <install> [--import <userdata dir>] [--level N] [--seed N] [--no-music] [--finish]`
+//! (`--finish` puts the last egg piece up for sale, to reach the hatch
+//! screen; `--level` and `--finish` play an unsaved session profile.)
 //!
 //! What a frame shows comes from [`insaniquarium_app::scene`] (Bevy-free,
 //! with the draw rules and their specs). It is composited on the CPU by
@@ -21,12 +24,15 @@ use bevy::asset::RenderAssetUsages;
 use bevy::audio::AudioSource;
 use bevy::audio::{AddAudioSource, Volume};
 use bevy::image::Image;
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::{PrimaryWindow, WindowFocused};
 use insaniquarium_app::assets::{ALIEN_SONG, GameImages, TANK1_SONG, load_sound_bytes};
-use insaniquarium_app::menus::{self, Btn, Layer, MenuArt};
+use insaniquarium_app::menus::{self, Btn, Layer, MenuArt, ProfileDialog, Welcome};
 use insaniquarium_app::render::render;
+use insaniquarium_app::saves::{Dialog, Profiles, SaveDir, UserInput};
 use insaniquarium_app::scene::{self, Fonts, HATCH_CONTINUE};
 use insaniquarium_app::song::Song;
 use insaniquarium_sim::Board;
@@ -103,24 +109,33 @@ fn main() {
         });
     let mut global = MtRand::new(seed);
     let app_rng = MtRand::new(global.next_u31());
-    // Session-only progress (TODO(M4): profiles and saves). `--level N`
+    // The main menu first, with the saved profiles. `--level N` /
+    // `--finish` (dev) go straight in with an unsaved profile: `--level N`
     // starts at 1-N as if the earlier tank-1 levels were won; 6 means all
     // of tank 1 (five pets, so the pet screen comes first).
-    let level: i32 = arg("--level").and_then(|s| s.parse().ok()).unwrap_or(1);
-    let mut profile = Profile::default();
-    for l in 1..level.clamp(1, 6) {
-        profile.finish_level(1, l);
-    }
-    if profile.is_bonus_round() {
-        // TODO(spec): the bonus round; skip to the next tank.
-        profile.advance();
-    }
-    // The main menu first; `--level N` / `--finish` (dev) go straight in.
     let direct = arg("--level").is_some() || args.iter().any(|a| a == "--finish");
-    let mut game = if direct {
-        Game::new(profile, app_rng, global.clone())
+    let (profiles, mut game) = if direct {
+        let level: i32 = arg("--level").and_then(|s| s.parse().ok()).unwrap_or(1);
+        let mut profile = Profile::default();
+        for l in 1..level.clamp(1, 6) {
+            profile.finish_level(1, l);
+        }
+        if profile.is_bonus_round() {
+            profile.advance();
+        }
+        let game = Game::new(profile, app_rng, global.clone());
+        (Profiles::session("Player"), game)
+    } else if let Some(dir) = SaveDir::default_location() {
+        let candidates = insaniquarium_app::saves::original_userdata(
+            data.root(),
+            arg("--import").map(PathBuf::from),
+        );
+        dir.import_original(&candidates, &mut global);
+        let (profiles, profile) = Profiles::load(dir);
+        (profiles, Game::menu(profile.unwrap_or_default()))
     } else {
-        Game::menu(profile)
+        eprintln!("no config directory: progress won't be saved");
+        (Profiles::session("Player"), Game::menu(Profile::default()))
     };
     if args.iter().any(|a| a == "--finish") {
         // Dev shortcut: the last egg piece is up and affordable (buy it to
@@ -158,6 +173,8 @@ fn main() {
             hatch_sound: false,
             menu_inputs: Vec::new(),
             options_inputs: Vec::new(),
+            user_inputs: Vec::new(),
+            profiles,
             global,
         })
         .insert_resource(Menus(MenuArt::load(&data)))
@@ -173,7 +190,7 @@ fn main() {
         .insert_resource(songs)
         .insert_resource(Hud(Fonts::load(&data)))
         .add_systems(Startup, setup)
-        .add_systems(Update, (focus, mouse, draw, title).chain())
+        .add_systems(Update, (focus, keyboard, mouse, draw, title).chain())
         .add_systems(FixedUpdate, (step, play_sounds, play_music).chain())
         .run();
 }
@@ -193,6 +210,10 @@ struct Sim {
     hatch_sound: bool,
     menu_inputs: Vec<MenuInput>,
     options_inputs: Vec<OptionsInput>,
+    /// Input to the menu's profile dialogs.
+    user_inputs: Vec<UserInput>,
+    /// Who's playing and the profile files (`saves.rs`).
+    profiles: Profiles,
     /// The app's global stream; Adventure from the menu seeds a level's
     /// streams from it (the sim never reads the clock).
     global: MtRand,
@@ -308,6 +329,12 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, dump: Res<Du
 }
 
 fn step(mut sim: ResMut<Sim>, mut exit: MessageWriter<AppExit>) {
+    let s = &mut *sim;
+    for i in std::mem::take(&mut s.user_inputs) {
+        if let Some(p) = s.profiles.input(i, &s.game.profile, &mut s.global) {
+            s.game.set_profile(p);
+        }
+    }
     for i in std::mem::take(&mut sim.options_inputs) {
         sim.game.options_input(i);
     }
@@ -339,6 +366,47 @@ fn step(mut sim: ResMut<Sim>, mut exit: MessageWriter<AppExit>) {
                 MenuOut::Stay => {}
             }
         }
+    }
+    // The original saves the profile at these points
+    // (`save-format.md#when-the-profile-is-saved`).
+    let s = &mut *sim;
+    if s.game.take_save_request() {
+        s.profiles.save(&s.game.profile);
+    }
+}
+
+/// Typing into the profile dialogs: printable characters, Backspace,
+/// Enter (OK) and Escape (CANCEL).
+fn keyboard(mut keys: MessageReader<KeyboardInput>, mut sim: ResMut<Sim>) {
+    for k in keys.read() {
+        if k.state != ButtonState::Pressed
+            || sim.profiles.dialogs.is_empty()
+            || !matches!(sim.game.screen, Screen::Menu(_))
+        {
+            continue;
+        }
+        let input = match &k.logical_key {
+            Key::Enter => Some(UserInput::Ok),
+            Key::Escape => Some(UserInput::Cancel),
+            Key::Backspace => Some(UserInput::Backspace),
+            _ => k
+                .text
+                .as_ref()
+                .and_then(|t| t.chars().next())
+                .filter(|c| !c.is_control())
+                .map(UserInput::Char),
+        };
+        sim.user_inputs.extend(input);
+    }
+}
+
+fn profile_dialog(d: &Dialog, profiles: &Profiles) -> ProfileDialog {
+    match d {
+        Dialog::NewUser { .. } => ProfileDialog::NewUser,
+        Dialog::Notice(n) => ProfileDialog::Notice(*n),
+        Dialog::WhoAreYou { .. } => ProfileDialog::WhoAreYou {
+            rows: profiles.rows().len(),
+        },
     }
 }
 
@@ -451,7 +519,39 @@ fn mouse(
         |(rx, ry, rw, rh): menus::Rect| (rx..rx + rw).contains(&x) && (ry..ry + rh).contains(&y);
     // Buttons act on release over them (ButtonWidget).
     match &sim.game.screen {
+        Screen::Menu(_) if !sim.profiles.dialogs.is_empty() => {
+            // The topmost profile dialog takes the mouse: rows on press,
+            // buttons on release.
+            let top = sim.profiles.dialogs.last().unwrap();
+            let Some(g) = menus
+                .0
+                .profile_geom(&src.0, profile_dialog(top, &sim.profiles))
+            else {
+                return;
+            };
+            let mut input = None;
+            if buttons.just_pressed(MouseButton::Left) {
+                input = g.row_at((x, y)).map(UserInput::Row);
+            }
+            if released {
+                input = match g.button_at((x, y)) {
+                    Some(0) => Some(UserInput::Ok),
+                    Some(_) => Some(UserInput::Cancel),
+                    None => input,
+                };
+            }
+            sim.user_inputs.extend(input);
+            return;
+        }
         Screen::Menu(m) => {
+            if released
+                && !m.quit_confirm
+                && sim.profiles.current.is_some()
+                && menus.0.link_rect().is_some_and(on)
+            {
+                sim.user_inputs.push(UserInput::Link);
+                return;
+            }
             if released {
                 let input = if m.quit_confirm {
                     menus
@@ -695,7 +795,8 @@ fn menu_layers(
     let mut layers = Vec::new();
     match &sim.game.screen {
         Screen::Menu(m) => {
-            let hot = if m.quit_confirm {
+            let dialogs = &sim.profiles.dialogs;
+            let hot = if m.quit_confirm || !dialogs.is_empty() {
                 None
             } else {
                 c.and_then(menus::menu_widget_at).map(|w| {
@@ -703,10 +804,56 @@ fn menu_layers(
                     (w, Btn::of(r, c, cursor.down))
                 })
             };
-            layers.push(Layer::Menu { hot });
+            let p = &sim.game.profile;
+            let who = sim.profiles.current_name().map(|name| Welcome {
+                name: name.to_owned(),
+                back: p.levels_started > 0,
+                adventure: menus::adventure_label(Some(p)),
+                new_player: (p.tank, p.level) == (1, 1) && !p.completed,
+                link_over: hot.is_none()
+                    && dialogs.is_empty()
+                    && !m.quit_confirm
+                    && c.zip(menus.link_rect())
+                        .is_some_and(|((x, y), (rx, ry, rw, rh))| {
+                            (rx..rx + rw).contains(&x) && (ry..ry + rh).contains(&y)
+                        }),
+            });
+            layers.push(Layer::Menu { hot, who });
             if m.quit_confirm {
                 let r = menus.two_button_screen_rects(img, menus::QUIT_BODY);
                 layers.push(Layer::QuitConfirm { hot: hot2(r) });
+            }
+            for (i, d) in dialogs.iter().enumerate() {
+                let top = i + 1 == dialogs.len();
+                let hot = if top {
+                    menus
+                        .profile_geom(img, profile_dialog(d, &sim.profiles))
+                        .and_then(|g| {
+                            g.buttons.iter().enumerate().find_map(|(k, r)| {
+                                match Btn::of(g.screen(*r), c, cursor.down) {
+                                    Btn::Up => None,
+                                    b => Some((k, b)),
+                                }
+                            })
+                        })
+                } else {
+                    None
+                };
+                layers.push(match d {
+                    Dialog::NewUser { text } => Layer::NewUser {
+                        text: text.clone(),
+                        hot,
+                    },
+                    Dialog::Notice(n) => Layer::Notice {
+                        notice: *n,
+                        hot: hot.map_or(Btn::Up, |h| h.1),
+                    },
+                    Dialog::WhoAreYou { selected } => Layer::WhoAreYou {
+                        rows: sim.profiles.rows(),
+                        selected: *selected,
+                        hot,
+                    },
+                });
             }
         }
         Screen::PreviewEnd => layers.push(Layer::PreviewEnd),
