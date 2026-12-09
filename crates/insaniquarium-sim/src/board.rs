@@ -2147,8 +2147,9 @@ impl Board {
 
     /// Prey for a Bilaterus part, in the sim's list order (the original
     /// walks the master set in address order; alien-sylvester.md
-    /// Deviations): (list, index, widget x, y, size).
-    fn bilaterus_prey(&self) -> Vec<(u8, usize, i32, i32, i32)> {
+    /// Deviations): (list, index, widget x, y, half width, half height).
+    /// Pets are prey only while the boss is in (alien-kind8.md#5).
+    fn bilaterus_prey(&self) -> Vec<(u8, usize, i32, i32, i32, i32)> {
         let mut prey = Vec::new();
         let sheltered = |f: &Fish| self.shelter.is_some() && !f.is_carnivore() && f.stage < 2;
         let fish = [
@@ -2160,19 +2161,23 @@ impl Board {
         for (l, list) in fish.into_iter().enumerate() {
             for (i, f) in list.iter().enumerate() {
                 if !f.dead && !sheltered(f) {
-                    let size = if f.is_ultravore() { 160 } else { 80 };
-                    prey.push((l as u8, i, f.widget_x, f.widget_y, size));
+                    let (hw, hh) = f.half_size();
+                    prey.push((l as u8, i, f.widget_x, f.widget_y, hw, hh));
                 }
             }
         }
         for (i, s) in self.starcatchers.iter().enumerate() {
-            prey.push((4, i, s.widget_x, s.widget_y, 80));
+            prey.push((4, i, s.widget_x, s.widget_y, 40, 40));
         }
         for (i, b) in self.breeders.iter().enumerate() {
-            prey.push((5, i, b.widget_x, b.widget_y, 80));
+            prey.push((5, i, b.widget_x, b.widget_y, 40, 40));
         }
         for (i, g) in self.guppycrunchers.iter().enumerate() {
-            prey.push((6, i, g.widget_x, g.widget_y, 80));
+            prey.push((6, i, g.widget_x, g.widget_y, 40, 40));
+        }
+        for (i, p) in self.pet_prey().iter().enumerate() {
+            let (hw, hh) = p.half_size();
+            prey.push((7, i, p.widget_x, p.widget_y, hw, hh));
         }
         prey
     }
@@ -2180,8 +2185,8 @@ impl Board {
     /// A Bilaterus part eats prey `p` (alien-kind8.md#8): the eat hook
     /// (chomp, gore at the victim), then the victim's eaten hook (removed,
     /// no corpse).
-    fn bilaterus_eat(&mut self, p: (u8, usize, i32, i32, i32)) {
-        let (list, i, wx, wy, size) = p;
+    fn bilaterus_eat(&mut self, p: (u8, usize, i32, i32, i32, i32)) {
+        let (list, i, wx, wy, hw, hh) = p;
         if self.sample_ready(0x113, 3) {
             let chomp = if self.rng.next_range(3) == 0 {
                 Sound::Chomp2
@@ -2192,7 +2197,7 @@ impl Board {
         }
         // Gore (`app+0x882`, on by default). An Ultravore victim gets +55
         // on both axes (`0x004d5120`).
-        let off = if size == 160 { 55 } else { 15 };
+        let off = if (hw, hh) == (80, 80) { 55 } else { 15 };
         let n = self.rng.next_range(3) + 2;
         for _ in 0..n {
             let y = self.rng.next_range(20) as i32 + off + wy;
@@ -2222,8 +2227,11 @@ impl Board {
             5 => {
                 self.breeders.remove(i);
             }
-            _ => {
+            6 => {
                 self.guppycrunchers.remove(i);
+            }
+            _ => {
+                self.remove_pet_prey(i);
             }
         }
     }
@@ -4573,9 +4581,9 @@ impl crate::bilaterus::Tank for WormTank<'_> {
     fn nearest(&mut self, cx: i32, cy: i32) -> Option<(i32, i32)> {
         let mut best = 100_000_000;
         let mut found = None;
-        for (_, _, x, y, size) in self.b.bilaterus_prey() {
-            let dx = cx - (x + size / 2);
-            let dy = cy - (y + size / 2);
+        for (_, _, x, y, hw, hh) in self.b.bilaterus_prey() {
+            let dx = cx - (x + hw);
+            let dy = cy - (y + hh);
             let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
             if d < best {
                 best = d;
@@ -4591,9 +4599,9 @@ impl crate::bilaterus::Tank for WormTank<'_> {
             .b
             .bilaterus_prey()
             .into_iter()
-            .find(|&(_, _, x, y, size)| {
-                let lim = if size == 160 { 70 } else { 30 };
-                (cx - (x + size / 2)).abs() < lim && (cy - (y + size / 2)).abs() < lim
+            .find(|&(_, _, x, y, hw, hh)| {
+                let lim = if (hw, hh) == (80, 80) { 70 } else { 30 };
+                (cx - (x + hw)).abs() < lim && (cy - (y + hh)).abs() < lim
             });
         if let Some(p) = hit {
             self.b.bilaterus_eat(p);
