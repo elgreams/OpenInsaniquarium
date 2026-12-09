@@ -1470,6 +1470,53 @@ pub fn torn_snapshots(t: &Trace) -> Vec<u32> {
         .collect()
 }
 
+/// Snapshots in a [`by_board_clock`] trace whose Bilaterus was read before
+/// its update: the worm's own clock (`+0x170`, +1 per update) advanced less
+/// than the board clock since the previous snapshot. The read is torn; mask
+/// it (`tank_4_pets`, keyed tick 9074).
+pub fn torn_worms(t: &Trace) -> Vec<u32> {
+    let worm_clock = |s: &Snapshot| {
+        let w = raw_list(s, "bilaterus");
+        (w.len() == 1).then(|| rd_i32(&w[0], 0x170))
+    };
+    t.snapshots
+        .windows(2)
+        .filter(|w| {
+            worm_clock(&w[0])
+                .zip(worm_clock(&w[1]))
+                .is_some_and(|(a, b)| i64::from(b - a) < i64::from(w[1].tick - w[0].tick))
+        })
+        .map(|w| w[1].tick)
+        .collect()
+}
+
+/// Snapshots in a [`by_board_clock`] trace whose coins were read on the
+/// other side of an update from the board clock: a coin seen in both
+/// snapshots (same x) advanced its anim counter (`+0x16c`, +1 per update,
+/// wrapping at 80) by a different amount than the clock (`tank_4_pets`,
+/// keyed tick 7800).
+pub fn torn_coins(t: &Trace) -> Vec<u32> {
+    let coins = |s: &Snapshot| -> Vec<(u64, i32)> {
+        raw_list(s, "coin")
+            .iter()
+            .map(|b| (rd_f64(b, 0x158).to_bits(), rd_i32(b, 0x16c)))
+            .collect()
+    };
+    t.snapshots
+        .windows(2)
+        .filter(|w| {
+            let step = i64::from(w[1].tick - w[0].tick);
+            let (a, b) = (coins(&w[0]), coins(&w[1]));
+            b.iter().any(|&(x, anim)| {
+                a.iter()
+                    .find(|&&(px, _)| px == x)
+                    .is_some_and(|&(_, pa)| (i64::from(anim - pa) - step).rem_euclid(80) != 0)
+            })
+        })
+        .map(|w| w[1].tick)
+        .collect()
+}
+
 /// Re-key a window by the board clock (`+0x28`): snapshot tick =
 /// `start_tick + (clock − first clock)`. Drops snapshots that repeat a clock
 /// value (no update happened between reads) and leaves gaps where the
@@ -3290,6 +3337,23 @@ fn replay_resync_impl(
                     {
                         f.count_240 = c;
                     }
+                }
+            }
+        }
+        // An Ultravore's hunger pushed down by the recorder (`orig_mem.py
+        // ultra_hunger=N`, to make it starve for Angie): hunger only counts
+        // down by one, so a drop of more than 100 in a tick is the write.
+        if let Some(Value::Array(us)) = t
+            .snapshots
+            .iter()
+            .find(|s| s.tick == board.tick)
+            .and_then(|s| s.state.get("ultravores"))
+        {
+            for (f, u) in board.ultravores.iter_mut().zip(us) {
+                if let Some(h) = u.get("hunger").and_then(Value::as_i64)
+                    && i64::from(f.hunger) - h > 100
+                {
+                    f.hunger = h as i32;
                 }
             }
         }

@@ -66,7 +66,7 @@ Food updates **before** guppies (z-order: Food precedes Fish).
    - hunger == −200 (and `board+0x4c5` clear): "Fish are REALLY hungry!" plus sound
    - hunger == −400: "Fish are about to die of hunger!"
    - hunger ≤ −500: **die** (slot 88).
-5. If hunger < 500 and (no aliens, or the first alien isn't type 4): return the result of the **food chase** (slot 84). Otherwise return "not chasing".
+5. If hunger < 500 and (no aliens, or the first alien isn't type 4): return the result of the **food chase** (slot 84). Otherwise return "not chasing". "Aliens" here is `0x004da780` (alien list `+0xb8` or Bilaterus list `+0xf4` non-empty). With only a Bilaterus in, the alien list is empty and the code treats that like "first alien is type 4": **no food chase** (guppies `0x004f17d4`, Breeders `0x004f13cb`). `traced` (`tank_4_pets`, tick 9061).
 
 When this returns "chasing", `Fish::Update` skips the swim-mode state machine. Everything after it (timers, reroll, damping, clamps, integration) still runs.
 

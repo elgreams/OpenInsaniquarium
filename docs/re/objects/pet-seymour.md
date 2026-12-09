@@ -9,7 +9,7 @@ Same class, update and fields as Itchy (`pet-itchy.md`); only the id-10 differen
 - Reader of his presence: `Coin::Update` @ `0x004f5050`, pet counter **`board+0x16c`** (`board+0x144 + 4·10`) at `0x004f5120`, `0x004f514b`, `0x004f5375`, `0x004f53f7`. A byte scan of `.text` for `[reg + 0x16c]` loads off a board pointer (`app+0x730`) finds only these four.
 - Animation (slot 89) `0x004dfc50`, id-10 branch `0x004e00f9`; draw body `0x004f8610` case 10 → generic pet draw `0x004dfbb0` with `IMAGE_SEYMOUR`
 
-Confidence per section. `zoo_c_seymour_shrapnel_gumbo` (`tank1_1.rs`) replays 1-2 with Seymour, Shrapnel and Gumbo from the game's own demo (`zoo_c_01`, about 3,000 ticks: every coin fell at his slower rate) and compares the pets, guppies, coins, corpses, sounds and the app RNG every tick. Drawing, the Virtual Tank and fish lists not on tank 1 (Ultravores, Gekkos, Pentas, Grubbers, Breeders) stay `static`.
+Confidence per section. `zoo_c_seymour_shrapnel_gumbo` (`tank1_1.rs`) replays 1-2 with Seymour, Shrapnel and Gumbo from the game's own demo (`zoo_c_01`, about 3,000 ticks: every coin fell at his slower rate) and compares the pets, guppies, coins, corpses, sounds and the app RNG every tick. Drawing, the Virtual Tank and fish lists not on tank 1 (Gekkos, Pentas, Grubbers, Breeders) stay `static`. The Ultravore's kind-7 coins are `traced` (`tank_4_pets`).
 
 ## Fields used by id 10
 
@@ -51,7 +51,7 @@ So a silver or gold coin dropped at y ≈ 100 reaches the floor (370) in about 3
 
 No RNG.
 
-`traced` (`zoo_c_seymour_shrapnel_gumbo`).
+`traced` (`zoo_c_seymour_shrapnel_gumbo`). Kind 7 (the Ultravore's treasure chest) falls at 0.8 and rests 200 like the basic kinds: `traced` (`tank_4_pets`, which compares the kind-7 coins on 4-2 with Seymour in from tick 6542; the capture's own coins show the 0.8 fall and about 200 ticks on the floor).
 
 ## Animation (`0x004dfc50`), id 10
 

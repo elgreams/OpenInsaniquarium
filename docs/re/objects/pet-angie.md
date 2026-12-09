@@ -72,7 +72,7 @@ Walk `+0x98` in list order. A corpse is touched when `|(x + 40) − (d.wx + c)| 
 
 No RNG, no sound here.
 
-`traced` (`zoo_e_shrapnel_gash_angie`).
+`traced` (`zoo_e_shrapnel_gash_angie`; the kind-6 `c = 80` steering and `r = 60` touch box by `tank_4_pets`, Ultravore corpse touched before tick 8063).
 
 ## The revival (`DeadFish::Update` `0x004f64e0`)
 
@@ -86,11 +86,11 @@ The corpse's update (`fish-guppy.md#dead-fish`) has a branch for a counter in 0.
 |---|---|---|
 | 0..4 (guppy stages) | guppy, stage = kind | `0x00546fc0(wx, wy, kind, facing)` |
 | 5 | Oscar | `0x00544d80(wx, wy, facing)` |
-| 6 | Ultravore | `0x00544fe0(wx, wy, facing)` |
+| 6 | Ultravore | `0x00544fe0(wx, wy, facing)` — `traced` (`tank_4_pets`, tick 8063) |
 | 7 | Gekko (beetlemuncher) | `0x005451c0(wx, wy, facing)` |
 | 8 | Penta (starcatcher) | `0x00545360(wx)` (x only) |
 | 9 | Grubber (Guppycruncher) | `0x005454f0(wx)` (x only) — `traced` (`tank_3_angie_revivals`) |
-| 10..12 | Breeder, sub-kind = kind − 10 | `0x00547270(wx, wy, kind − 10, facing)` |
+| 10..12 | Breeder, sub-kind = kind − 10 | `0x00547270(wx, wy, kind − 10, facing)` → 4-arg Breeder ctor `0x004ee5c0` — `confirmed` (`tank4-2_pets_01`: a starved Breeder at capture tick 7580 is back at 7596), not under test (`tank_4_pets` takes the Breeders from the capture each tick) |
 
 The corpse's update returns right after.
 
@@ -129,5 +129,5 @@ Then, in additive mode with colourised images, `IMAGE_HALO` (`0x005e8c7c`, 10 ×
 ## Open questions
 
 - Whether the corpse's removal (slot 82) deletes the shadow it inherited from the dead fish, or the shadow lingers (the new fish gets its own).
-- Draw counts of the Oscar/Ultravore/Gekko/Penta/Breeder ctors on revival. The Grubber revival is now traced (`tank_3_angie_revivals`: Shrapnel bomb kills a Grubber, Angie revives it, fresh Grubber appears at the corpse's position).
+- Draw counts of the Oscar/Gekko/Penta/Breeder ctors on revival (the Ultravore's, 8 + shadow, is under `tank_4_pets`). The Grubber revival is now traced (`tank_3_angie_revivals`: Shrapnel bomb kills a Grubber, Angie revives it, fresh Grubber appears at the corpse's position).
 - The Gekko (beetlemuncher) re-creation function at `0x005451c0` is listed but not yet traced: needs a recording with Angie and a Beetlemuncher killed.

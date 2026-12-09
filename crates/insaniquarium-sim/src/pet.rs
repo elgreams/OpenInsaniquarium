@@ -192,7 +192,7 @@ impl Pet {
         has_aliens: bool,
         aliens: &[Alien],
         coins: &[Coin],
-        fish: &[(i32, i32)],
+        fish: &[(i32, i32, bool)],
         tank5: bool,
         rng: &mut MtRand,
         out: &mut PetOut,
@@ -450,7 +450,7 @@ impl Pet {
     fn update_rhubarb(
         &mut self,
         has_aliens: bool,
-        fish: &[(i32, i32)],
+        fish: &[(i32, i32, bool)],
         tank5: bool,
         rng: &mut MtRand,
         out: &mut PetOut,
@@ -467,7 +467,7 @@ impl Pet {
     fn steer_rhubarb(
         &mut self,
         has_aliens: bool,
-        fish: &[(i32, i32)],
+        fish: &[(i32, i32, bool)],
         rng: &mut MtRand,
         out: &mut PetOut,
     ) {
@@ -514,16 +514,25 @@ impl Pet {
     }
 
     /// The snap (`0x004ebc80` → `0x004e7270` / `0x004e7c30`, id 14).
-    fn snap(&mut self, has_aliens: bool, fish: &[(i32, i32)], rng: &mut MtRand, out: &mut PetOut) {
+    /// `fish` = widget x, y and "is an Ultravore" (160 px: its offsets and
+    /// boxes are doubled and its thresholds 40 px higher, pet-rhubarb.md#snap).
+    fn snap(
+        &mut self,
+        has_aliens: bool,
+        fish: &[(i32, i32, bool)],
+        rng: &mut MtRand,
+        out: &mut PetOut,
+    ) {
         let t = if has_aliens { 250 } else { 260 };
         let mut best = 100_000_000;
         let mut target = None;
-        for (i, &(fx, fy)) in fish.iter().enumerate() {
-            if fy <= t {
+        for (i, &(fx, fy, ultra)) in fish.iter().enumerate() {
+            let (half, lift) = if ultra { (80, 40) } else { (40, 0) };
+            if fy <= t - lift {
                 continue;
             }
-            let dx = (f64::from(fx + 40) - (self.x + 40.0)) as i32;
-            let dy = (f64::from(fy + 40) - (self.y + 40.0)) as i32;
+            let dx = (f64::from(fx + half) - (self.x + 40.0)) as i32;
+            let dy = (f64::from(fy + half) - (self.y + 40.0)) as i32;
             let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
             if d < best {
                 best = d;
@@ -545,9 +554,10 @@ impl Pet {
         }
         let s = if has_aliens { 260 } else { 270 };
         let cx = self.x + 40.0;
-        for (i, &(fx, fy)) in fish.iter().enumerate() {
-            let (fxf, low) = (f64::from(fx), fy > s);
-            if fxf < cx && cx < fxf + 80.0 && low && self.shell == 5 {
+        for (i, &(fx, fy, ultra)) in fish.iter().enumerate() {
+            let (w, lift) = if ultra { (160.0, 40) } else { (80.0, 0) };
+            let (fxf, low) = (f64::from(fx), fy > s - lift);
+            if fxf < cx && cx < fxf + w && low && self.shell == 5 {
                 let vy = if rng.next_u31() & 1 == 0 {
                     -20.0
                 } else {
@@ -555,7 +565,7 @@ impl Pet {
                 };
                 out.flings.push((i, vy));
             }
-            if fxf - 10.0 < cx && cx < fxf + 90.0 && low && self.shell == 0 {
+            if fxf - 10.0 < cx && cx < fxf + w + 10.0 && low && self.shell == 0 {
                 self.shell = 20;
             }
         }

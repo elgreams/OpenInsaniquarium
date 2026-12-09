@@ -1276,15 +1276,18 @@ impl Board {
     fn update_breeders(&mut self) {
         let mut i = 0;
         while i < self.breeders.len() {
-            let has_aliens = !self.aliens.is_empty();
-            let gus_first = self.aliens.first().is_some_and(|a| a.kind == 4);
+            // "An alien is in" counts the Bilaterus (`0x004da780`, and the
+            // spawn gate's `+0xb8`/`+0xf4`): Gumbo lures Breeders during a
+            // Bilaterus wave (`tank_4_pets`, tick 9049).
+            let has_aliens = self.aliens_in();
+            let food_blocked = self.food_blocked();
             let lure = self
                 .fish_pets
                 .iter()
                 .find(|f| f.kind == crate::fish::FishKind::Gumbo)
                 .map(|f| (f.widget_x, f.widget_y));
             let out =
-                self.breeders[i].update(has_aliens, gus_first, lure, &self.foods, &mut self.rng);
+                self.breeders[i].update(has_aliens, food_blocked, lure, &self.foods, &mut self.rng);
             if let Some(fi) = out.ate_food {
                 if self.sample_ready(0x138, 3) {
                     let s = Sound::slurp(self.rng.next_range(5));
@@ -1967,6 +1970,16 @@ impl Board {
     /// "An alien is in" (`0x004da780`): `+0xb8` or `+0xf4` non-empty.
     fn aliens_in(&self) -> bool {
         !self.aliens.is_empty() || !self.bilaterus.is_empty()
+    }
+
+    /// Fish leave the food alone while an alien is in and the alien list
+    /// (`+0xb8`) is either empty (only a Bilaterus) or led by Gus
+    /// (`0x004f17d4` guppies, `0x004f13aa` breeders; food.md step 5).
+    fn food_blocked(&self) -> bool {
+        match self.aliens.first() {
+            Some(a) => a.kind == 4,
+            None => !self.bilaterus.is_empty(),
+        }
     }
 
     /// The alien pass (`+0xb8`): in z-order after the fish, or right
@@ -3398,9 +3411,9 @@ impl Board {
         let x = self.rng.next_range(520) as i32 + 20;
         let y = self.rng.next_range(265) as i32 + 105;
         let mut f = Fish::new_ultravore(x, y, &mut self.rng); // 8 draws
-        // Splash-in: vy from r%5+25 (25..29), vx 40.0 const, start y=40.
+        // Splash-in: vy from r%5+25 (25..29), start y=40 (+0x160, the
+        // 40.0 constant); vx keeps the ctor's value (traced, tank_4_pets).
         f.vy = f64::from(self.rng.next_range(5) + 25);
-        f.vx = 40.0;
         f.y = 40.0;
         f.widget_y = 40;
         f.vy_damp_timer = self.rng.next_range(10) as i32 + 45;
@@ -3629,13 +3642,24 @@ impl Board {
     /// One pet's update and what it asks the board to do.
     fn update_pet(&mut self, i: usize) {
         let mut out = PetOut::default();
-        let fish: Vec<(i32, i32)> = if self.pets[i].id == crate::pet::RHUBARB {
+        // Rhubarb's lists in scan order (pet-rhubarb.md#snap): guppies,
+        // carnivores, Gekkos, breeders, Ultravores.
+        let fish: Vec<(i32, i32, bool)> = if self.pets[i].id == crate::pet::RHUBARB {
             self.guppies
                 .iter()
                 .chain(&self.carnivores)
                 .chain(&self.beetlemunchers)
-                .chain(&self.ultravores)
-                .map(|f| (f.widget_x, f.widget_y))
+                .map(|f| (f.widget_x, f.widget_y, false))
+                .chain(
+                    self.breeders
+                        .iter()
+                        .map(|b| (b.widget_x, b.widget_y, false)),
+                )
+                .chain(
+                    self.ultravores
+                        .iter()
+                        .map(|f| (f.widget_x, f.widget_y, true)),
+                )
                 .collect()
         } else {
             Vec::new()
@@ -3653,7 +3677,15 @@ impl Board {
         let ng = self.guppies.len();
         let nc = self.carnivores.len();
         let nb = self.beetlemunchers.len();
+        let nr = self.breeders.len();
         for &(f, vy) in &out.flings {
+            if (ng + nc + nb..ng + nc + nb + nr).contains(&f) {
+                // Breeders: vy and their own damp timer (`+0x1d8`).
+                let b = &mut self.breeders[f - ng - nc - nb];
+                b.vy = vy;
+                b.damp_timer = 50;
+                continue;
+            }
             let fish = if f < ng {
                 &mut self.guppies[f]
             } else if f < ng + nc {
@@ -3661,7 +3693,7 @@ impl Board {
             } else if f < ng + nc + nb {
                 &mut self.beetlemunchers[f - ng - nc]
             } else {
-                &mut self.ultravores[f - ng - nc - nb]
+                &mut self.ultravores[f - ng - nc - nb - nr]
             };
             fish.vy = vy;
             fish.vy_damp_timer = 50;
@@ -3694,11 +3726,12 @@ impl Board {
     fn update_newborns(&mut self, born: &[usize]) {
         let env = FishEnv {
             paused: self.paused,
-            // `0x004da780`: the alien lists only. Missiles still flying after
-            // the last alien died don't count (alien-kind5.md#8); the
-            // end-of-wave flag `has_aliens` waits for them.
-            has_aliens: !self.aliens.is_empty(),
-            gus_first: self.aliens.first().is_some_and(|a| a.kind == 4),
+            // `0x004da780`: the alien lists only (`+0xb8` and the Bilaterus
+            // `+0xf4`, `tank_4_pets`). Missiles still flying after the last
+            // alien died don't count (alien-kind5.md#8); the end-of-wave
+            // flag `has_aliens` waits for them.
+            has_aliens: self.aliens_in(),
+            food_blocked: self.food_blocked(),
         };
         let mut stage_ups = Vec::new();
         let mut new_dead = Vec::new();
@@ -3953,11 +3986,12 @@ impl Board {
         self.money = (self.money + potion_money).min(9_999_999);
         let env = FishEnv {
             paused: self.paused,
-            // `0x004da780`: the alien lists only. Missiles still flying after
-            // the last alien died don't count (alien-kind5.md#8); the
-            // end-of-wave flag `has_aliens` waits for them.
-            has_aliens: !self.aliens.is_empty(),
-            gus_first: self.aliens.first().is_some_and(|a| a.kind == 4),
+            // `0x004da780`: the alien lists only (`+0xb8` and the Bilaterus
+            // `+0xf4`, `tank_4_pets`). Missiles still flying after the last
+            // alien died don't count (alien-kind5.md#8); the end-of-wave
+            // flag `has_aliens` waits for them.
+            has_aliens: self.aliens_in(),
+            food_blocked: self.food_blocked(),
         };
         let mut stage_ups = Vec::new();
         let mut new_dead = Vec::new();

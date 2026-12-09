@@ -1382,6 +1382,17 @@ fn tank_4_5() {
     }
 }
 
+/// Tank 4-2 pet zoo (`tank4-2_pets_01`): Seymour, Gumbo, Rhubarb, Angie;
+/// breeders, a carnivore and an Ultravore bought. A Breeder and the
+/// Ultravore starve and Angie revives them; a Bilaterus wave comes last
+/// (Gumbo's lantern with Breeders in the tank). tank4-plan.md step 8.
+#[test]
+fn tank_4_pets() {
+    if captured("tank4-2_pets_01") {
+        replay_level_tank("tank4-2_pets_01", 4, 2);
+    }
+}
+
 /// Level 5-1 (`tank5-1_boss_01`): all 18 pets, no fish. The boss arrives
 /// at clock 300; autoplay shoots the minis, the summoned aliens and the
 /// boss until it dies (clock 3346), then buys the $0 egg (boss.md).
@@ -1412,6 +1423,7 @@ fn needs_global(name: &str) -> bool {
         // Debris rows are global draws; the board's bubbles (unmodelled)
         // also draw on it.
         || name.contains("bilaterus")
+        || name.starts_with("tank4-2_pets")
 }
 
 /// Captures whose replay needs per-tick app-stream re-sync (unmodelled
@@ -1625,6 +1637,13 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
         inferred_clicks(&t)
     };
     inferred.dirty.extend(harness::replay::after_gaps(&t));
+    inferred.dirty.extend(harness::replay::torn_worms(&t));
+    // The pets zoo compares the Ultravore's coins: skip them on torn reads.
+    let torn_coins: std::collections::BTreeSet<u32> = if name.starts_with("tank4-2_pets") {
+        harness::replay::torn_coins(&t).into_iter().collect()
+    } else {
+        Default::default()
+    };
     // A debris tick caught mid-frame (dirty) gets its click, and the
     // spark's stale-field draw, replayed one tick later: re-sync there.
     let resync: std::collections::BTreeMap<u32, _> = debris
@@ -1675,7 +1694,16 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
     let expected = if !app_resync.is_empty() {
         let mask = |s: &mut harness::trace::Snapshot| {
             s.state.remove("sounds");
-            s.state.remove("coins");
+            // The pets zoo keeps the Ultravore's coins (kind 7, falling
+            // under Seymour): the Ultravore is compared, the other coins'
+            // droppers drift (pet-seymour.md#effect-on-coins).
+            if name.starts_with("tank4-2_pets") && !torn_coins.contains(&s.tick) {
+                if let Some(c) = s.state.get_mut("coins").and_then(|v| v.as_array_mut()) {
+                    c.retain(|c| c["kind"] == 7);
+                }
+            } else {
+                s.state.remove("coins");
+            }
             s.state.remove("counts");
             s.state.remove("pearls");
             // Food drops involve an app-stream draw for the motion

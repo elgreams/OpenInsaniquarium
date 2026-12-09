@@ -87,7 +87,7 @@ Fields `+0x1bc`..`+0x1d0` are unidentified; they may include spawn interval and 
 The re-creation function at `0x00547270` (Angie revival, `pet-angie.md`) shows:
 
 1. Allocate `0x1e0` bytes.
-2. `Sexy::Breeder::Breeder(this, x, y, stage, facing)` — 5 parameters.
+2. `Sexy::Breeder::Breeder(this, x, y, stage, facing)` — the 4-argument ctor `0x004ee5c0` (called at `0x005472c2`; an earlier reading named the 5-param `0x004ee530`, which is the shop's).
 3. `AddGameObject(obj, 1)` → appended to `+0xc0`.
 4. Shadow `0x00544800`: type `0x0a` → shadow kind **0** (`board.md#shadows`). `Shadow::Shadow` draws **once** (`shadow y = 410 + r % 5`).
 5. `RebuildZOrder`.
@@ -253,8 +253,11 @@ Missile volleys of kinds 5 (Destructor) and 6 target Breeders too: `PickTarget` 
 - **Rhubarb** (`pet-rhubarb.md`): walks `board+0xc0`, centre `wx + 40` / `wy + 40`. Fling sets vy to −20 or −30 (1 app draw) and damp timer `+0x1d8` to 50.
 - **Zorf** (`pet-zorf.md`): checks the breeder list for hunger `+0x9c < 300`, same as guppies.
 - **Shrapnel** (`pet-shrapnel.md`): bomb kill list includes `+0xc0` Breeders.
-- **Angie** (`pet-angie.md`): revives via `0x00547270(wx, wy, kind − 10, facing)`. Dead fish kinds 10/11/12 → Breeder stages 0/1/2.
-- **Gumbo** (`pet-gumbo.md`): whether `board+0x174` (the lure flag) affects Breeders is unknown. The Breeder is not a Fish and doesn't have `+0x229`.
+- **Angie** (`pet-angie.md`): revives via `0x00547270(wx, wy, kind − 10, facing)` → 4-arg ctor `0x004ee5c0`. Dead fish kinds 10/11/12 → Breeder stages 0/1/2. `confirmed` (`tank4-2_pets_01`: a starved Breeder at capture tick 7580 is back at 7596); not under test, since `tank_4_pets` takes the Breeders from the capture each tick.
+- **Gumbo** (`pet-gumbo.md`): Breeders **are lured**, by their own branch in the Breeder update (`0x004f4376`..`0x004f47b6`), not `Fish::Update`'s. After the hunger/food step (`0x004f1340`) returns false (not chasing food), if an alien or Bilaterus is in (`0x004da780`) and `board+0x174 ≠ 0`: take the first pet in `+0xb4` with id 12, and steer with the guppy's lure rule (centre `(x + 40, y + 40)`, same bands, steps and caps), then `vy = 0` if widget y ≤ ceiling `+0x198` and `vy < 0`, speed bucket `+0x1c0 += 1` while below 5, and jump to the timers (`0x004f4c5d`), skipping the swim modes.
+- **Alien gates count the Bilaterus.** The hunger countdown, the guppy-spawn counter (`+0xb8`/`+0xf4` at `0x004f4cd9`) and the lure all treat a Bilaterus as an alien. With a Bilaterus in and no `+0xb8` alien, the food step returns without chasing (`0x004f13cb`: an empty alien list counts like Gus first).
+
+  `traced` for the gates (`tank_4_pets`: on the ticks the capture missed during the Bilaterus wave, 9049 and 9056 keyed, the sim's own Breeder update feeds the worm's prey choice; running swim modes or a food chase there diverges the worm by the next tick). The lure's steering constants are `static`: in that wave the Breeders sat at the vx/vy caps, so no step fired.
 - **Seymour** (`pet-seymour.md`): whether his slow-fall rate applies to coins produced by Breeders is `static`.
 - **Wadsworth** (`pet-wadsworth.md`): shelter only protects stage 0/1 guppies, not Breeders.
 - **Walter** (`pet-walter.md`): Breeders (type `0x0a`) are not in the punch target list.

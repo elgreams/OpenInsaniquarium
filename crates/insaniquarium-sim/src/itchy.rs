@@ -1446,7 +1446,9 @@ impl Fish {
         if self.mode_timer >= 5 {
             self.mode_timer = 0;
             let c = &ctx.corpses[t];
-            let (tx, ty) = (f64::from(c.widget_x + 40), f64::from(c.widget_y + 40));
+            // A 160-px Ultravore corpse (kind 6) is aimed at by its centre.
+            let half = if c.kind == 6 { 80 } else { 40 };
+            let (tx, ty) = (f64::from(c.widget_x + half), f64::from(c.widget_y + half));
             let mut step_x = |hi: bool, lo: bool, v: f64| -> bool {
                 if hi {
                     if self.vx > -3.0 {
@@ -1486,10 +1488,12 @@ impl Fish {
         }
         // Attack (`0x004fe740`, id 0x12): the first fresh corpse touched.
         let (px, py) = (self.x + 40.0, self.y + 40.0);
+        // Kind 6 (Ultravore): centre +80, reach 60.
         if let Some(i) = ctx.corpses.iter().position(|c| {
+            let (half, r) = if c.kind == 6 { (80, 60.0) } else { (40, 30.0) };
             c.life > 95
-                && (px - f64::from(c.widget_x + 40)).abs() < 30.0
-                && (py - f64::from(c.widget_y + 40)).abs() < 30.0
+                && (px - f64::from(c.widget_x + half)).abs() < r
+                && (py - f64::from(c.widget_y + half)).abs() < r
         }) {
             out.revive = Some(i);
         }

@@ -97,7 +97,7 @@ Called from shop slot 9 (`shop-bar.md`). Decoded from the binary:
 2. **R2:** `y = r % 265 + 105`.
 3. `new(0x230) Ultra::Ultra(x, y)` → 2-param ctor (**8 draws**: R3–R8 above).
 4. **R9:** `vy = (double)(r % 5 + 25)` → stored at `+0x170` (25..29, splash-in velocity).
-5. `+0x160` (vx) = 40.0 (constant, no RNG).
+5. `+0x160` (**y**, not vx) = 40.0 (constant, no RNG). vx (`+0x168`) is not written: it keeps the constructor's value (`traced`, `tank_4_pets`: vx 1.0 on the purchase tick; an earlier reading took `+0x160` as vx).
 6. `+0x34` (widget y) = **40** (splash-in start y).
 7. **R10:** damp timer `+0x208 = r % 10 + 45` (45..54).
 8. `Board::AddGameObject(obj, 1)` → appended to `+0xd4`.
@@ -146,20 +146,20 @@ The prey-chase slot (84, `0x004da260`) steers toward the nearest eligible Oscar.
 
 Tests whether the Ultra overlaps its target. Two paths depending on whether prey is currently assigned (`+0x11c`).
 
-**No-prey path** — scans `board+0xa4` (Oscar list) using double-precision positions (`+0x158` x, `+0x160` y):
+**No-prey path** — scans `board+0xa4` (Oscar list). The Ultra's point is `(ux, uy) = (x + 80, y + 90)` (its `+0x158`/`+0x160` doubles); each carnivore is tested with its **widget** `(cx, cy)`:
 
-| Box | x range | y range | Size | On match |
-|---|---|---|---|---|
-| Inner (eat) | `pos_x − 40` to `pos_x + 120` | `pos_y + 10` to `pos_y + 90` | 160 × 80 | slot 77 (Eat) + slot 87 (remove); approach timer `+0x1c8 = 8` |
-| Outer (approach) | `pos_x − 70` to `pos_x + 150` | `pos_y − 10` to `pos_y + 110` | 220 × 120 | approach timer `+0x1c8 = 20` (only when `+0x1c8 == 0`) |
+| Box | x test | y test | On match |
+|---|---|---|---|
+| Inner (eat) | `cx − 40 < ux < cx + 120` | `cy < uy < cy + 80` | slot 77 (Eat) + slot 87 (remove); eat timer `+0x1c8 = 8` if it was 0 |
+| Outer (approach) | `cx − 70 < ux < cx + 150` | `cy − 20 < uy < cy + 100` | eat timer `+0x1c8 = 20` (only when `+0x1c8 == 0`) |
 
-The inner box is checked first; the outer box is only tested when the approach timer `+0x1c8` is already 0.
+The inner box is checked first; the outer box is only tested when the eat timer `+0x1c8` is 0. `traced` (`tank_4_pets`, tick 6630: the eat timer starts on the tick the Ultravore's point enters the outer box; an earlier reading had the boxes around the Ultra's own position).
 
 **Prey-exists path** — computes the Ultra's centre as `(wx + 80, wy + 100)` (top-left + half-width, top-left + half-height + 20), then calls the shared collision function at `0x004ea2a0` (same function Oscar uses, `carnivore.md`). The centre formula is generic: `(wx + width/2, wy + height/2 + 20)` — Oscar (80×80) gets `(wx+40, wy+60)`, Ultra (160×160) gets `(wx+80, wy+100)`. Return value 1 (tight hit) sets `+0x1c8 = 8`; return value 2 (loose hit) sets `+0x1c8 = 20`.
 
 Double constants used: `[0x596740]` = 80.0 (half Ultra width), `[0x5972b8]` = 90.0 (half-height + 10, y-centre offset for bite area).
 
-`static` (from binary analysis of `0x004ecbf0`: the two box computations using double-precision arithmetic and the constants at `0x596740` and `0x5972b8`; the shared collision call to `0x004ea2a0`; approach timer field `+0x1c8` and its values 8/20 from the MOV instructions).
+No-prey path `traced` (above); prey-exists path `static` (from binary analysis of `0x004ecbf0`: the two box computations using double-precision arithmetic and the constants at `0x596740` and `0x5972b8`; the shared collision call to `0x004ea2a0`; approach timer field `+0x1c8` and its values 8/20 from the MOV instructions).
 
 ### Eat
 
@@ -235,12 +235,12 @@ Missiles (`004fc070.c`) walk `board+0xd4` (Ultravores) with the 160×160 hitbox 
 
 - **Aliens**: always prey (types 5–10). Eat box 70/85 half-extents (wider than standard). Hunger frozen with aliens present.
 - **Destructor missiles** (`alien-kind5.md`): target the farthest fish including Ultravores. The targeting uses wide bands: `tx + 200`, `tx − 40`, centre `tx + 120` (from the 160-px widget). The hit box is `tx + 8 < p < tx + 140`, `ty + 4 < q < ty + 140`.
-- **Rhubarb** (`pet-rhubarb.md`): walks `board+0xd4`, centre `wx + 80` / `wy + 80`. Fling sets vy to −20 or −30 (1 app draw) and damp timer `+0x208` to 50.
+- **Rhubarb** (`pet-rhubarb.md`): walks `board+0xd4` after the guppies, carnivores and Breeders, centre `wx + 80` / `wy + 80`. Fling sets vy to −20 or −30 (1 app draw) and damp timer `+0x208` to 50. `traced` (`tank_4_pets`, fling at tick 6495).
 - **Shrapnel** (`pet-shrapnel.md`): bomb kill list includes `+0xd4` Ultravores.
-- **Angie** (`pet-angie.md`): revives via `0x00544fe0(wx, wy, facing)` → 3-param ctor at `0x004f0310`. Dead fish kind 6 → Ultravore. The corpse centre for Angie targeting uses `wx + 40` (not `wx + 80`) and the steering centre is `wx + 80` for kind-6 corpses.
+- **Angie** (`pet-angie.md`): revives via `0x00544fe0(wx, wy, facing)` → 3-param ctor at `0x004f0310`. Dead fish kind 6 → Ultravore. Angie steers to the corpse's `widget + 80` and touches it within 60 px of that point (`pet-angie.md`). `traced` (`tank_4_pets`, revival at tick 8063).
 - **Walter** (`pet-walter.md`): Ultravores (type `0x06`) are in the punch target list (pushed with timer 50, vy ±15/±10, coin clock reset).
-- **Gumbo** (`pet-gumbo.md`): whether `board+0x174` (the lure flag) affects Ultravores is unknown (`+0x229` = 0 means they check the flag in `Fish::Update` — same as Oscar, so Gumbo's lure **does** steer them).
-- **Seymour** (`pet-seymour.md`): whether his slow-fall rate applies to Ultravore coins is `static`.
+- **Gumbo** (`pet-gumbo.md`): **not lured**. The `Fish::Update` lure branch needs the fish's `+0x229` byte, and `Ultra::Init` (`0x004d9f07`) writes it 0. `static`: no capture has an Ultravore in the tank during a wave (`tank4-2_pets_01` has Gumbo and an Ultravore, but the Ultravore had starved before the Bilaterus came).
+- **Seymour** (`pet-seymour.md`): his slow fall applies to the Ultravore's kind-7 coins (0.8 per tick, 200 ticks on the floor). `traced` (`tank_4_pets`).
 - **Wadsworth** (`pet-wadsworth.md`): shelter only protects stage 0/1 guppies, not Ultravores.
 - **Food**: Ultravores never look at the food list (find-prey scans `+0xa4` only).
 - **Clicks**: mouse-invisible (`+0x55` = 0 from `Ultra::Init`), same as Oscar.

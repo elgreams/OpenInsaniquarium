@@ -215,7 +215,7 @@ impl Breeder {
     pub fn update(
         &mut self,
         has_aliens: bool,
-        gus_first: bool,
+        food_blocked: bool,
         lure: Option<(i32, i32)>,
         foods: &[Food],
         rng: &mut MtRand,
@@ -258,7 +258,9 @@ impl Breeder {
         // Food chase or swim modes (mutually exclusive, like guppy).
         // With Gus first in the alien list, breeders leave food to him
         // (`0x004f13e5`, same gate as guppies). `traced` (tank4-1_full_01).
-        let chasing = if self.hunger < 500 && !gus_first {
+        // With only a Bilaterus in, no chase either (`0x004f13cb`: empty
+        // `+0xb8`). `traced` (tank_4_pets).
+        let chasing = if self.hunger < 500 && !food_blocked {
             self.chase_food(foods, &mut out)
         } else {
             false

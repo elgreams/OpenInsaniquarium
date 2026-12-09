@@ -213,8 +213,9 @@ pub struct FishEnv {
     pub paused: bool,
     /// Any alien on the board (`board+0xb8` or `+0xf4` non-empty).
     pub has_aliens: bool,
-    /// The first alien is Gus (kind 4).
-    pub gus_first: bool,
+    /// No food chase: an alien is in and the first is Gus (kind 4), or only
+    /// a Bilaterus is in (`Board::food_blocked`).
+    pub food_blocked: bool,
 }
 
 /// Board state a guppy update reads and writes.
@@ -667,9 +668,9 @@ impl Fish {
                 return false;
             }
         }
-        // With Gus (kind 4) first in the alien list, guppies leave the
-        // food to him (`0x004f1816`, food.md step 5).
-        if self.hunger < 500 && !env.gus_first {
+        // With Gus (kind 4) first in the alien list, or only a Bilaterus
+        // in, guppies leave the food (`0x004f17d4`, food.md step 5).
+        if self.hunger < 500 && !env.food_blocked {
             return self.chase_food(w);
         }
         false
@@ -1005,13 +1006,11 @@ impl Fish {
                 continue;
             }
             let (cx, cy) = (f64::from(c.widget_x), f64::from(c.widget_y));
-            // Inner (eat) box: pos_x − 40 to pos_x + 120, pos_y + 10 to
-            // pos_y + 90 (160 × 80).
-            if self.x - 40.0 < cx + 40.0
-                && cx + 40.0 < self.x + 120.0
-                && self.y + 10.0 < cy + 40.0
-                && cy + 40.0 < self.y + 90.0
-            {
+            // The Ultra's mouth (x + 80, y + 90) against boxes around the
+            // carnivore's widget (ultravore.md#bite-check, traced
+            // tank_4_pets). Inner: cx − 40 < ux < cx + 120, cy < uy < cy + 80.
+            let (ux, uy) = (self.x + 80.0, self.y + 90.0);
+            if ux < cx + 120.0 && cx - 40.0 < ux && uy < cy + 80.0 && cy < uy {
                 w.carnivores_eaten.push(i);
                 self.eat_carnivore(w, i);
                 if self.eat_timer == 0 {
@@ -1019,13 +1018,13 @@ impl Fish {
                 }
                 return;
             }
-            // Outer (approach) box: pos_x − 70 to pos_x + 150, pos_y − 10
-            // to pos_y + 110 (220 × 120). Only when eat_timer is 0.
+            // Outer (approach) box, only when eat_timer is 0:
+            // cx − 70 < ux < cx + 150, cy − 20 < uy < cy + 100.
             if self.eat_timer == 0
-                && self.x - 70.0 < cx + 40.0
-                && cx + 40.0 < self.x + 150.0
-                && self.y - 10.0 < cy + 40.0
-                && cy + 40.0 < self.y + 110.0
+                && ux < cx + 150.0
+                && cx - 70.0 < ux
+                && uy < cy + 100.0
+                && cy - 20.0 < uy
             {
                 self.eat_timer = 20;
             }

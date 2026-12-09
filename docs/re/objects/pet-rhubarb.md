@@ -101,7 +101,7 @@ Applied in `0x004e7c30` (id-14 branch, from `0x004e7e5a`):
 - **Breeders** (`+0xc0`): vy `+0x170` = −20 / −30, and **`+0x1d8`** = 50 (the breeder's own layout; assumed to be its damp timer, unconfirmed).
 - **Aliens, Bilaterus, coins, food:** none. Rhubarb does no damage.
 
-`traced` (`zoo_d_blip_rhubarb_nimbus`, `tank_3_rhubarb_gekkos` for Gekko fling).
+`traced` (`zoo_d_blip_rhubarb_nimbus`, `tank_3_rhubarb_gekkos` for Gekko fling, `tank_4_pets` for the Ultravore: its `+80` target centre, `S − 40` / `T − 40` thresholds and `+160`/`+170` boxes, fling at tick 6495 with the parity draw in list order after the Breeders). The Breeder fling is `static`: `tank_4_pets` takes the Breeders from the capture every tick (their swim update drifts), so a Breeder fling there is not under test, and the meaning of `+0x1d8` is unconfirmed.
 
 ## Animation
 

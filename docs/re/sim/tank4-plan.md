@@ -206,10 +206,14 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 
 After steps 2–7, remaining `static` claims from the pet specs that mention tank-4 objects:
 
-- **Rhubarb flings Ultravores** (`pet-rhubarb.md`): walks `board+0xd4`, centre `wx + 80` / `wy + 80`. Needs a recording with Rhubarb and an Ultravore near the floor.
-- **Gumbo lure with Breeders/Ultravores** (`pet-gumbo.md`): `board+0x174` steers Ultravores (they are Fish with `+0x229 = 0`, same as Oscar). Whether it steers Breeders (not a Fish, no `+0x229`) is unknown.
-- **Angie revival of Ultravores and Breeders** (`pet-angie.md`): Ultravore via `0x00544fe0(wx, wy, facing)` → 3-param ctor at `0x004f0310`; Breeder via `0x00547270(wx, wy, kind − 10, facing)` → 5-param ctor. Functions identified in Ghidra but not traced.
-- **Seymour's slow-fall on Ultravore coins** (`pet-seymour.md`): whether his coin-fall rate (0.8/tick, rest 200) applies to kind-7 coins (`+0xd4` list).
+**Recorded** (2026-12-09): `tank4-2_pets_01` (4-2 with Seymour, Gumbo, Rhubarb and Angie; Breeders, an Oscar, one Ultravore; a starved Breeder and Ultravore revived by Angie; a Bilaterus wave with Breeders in). **Test:** `tank_4_pets` replays it. The first four claims below were settled there:
+
+- **Rhubarb flings Ultravores** (`pet-rhubarb.md`): `traced` (`tank_4_pets`, tick 6495). The fish list is the Breeders then the Ultravores; the Ultravore uses `wx + 80`, `S − 40` and 160/170 boxes. The Breeder fling stays `static`: the replay takes the Breeders from the capture every tick.
+- **Gumbo lure with Breeders/Ultravores** (`pet-gumbo.md`): Ultravores are **not** lured (`Ultra::Init` writes `+0x229 = 0`). This stays `static`, because no capture has an Ultravore alive during a wave. Breeders **are** lured, by their own branch. The gate is `traced` (`tank_4_pets`, Bilaterus wave): the Bilaterus counts as an alien for the guppy and Breeder gates, and with only a Bilaterus in there is no food chase. The steering steps stay `static`, because the Breeders sat at the speed caps.
+- **Angie revival of Ultravores and Breeders** (`pet-angie.md`):
+  - The Ultravore is `traced` (`tank_4_pets`, tick 8063): `0x00544fe0`, touch box centre `+80`, r 60.
+  - The Breeder is `confirmed` (capture: dies 7580, back 7596) via `0x00547270` → 4-arg ctor `0x004ee5c0`. It is not under test, because the Breeders are resynced from the capture.
+- **Seymour's slow-fall on Ultravore coins** (`pet-seymour.md`): it applies; kind-7 coins fall 0.8/tick and rest 200. `traced` (`tank_4_pets` compares the kind-7 coins; the other coins stay masked, and torn coin reads are skipped via `replay::torn_coins`).
 - **Blip reticle for kind 8** (`pet-blip.md`): alien health bars and spawn-y pin for Bilaterus segments.
 - **Shrapnel bombs vs Breeders** (`pet-shrapnel.md`): bomb kill list includes `+0xc0` Breeders (`0x004f2890(1)`). Path identified but not traced.
 - **Walter punches Ultravores** (`pet-walter.md`): Ultravores (type 6) are in the punch target list but not traced with an Ultravore present.

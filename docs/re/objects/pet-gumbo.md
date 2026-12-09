@@ -70,6 +70,12 @@ The lure runs every tick, has **no RNG** and skips mode 123's draws (the swim mo
 
 `traced` (`zoo_c_seymour_shrapnel_gumbo`, `tank_3_gumbo_nonfish`).
 
+**Ultravores** are **not** lured: `Ultra::Init` writes `+0x229 = 0` (`0x004d9f07`), so the lure branch in `Fish::Update` is skipped. `static`: no capture has an Ultravore alive during a wave with Gumbo in the tank (in `tank4-2_pets_01` the Ultravore is gone before the Bilaterus wave).
+
+**Breeders** are lured by their own copy of the rule in the Breeder update (`0x004f4376`..`0x004f47b6`, `breeder.md#interactions`): same aim point, bands, steps and caps, gated on an alien or Bilaterus being in and `board+0x174 ≠ 0`. The gate (the Bilaterus counts as an alien) is `traced` (`tank_4_pets`, Bilaterus wave, keyed ticks 9049/9056); the steering steps are `static` (the Breeders sat at the speed caps there).
+
+**Bilaterus only:** with a Bilaterus in and the alien list `+0xb8` empty, guppies and Breeders don't chase food (the "first alien is Gus" test treats an empty list as Gus; `food.md`), so a hungry guppy is lured instead of feeding. `traced` (`tank_4_pets`, tick 9061).
+
 ## Effect on aliens
 
 None directly. `board+0x174` was looked for in the alien prey search `0x004e8b60`, eat test `0x004e8f70` and prey filter `0x00500ff0`, and isn't read there: aliens target the nearest prey as usual (`alien-sylvester.md#31-nearest-prey-0x004e8b60`). The "luring away" comes from the two rules above: Gumbo heads for the far corner from the alien and the guppies follow him. Gumbo, as a pet, is not prey.
@@ -103,5 +109,5 @@ Then, **while an alien (`+0xb8`) or Bilaterus (`+0xf4`) exists**, the same cel a
 ## Open questions
 
 - Other readers of `board+0x174`: only the files already decompiled were searched (Fish::Update, the alien prey routines). Breeders, Oscars or other alien kinds (`0x004e95f0`, `0x004e9470`, `0x004e8df0`) might read it too.
-- ~~Which `Fish::Update` users besides guppies keep `+0x229` set?~~ Gekkos have `+0x229 = 0` (`traced`, `tank_3_gumbo_nonfish`); Grubbers are not Fish. Ultravores, Pentas and Breeders remain `static`.
+- ~~Which `Fish::Update` users besides guppies keep `+0x229` set?~~ Gekkos have `+0x229 = 0` (`traced`, `tank_3_gumbo_nonfish`); Grubbers are not Fish. Ultravores have `+0x229 = 0` (`static`, see above); Breeders have their own lure branch (gate `traced`, `tank_4_pets`). Pentas remain `static`.
 - The flee rules use the alien's absolute position, not Gumbo's: confirm against a capture (any wave with Gumbo).
