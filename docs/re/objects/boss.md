@@ -114,7 +114,16 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 - No hit-flash tint when drawn.
 - On death, its own smaller debris set and sound `0x11f`, and no DeadAlien.
 
-What a mini does besides wandering (whether it chases and eats pets) has not been read yet (§14).
+**Chasing and eating** (`static`, read for the build):
+- The nearest-prey scan `0x004e8b60` walks the board's master set. Type codes `0x14` (OtherTypePet) and `0x15` (FishTypePet) count as prey **only while the boss (`+0x110`) exists**. So on 5-1 the minis and the summoned aliens hunt the **pets**.
+- The chase helper `0x004f03d0`: while the boss exists, a mini (and any alien that isn't kind 5/6 or an invulnerable kind 7) runs nearest-prey and the steer `0x004ed460`, then returns 1 (no wander). The mini steers from its centre, `x + 40.0` (`0x005965d8`), towards the target's widget + 40.
+- Eat test `0x004e8f70`: for a mini the box is ±30/±30 around its centre, versus ±45/±65 for other kinds. On a bite it calls the alien's ate hook (vf `0x134` = `0x004d45a0`: chomp sound, gore `rand(3) + 2` shots when the gore option is on) and the prey's eaten slot (vf `0x12c` = `0x004ef410` for pets: the missile link is released, the widget, object and shadow are removed, and no corpse is left).
+
+**Death** (`0x004f9c70`, kind 0x14): no diamond (the boss is in), then the end-of-wave check `0x00539c90`, then:
+- `(rand() & 1) + 2` bubbles at `rand(35), rand(35), rand(25), rand(25)`;
+- `rand(3) + 4` rounds of two effect shots (kind `rand(3) + 3`, y `rand(25) + iy`, x `rand(25) + ix`; then kind `rand(3) + 3`, y `rand(15) + 10 + iy`, x `rand(15) + 10 + ix`);
+- `(rand() & 1) + 2` rounds of the same two shots with kind `(rand() & 1) + 6`;
+- sound `0x11f`.
 
 ## 9. Being shot
 
@@ -127,13 +136,13 @@ What a mini does besides wandering (whether it chases and eats pets) has not bee
 
 On tank 5 in Adventure the food-drop path (`0x00543b1c`) is skipped, so **clicks never drop food** on 5-1. (This is an inference from the branch; there is no shop slot for food either.)
 
-**`Alien::Hit`** (`0x004fa6f0`) for the boss:
+**`Alien::Hit`** (`0x004fa6f0`) for the boss (it returns true only on a kill):
 - Returns 0 while `+0x200 > 0` (click cooldown).
 - The boss takes the generic branch: health −= laser × 3. Laser is forced to 10, so that's **30 per hit**: 167 hits for 5000 HP, 84 for 2500.
-- It plays the shot effect (`0x005436f0`) and a sound, and gets the kind-1 style knockback by which third of the 160 px box was clicked. The box third assumes `DAT_005966d8` = 160 (`guess`).
+- It plays the shot effect (`0x005436f0`) and a sound, and gets the kind-1 style knockback by which third of the 160 px box was clicked. `DAT_005966d8` is 160.0 (`static`, read from the constant). The same 160 px box is used for **every** kind, so an 80 px mini can be hit up to 80 px right of and below its sprite.
 - Health ≤ 0 → death (§11); otherwise `+0x200 = 10`.
 
-Whether pets damage the boss or minis is open (§14). Several pets only target `FishTypePet`/`OtherTypePet` lists when a boss exists, which suggests the minis attack pets.
+Pets don't attack the boss or the minis: the attacking pets are gated off on tank 5 (see [Pets on tank 5](#pets-on-tank-5)).
 
 ## 10. Losing
 
@@ -144,7 +153,7 @@ Whether pets damage the boss or minis is open (§14). Several pets only target `
 3. If the boss exists and `maxhp − hp > 1000.0` (`0x005c3d30`): `++profile+0x54`, which makes the next boss weaker (§5).
 4. Dialog id `0x11` (`0x0054b5b0`): "Oops! All of your pets have died!" (`0x005a86b8`), title "GAME OVER" (`0x005a86dc`), button "Click to Continue" (`0x005a8360`).
 
-So the fight is lost when every pet is gone. How pets die here (minis or summoned aliens eating them) is part of §14.
+So the fight is lost when every pet is gone. Pets die by being eaten by minis and summoned aliens (§8).
 
 ## 11. Death and cleanup
 
@@ -170,6 +179,15 @@ Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilat
 4. The 5-2 advance sets `profile+0x59 = 1` (game completed) and `++profile+0x50` (times beaten). That counter feeds the "%d%s FINAL BOSS" warning next time.
 5. With `profile+0x59` already set, BuyEggPiece takes the `0x0053dc10` path instead (not read).
 
+## Pets on tank 5
+
+`static` (`OtherTypePet::Update` `0x004f2e80`, Niko `0x004e2a20`, the FishTypePet slots 81/82). On tank 5 (`board+0x3c8 == 5`):
+
+- **Stinky** (0), **Clyde** (5), **Rufus** (7), **Rhubarb** (14): the per-pet steering is skipped, so they only wander. Stinky doesn't chase coins, Clyde doesn't chase coins, Rufus doesn't attack aliens, and Rhubarb doesn't snap at or steer to fish.
+- **Niko**: the pearl timer doesn't run.
+- **Fish-type pets**: the gate (slot 82) isn't called and the abilities (slot 81) return at once. So Prego, Vert, Zorf, Meryl, Shrapnel, Nostradamus, Amp, Gash, Stanley, Wadsworth and Nimbus do nothing special; Gumbo, Gash, Brinkley and Angie see no aliens, fish, food or corpses.
+- **Blip**'s wave reticle isn't shown.
+
 ## 13. Drawing
 
 `static`. `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). Bar geometry was not read.
@@ -178,9 +196,8 @@ Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilat
 
 All of this needs a **5-1 recording** first; nothing here is under test.
 
-- What minis do besides wandering: do they chase and eat pets (and through what path, since pets aren't fish)? What kills pets on 5-1?
-- Do pets attack the boss or minis (e.g. Gumbo, Gash, Rufus are gated off on tank 5)?
-- Is `DAT_005966d8` 160 (the Hit box thirds)?
+- Minis and summoned aliens eating pets (§8) and the pets' tank-5 gates are read statically only: verify against a recording.
+- Where the nearest-prey scan's master-set order puts pets relative to fish (the sim puts pets after every fish list; tank 5 has no fish, so this only matters for summoned aliens if fish ever appear).
 - Kind-9 summons put Balrog at the stale position B: verify.
 - Is a summoned Bilaterus left alive by the boss cleanup?
 - What does `0x0053db80(1)` do on the loss path?
@@ -192,5 +209,12 @@ All of this needs a **5-1 recording** first; nothing here is under test.
 
 ## Implementation notes
 
-- The boss lives outside the ordered object lists, in its own board slot. Update order relative to the lists matters for RNG, and **where the boss updates in the tick is not yet known** (the widget manager adds it, so it may update in widget order). Find out before building.
-- The boss's summon logic runs inside the chase helper, before the wander steering draws, so per tick the order is: wave summon draws (if due), mini summon draws (if due), then wander draws.
+`static` (built from this spec, 2026-12-08; nothing is under a trace test).
+
+- **Update order** (from the z-order rebuild): the boss (`+0x110`) updates after the Bilaterus debris (`+0xe0`) and before the second alien pass; the minis (`+0xbc`) update after that, before the shots. The sim runs `update_boss` then `update_minis` right before the shots, so it doesn't model the second alien pass in between.
+- The boss's summon logic runs inside the chase helper, before the wander steering draws. So per tick the order is: wave summon draws (if due), mini summon draws (if due), then wander draws. The sim splits `Alien::Update` into `warp_step`, the board's summons, `boss_steer` and `finish_update`.
+- The sim holds the boss in `Board::boss` and the minis in `Board::minis`. The pets join every alien's prey list (as position stand-ins after the fish) while the boss is in.
+- The arrival sample `DAT_005e8c9c` isn't identified; the sim plays ROAR.
+- The lost-fight count `profile+0x54` is `Profile::vt_emptied` (the save field's old name). The board copies it in at level start and writes it back when the game-over button is pressed.
+- `0x0053db80(1)` on the loss path isn't modelled.
+- The egg reveal ignores the `+0x2a5`/`+0x3af` gates (both clear in Adventure, `guess`).

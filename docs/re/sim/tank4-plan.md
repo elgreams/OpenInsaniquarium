@@ -194,6 +194,8 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 
 **Hatch screen** after 5-1: pet id **0x13** (Presto), **+5000 shells** (`hatch-screen.md`). The profile advances to 5-2, which sets `profile+0x59 = 1` (game completed) and increments `profile+0x50` (times beaten). After this, Adventure restarts with the completed-game flag and tutorial hints suppressed.
 
+**Built** (2026-12-08, `static`): the sim plays 5-1 from `objects/boss.md`: the level setup, pet gates, boss spawn/summons/minis (they eat pets), click routing, death cleanup, egg reveal, the all-pets-died loss and the Presto/5000-shell completion. Unit tests `board::tests::boss_*`. Nothing here is traced yet.
+
 **Record:** a 5-1 session. This requires completing 4-5 first (or setting the profile to 5-1 with `set_profile.py`). The recording exercises the boss wave, all 18 pets active, and the hatch/completion flow.
 
 **Test:** `tank_5_1_boss` replays exactly.

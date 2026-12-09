@@ -787,7 +787,9 @@ impl Alien {
     ) -> Option<bool> {
         let (icx, icy) = (cx, cy);
         let (cx, cy) = (f64::from(cx), f64::from(cy));
-        let size = f64::from(self.size());
+        // The box is 160 for every kind, the 80-px mini included
+        // (`DAT_005966d8`, boss.md#9, `static`).
+        let size = 160.0;
         if !(self.x < cx && cx < self.x + size && self.y < cy && cy < self.y + size) {
             return None;
         }
