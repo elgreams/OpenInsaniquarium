@@ -23,7 +23,7 @@ pub fn dialog_id(d: Dialog) -> i64 {
     match d {
         Dialog::AlienWarning | Dialog::BattleTip | Dialog::NewBreed => 0x0e,
         Dialog::LastFishDied => 0x10,
-        Dialog::GameOver => 0x11,
+        Dialog::GameOver | Dialog::AllPetsDied => 0x11,
         Dialog::OutOfMoney => 0x13,
     }
 }

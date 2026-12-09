@@ -252,8 +252,10 @@ impl Game {
         let Screen::Tank(b) = &self.screen else {
             return false;
         };
-        b.dialog == Some(crate::board::Dialog::GameOver)
-            && b.dialog_age >= crate::board::DIALOG_BUTTON_DELAY
+        matches!(
+            b.dialog,
+            Some(crate::board::Dialog::GameOver | crate::board::Dialog::AllPetsDied)
+        ) && b.dialog_age >= crate::board::DIALOG_BUTTON_DELAY
             && inputs.contains(&Input::DismissDialog)
     }
 
@@ -261,6 +263,9 @@ impl Game {
         // TODO(spec): bonus rounds (`0x00537e20`) after each tank's 5th level.
         let mut b = Board::start_level(rng, global_rng, p.tank, p.level, &p.level_pets());
         b.owned = p.pets;
+        // The boss's health and warning read the profile (boss.md#3, #5).
+        b.boss_losses = p.vt_emptied;
+        b.times_beaten = p.times_beaten;
         b
     }
 
@@ -359,6 +364,10 @@ impl Game {
     /// within the same click; no RNG).
     pub fn step_tank(&mut self, inputs: &[Input]) {
         if self.game_over_continue(inputs) {
+            // A lost boss fight may have weakened the next boss (boss.md#10).
+            if let Screen::Tank(b) = &self.screen {
+                self.profile.vt_emptied = b.boss_losses;
+            }
             self.show_menu();
             return;
         }

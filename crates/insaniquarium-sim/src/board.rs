@@ -55,6 +55,9 @@ pub enum Dialog {
     LastFishDied,
     /// Dialog 0x11: game over.
     GameOver,
+    /// Dialog 0x11 on tank 5: "Oops! All of your pets have died!"
+    /// (boss.md#10). Like [`Dialog::GameOver`], it has no continue.
+    AllPetsDied,
     /// Dialog 0x0e "DANGER! A vicious alien is about to enter your tank!"
     /// (tank 1-2, first wave, countdown 276).
     AlienWarning,
@@ -205,6 +208,18 @@ pub struct Board {
     pub aliens: Vec<Alien>,
     /// `board+0xf4`: Bilaterus worms (alien-kind8.md), one entry per worm.
     pub bilaterus: Vec<crate::bilaterus::Bilaterus>,
+    /// `board+0x110`: the final boss (kind 0x15, boss.md). It is in no
+    /// object list; it updates after the debris (boss.md#implementation-notes).
+    pub boss: Option<Alien>,
+    /// `board+0xbc`: the boss's MiniSylvesters (kind 0x14, boss.md#8).
+    pub minis: Vec<Alien>,
+    /// `+0x4f4`: the boss has been defeated (boss.md#11).
+    pub boss_defeated: bool,
+    /// `profile+0x54`: lost boss fights in which the boss took more than
+    /// 1000 damage (boss.md#5); each one weakens the next boss.
+    pub boss_losses: i32,
+    /// `profile+0x50`: times the game was beaten (the warning's ordinal).
+    pub times_beaten: i32,
     /// `board+0xe0`: Bilaterus debris (missile kinds 3–5,
     /// alien-kind8.md#13). Doesn't hold the wave countdown.
     pub debris: Vec<crate::missile::Missile>,
@@ -324,6 +339,11 @@ impl Board {
             aliens: Vec::new(),
             bilaterus: Vec::new(),
             debris: Vec::new(),
+            boss: None,
+            minis: Vec::new(),
+            boss_defeated: false,
+            boss_losses: 0,
+            times_beaten: 0,
             shots: Vec::new(),
             dead_aliens: Vec::new(),
             wave_kind: 0,
@@ -449,6 +469,13 @@ impl Board {
                 _ => 8,
             };
         }
+        // Tank 5 (boss.md#2): the boss is the only wave, 300 ticks in; one
+        // (free) egg piece finishes the level. No RNG.
+        if tank == 5 {
+            b.wave_countdown = 300;
+            b.wave_kind = crate::alien::BOSS;
+            b.egg_count = 3;
+        }
         // Start bubble burst: (r & 3) + 3 bubbles, two draws each.
         let n = (b.rng.next_u31() & 3) + 3;
         for _ in 0..n {
@@ -456,12 +483,15 @@ impl Board {
             b.rng.next_range(6);
         }
         // Owned pets in id order (`AddPet`), before the fish.
-        for &id in pets {
+        // Tank 5 adds all 18 pets `0..0x11` and no fish (boss.md#2).
+        let all: Vec<i32> = (0..18).collect();
+        for &id in if tank == 5 { &all[..] } else { pets } {
             b.add_pet(id);
         }
         // Tank 4: one breeder with growth=2 instead of two guppies
         // (`0x005471e0`: Breeder::level_start, shadow draw).
-        if tank == 4 {
+        if tank == 5 {
+        } else if tank == 4 {
             let br = crate::breeder::Breeder::level_start(&mut b.rng);
             b.breeders.push(br);
         } else {
@@ -805,7 +835,9 @@ impl Board {
         // shot if it lands inside an alien (`alien-sylvester.md#41`). With
         // only missiles left (the Destructor dead), clicks stay shots
         // (alien-kind5.md#41).
-        if self.aliens_in() || self.missiles.iter().any(|m| m.kind <= 1) {
+        // TODO(spec): whether a coin click over the boss or a mini is also
+        // a shot (`0x00539d40` was read for `+0xb8`/`+0xf4` only).
+        if self.aliens_in() || self.boss.is_some() || self.missiles.iter().any(|m| m.kind <= 1) {
             // A coin click over a worm's lead head is a shot too
             // (`0x00539d40`, alien-kind8.md#10).
             let in_worm = self.bilaterus.iter().any(|w| w.lead.contains(x, y));
@@ -927,7 +959,12 @@ impl Board {
                 self.food_lockout = 0;
             }
         }
-        if !(31..=586).contains(&x) || !(61..=399).contains(&y) || self.food_lockout > 0 {
+        // Tank 5 (Adventure) never drops food (boss.md#9).
+        if !(31..=586).contains(&x)
+            || !(61..=399).contains(&y)
+            || self.food_lockout > 0
+            || self.tank == 5
+        {
             return ClickResult::Ignored;
         }
         // An armed star potion drops for free (`0x00543b68`).
@@ -992,9 +1029,20 @@ impl Board {
 
     /// Board mouse-down with aliens present.
     fn shoot(&mut self, x: i32, y: i32) -> ClickResult {
+        // The boss steps (boss.md#9, `0x00543920`): the minis (y > 40,
+        // until one dies), then the boss, each with a click shot.
+        let boss_shot = self.boss.is_some();
+        if boss_shot {
+            self.shoot_boss(x, y);
+            if self.aliens.is_empty() && self.bilaterus.is_empty() && self.missiles.is_empty() {
+                self.shot_sound();
+                return ClickResult::Ignored;
+            }
+        }
         // Gus first in the list: the click drops a free pellet instead
-        // (alien-kind4.md#41-input-routing-board-mouse-down--0x00543920).
-        if self.aliens.first().is_some_and(|a| a.kind == 4) {
+        // (alien-kind4.md#41-input-routing-board-mouse-down--0x00543920),
+        // unless the boss is in.
+        if self.boss.is_none() && self.aliens.first().is_some_and(|a| a.kind == 4) {
             return self.feed_gus(x, y);
         }
         // The Bilaterus branch (alien-kind8.md#10): the worm walk and a
@@ -1006,7 +1054,7 @@ impl Board {
                 self.add_click_shot(x, y);
             }
             if self.aliens.is_empty() {
-                if y > 40 {
+                if y > 40 || boss_shot {
                     self.shot_sound();
                 }
                 return ClickResult::Ignored;
@@ -1992,12 +2040,15 @@ impl Board {
             return false;
         }
         // Final death (`0x004dbfb0`). TODO(spec): release a Stanley ball
-        // aimed at the worm (`+0x98`); the boss gate on the diamond.
+        // aimed at the worm (`+0x98`).
         let w = self.bilaterus.remove(i);
         let (wx, wy) = (w.widget_x, w.widget_y);
-        let mut c = Coin::new(wx + 25, wy + 25, crate::coin::kind::DIAMOND);
-        c.vy = -1.0;
-        self.coins.push(c);
+        // `static`: the diamond is gated on the boss as for aliens.
+        if self.boss.is_none() {
+            let mut c = Coin::new(wx + 25, wy + 25, crate::coin::kind::DIAMOND);
+            c.vy = -1.0;
+            self.coins.push(c);
+        }
         let h = &w.lead;
         let pieces = w.bones.iter().map(|b| (b.widget_x, b.widget_y, 3)).chain([(
             h.widget_x,
@@ -2078,6 +2129,291 @@ impl Board {
         });
     }
 
+    /// `AddAlien` (`0x00545620`): pair wave kinds spawn two aliens, each
+    /// at its own position (kind 9 traced, `tank_1_5_won`; 10–11 from the
+    /// binary's PUSH immediates). Kind 8 is the Bilaterus; kind 0x15 the
+    /// boss (boss.md#4). TODO(spec): kind 12 (3 + Bilaterus).
+    fn add_alien(&mut self, kind: i32, a: (i32, i32), b: (i32, i32)) {
+        if kind == crate::alien::BOSS {
+            // boss.md#4 (`static`): 2 ctor draws, the warp, `+0x110`, the
+            // shadow (1 draw), laser forced to 10. The arrival sample
+            // (`DAT_005e8c9c`) isn't identified; ROAR stands in.
+            let boss = Alien::boss(a.0, a.1, self.boss_losses, &mut self.rng);
+            self.warps.push(Warp::for_alien(&boss));
+            self.boss = Some(boss);
+            self.rng.next_range(5);
+            self.laser = 10;
+            self.sounds.push(Sound::Roar.into());
+            return;
+        }
+        let spawns: &[(i32, (i32, i32))] = match kind {
+            9 => &[(1, a), (3, b)],
+            // Pair kind 10 = kind 7 + kind 3 (confirmed, alien-sylvester.md §1)
+            10 => &[(7, a), (3, b)],
+            // Pair kind 11 = kind 5 + kind 6 (confirmed, alien-sylvester.md §1)
+            11 => &[(5, a), (6, b)],
+            k => &[(k, a)],
+        };
+        for &(kind, (x, y)) in spawns {
+            if kind == 8 {
+                // The Bilaterus (alien-kind8.md#2): 11 ctor draws, the
+                // ctor's RATTLE, a warp at the lead head, no shadow and no
+                // arrival sample.
+                let w = crate::bilaterus::Bilaterus::new(x, y, &mut self.rng);
+                self.play(0x131, Sound::Rattle);
+                self.warps.push(Warp {
+                    counter: 36,
+                    widget_x: w.lead.widget_x - 10,
+                    widget_y: w.lead.widget_y - 70,
+                });
+                self.bilaterus.push(w);
+                continue;
+            }
+            let a = Alien::new(x, y, kind, &mut self.rng);
+            self.warps.push(Warp::for_alien(&a));
+            self.aliens.push(a);
+            // Its shadow.
+            self.rng.next_range(5);
+            // Arrival roar (kinds 1–3) or Gus's guffaw, played directly.
+            let arrival = match kind {
+                4 => Sound::Guffaw,
+                5 => Sound::Interfer,
+                6 => Sound::Roar2,
+                7 => Sound::Roar3,
+                _ => Sound::Roar,
+            };
+            self.sounds.push(arrival.into());
+        }
+        self.has_aliens = true;
+    }
+
+    /// The boss steps of a click (boss.md#9, `0x00543920`): the minis
+    /// (y > 40, until one dies) and a click shot, then the boss and a
+    /// click shot. `Alien::Hit` makes the effect shot and the hit sound.
+    fn shoot_boss(&mut self, x: i32, y: i32) {
+        if !self.minis.is_empty() && y > 40 {
+            for i in 0..self.minis.len() {
+                if let Some(killed) = self.minis[i].hit(
+                    x,
+                    y,
+                    self.laser,
+                    &mut self.rng,
+                    &mut self.shots,
+                    &mut self.artifacts,
+                ) {
+                    self.add_effect_shot(x - 40, y - 40, 2);
+                    self.play(0x126, Sound::Hit);
+                    if killed {
+                        self.kill_mini(i);
+                        break;
+                    }
+                }
+            }
+            self.add_click_shot(x, y);
+        }
+        let Some(boss) = &mut self.boss else {
+            return;
+        };
+        if let Some(killed) = boss.hit(
+            x,
+            y,
+            self.laser,
+            &mut self.rng,
+            &mut self.shots,
+            &mut self.artifacts,
+        ) {
+            self.add_effect_shot(x - 40, y - 40, 2);
+            self.play(0x126, Sound::Hit);
+            if killed {
+                self.boss_death();
+            }
+        }
+        self.add_click_shot(x, y);
+    }
+
+    /// A MiniSylvester's death (`0x004f9c70`, kind 0x14, boss.md#8): no
+    /// diamond (the boss is in), the end-of-wave check, its own smaller
+    /// debris, sound `0x11f` and no corpse.
+    fn kill_mini(&mut self, i: usize) {
+        let m = self.minis.remove(i);
+        let (ix, iy) = (m.widget_x, m.widget_y);
+        self.end_of_wave_check();
+        let n = (self.rng.next_u31() & 1) + 2;
+        for _ in 0..n {
+            // Bubbles: positions only (global-stream draws not modelled).
+            self.rng.next_range(35);
+            self.rng.next_range(35);
+            self.rng.next_range(25);
+            self.rng.next_range(25);
+        }
+        let n = self.rng.next_range(3) + 4;
+        for _ in 0..n {
+            for (m, o) in [(25, 0), (15, 10)] {
+                let k = self.rng.next_range(3) as i32 + 3;
+                let y = self.rng.next_range(m) as i32 + o + iy;
+                let x = self.rng.next_range(m) as i32 + o + ix;
+                self.add_effect_shot(x, y, k);
+            }
+        }
+        let n = (self.rng.next_u31() & 1) + 2;
+        for _ in 0..n {
+            for (m, o) in [(25, 0), (15, 10)] {
+                let k = (self.rng.next_u31() & 1) as i32 + 6;
+                let y = self.rng.next_range(m) as i32 + o + iy;
+                let x = self.rng.next_range(m) as i32 + o + ix;
+                self.add_effect_shot(x, y, k);
+            }
+        }
+        self.play(0x11f, Sound::Sfx);
+    }
+
+    /// The boss's death (boss.md#11): the generic alien death with the boss
+    /// still in `+0x110` (so no diamond), then the cleanup `0x004f9950`:
+    /// defeated, every mini, alien and missile gone. A Bilaterus stays.
+    fn boss_death(&mut self) {
+        let Some(boss) = self.boss.clone() else {
+            return;
+        };
+        self.alien_death(&boss);
+        self.boss = None;
+        self.boss_defeated = true;
+        self.minis.clear();
+        self.aliens.clear();
+        for m in std::mem::take(&mut self.missiles) {
+            self.unlink_missile(m.id);
+        }
+        self.has_aliens = self.aliens_in();
+    }
+
+    /// The boss's tick (boss.md#6, #7; `Alien::Update` with the chase
+    /// helper `0x004f03d0`): the warp, then the wave summon (while no alien
+    /// or Bilaterus is in), the mini summon, and the wander steering.
+    fn update_boss(&mut self) {
+        let Some(mut boss) = self.boss.take() else {
+            return;
+        };
+        if let Some(lunge) = boss.warp_step() {
+            if !self.aliens_in() {
+                boss.wave_summon += 1;
+                if boss.wave_summon >= crate::alien::WAVE_SUMMON_PERIOD {
+                    boss.wave_summon = 0;
+                    self.wave_kind = self.rng.next_range(6) as i32 + 4;
+                    // `0x005475b0`: x then y. A pair's second alien goes to
+                    // the stale position B (boss.md#7, `guess`).
+                    let x = self.rng.next_range(450) as i32 + 20;
+                    let y = self.rng.next_range(195) as i32 + 105;
+                    self.add_alien(self.wave_kind, (x, y), self.wave_b);
+                }
+            }
+            boss.mini_summon += 1;
+            if boss.mini_summon >= crate::alien::MINI_SUMMON_PERIOD {
+                boss.mini_summon = 0;
+                // `0x00545580`: a mini at the boss's centre, its shadow; no
+                // warp-in.
+                let (x, y) = (boss.widget_x + 40, boss.widget_y + 40);
+                let mini = Alien::new(x, y, crate::alien::MINI, &mut self.rng);
+                self.rng.next_range(5);
+                self.minis.push(mini);
+            }
+            boss.boss_steer(&mut self.rng);
+            boss.finish_update(lunge, &[], &[], &mut self.rng, &mut AlienOut::default());
+        }
+        self.boss = Some(boss);
+    }
+
+    /// Pets as alien prey (boss.md#8): while the boss is in, the nearest-
+    /// prey scan (`0x004e8b60`) takes the other-type and fish-type pets.
+    /// The alien reads only a prey's widget position.
+    fn pet_prey(&self) -> Vec<Fish> {
+        if self.boss.is_none() {
+            return Vec::new();
+        }
+        self.pets
+            .iter()
+            .map(|p| (p.widget_x, p.widget_y))
+            .chain(self.fish_pets.iter().map(|f| (f.widget_x, f.widget_y)))
+            .map(|(x, y)| {
+                let mut f = Fish::new(x, y, &mut MtRand::new(0));
+                (f.widget_x, f.widget_y, f.stage) = (x, y, 5);
+                f
+            })
+            .collect()
+    }
+
+    /// Pet `i` of [`Self::pet_prey`] eaten: it goes with no corpse
+    /// (`0x004ef410`). Returns its widget position.
+    fn remove_pet_prey(&mut self, i: usize) -> (i32, i32) {
+        if i < self.pets.len() {
+            let p = self.pets.remove(i);
+            (p.widget_x, p.widget_y)
+        } else {
+            let f = self.fish_pets.remove(i - self.pets.len());
+            match f.kind {
+                crate::fish::FishKind::Wadsworth if f.blink => self.shelter = None,
+                crate::fish::FishKind::Meryl => self.song = false,
+                _ => {}
+            }
+            (f.widget_x, f.widget_y)
+        }
+    }
+
+    /// The eat sound (`0x00538560`, one draw when not throttled) and the
+    /// gore burst (`app+0x882`, on by default): 2..4 kind-1 shots.
+    fn chomp_and_gore(&mut self, wx: i32, wy: i32) {
+        if self.sample_ready(0x113, 3) {
+            let chomp = if self.rng.next_range(3) == 0 {
+                Sound::Chomp2
+            } else {
+                Sound::Chomp
+            };
+            self.sounds.push(chomp.into());
+        }
+        // TODO(options): the original's option that clears 0x882.
+        let n = self.rng.next_range(3) + 2;
+        for _ in 0..n {
+            let y = self.rng.next_range(20) as i32 + 15 + wy;
+            let x = self.rng.next_range(20) as i32 + 15 + wx;
+            self.add_effect_shot(x, y, 1);
+        }
+    }
+
+    /// `Board::Update`'s tank-5 checks (boss.md#10, #12; `static`), in
+    /// place of the no-fish game over: every pet gone loses the fight (a
+    /// boss that took more than 1000 damage counts against the next one);
+    /// a defeated boss reveals the egg.
+    fn update_boss_fight(&mut self) {
+        if self.pets.is_empty() && self.fish_pets.is_empty() && self.dialog.is_none() {
+            if let Some(b) = &self.boss
+                && b.max_health - b.health > 1000.0
+            {
+                self.boss_losses += 1;
+            }
+            self.paused = true;
+            self.dialog = Some(Dialog::AllPetsDied);
+        }
+        if self.boss.is_none() && self.boss_defeated {
+            self.shop.reveal(Slot::EggPiece, true);
+        }
+    }
+
+    /// The minis (`+0xbc`, boss.md#8): with the boss in they chase and eat
+    /// the nearest pet, else wander.
+    fn update_minis(&mut self) {
+        let mut i = 0;
+        while i < self.minis.len() {
+            let stand_ins = self.pet_prey();
+            let prey: Vec<&Fish> = stand_ins.iter().collect();
+            let mut out = AlienOut::default();
+            self.minis[i].update_masked(&prey, &[], None, &mut self.rng, &mut out);
+            if let Some(p) = out.ate {
+                // The ate hook (`0x004d45a0`): chomp, gore.
+                let (wx, wy) = self.remove_pet_prey(p);
+                self.chomp_and_gore(wx, wy);
+            }
+            i += 1;
+        }
+    }
+
     /// `Alien` death (`0x004f9c70`), kind 1.
     fn kill_alien(&mut self, i: usize) {
         let a = self.aliens.remove(i);
@@ -2097,11 +2433,20 @@ impl Board {
                 *t -= 1;
             }
         }
+        self.alien_death(&a);
+    }
+
+    /// The shared part of `Alien` death (`0x004f9c70`) for a dead alien
+    /// already taken off its list: diamond, end-of-wave check, debris,
+    /// sounds and the corpse.
+    fn alien_death(&mut self, a: &Alien) {
         let (ix, iy) = (a.widget_x, a.widget_y);
-        // Diamond drop.
-        let mut c = Coin::new(ix + 25, iy + 25, crate::coin::kind::DIAMOND);
-        c.vy = -1.0;
-        self.coins.push(c);
+        // Diamond drop, only while there is no boss (boss.md#11).
+        if self.boss.is_none() {
+            let mut c = Coin::new(ix + 25, iy + 25, crate::coin::kind::DIAMOND);
+            c.vy = -1.0;
+            self.coins.push(c);
+        }
         // `0x00539c90`: the wave ends once no alien and no missile is left.
         self.end_of_wave_check();
         // Debris (§4.3 step 5). Bubbles draw the global stream (not modelled).
@@ -2259,7 +2604,14 @@ impl Board {
         }
         // Skipped while any alien or missile (Stanley's balls) exists
         // (`alien-sylvester.md#per-tick-countdown`, step 2).
-        if self.aliens_in() || !self.missiles.is_empty() || self.wave_kind == 0 {
+        // The boss freezes it, and it stays frozen once the boss is
+        // defeated (`0x0054825e`, boss.md#3).
+        if self.aliens_in()
+            || !self.missiles.is_empty()
+            || self.wave_kind == 0
+            || self.boss.is_some()
+            || self.boss_defeated
+        {
             return;
         }
         self.wave_countdown -= 1;
@@ -2286,8 +2638,12 @@ impl Board {
             }
             275 => {
                 // The warning line (board.md#the-alien-warning-line).
-                // TODO(spec): kind 0x15 (tank 5).
+                let boss_text;
                 let text = match self.wave_kind {
+                    crate::alien::BOSS => {
+                        boss_text = boss_warning(self.times_beaten + 1);
+                        &boss_text
+                    }
                     // 4-4's joke until it has been told (alien-pairs.md#6).
                     9..=12 if self.fourteen_joke() => "FOURTEEN ALIEN SIGNATURES DETECTED",
                     9..=12 => "MULTIPLE ALIEN SIGNATURES DETECTED",
@@ -2338,46 +2694,7 @@ impl Board {
                 // immediates.  TODO(spec): kind 8 (Bilaterus) and
                 // kind 12 (3 + Bilaterus).  Pair kinds first appear on
                 // tank 4 (4-3: kind 10, 4-4: kind 11, 4-5: 10/11/12).
-                let spawns: &[(i32, (i32, i32))] = match self.wave_kind {
-                    9 => &[(1, self.wave_a), (3, self.wave_b)],
-                    // Pair kind 10 = kind 7 + kind 3 (confirmed, alien-sylvester.md §1)
-                    10 => &[(7, self.wave_a), (3, self.wave_b)],
-                    // Pair kind 11 = kind 5 + kind 6 (confirmed, alien-sylvester.md §1)
-                    11 => &[(5, self.wave_a), (6, self.wave_b)],
-                    k => &[(k, self.wave_a)],
-                };
-                for &(kind, (x, y)) in spawns {
-                    if kind == 8 {
-                        // The Bilaterus (alien-kind8.md#2): 11 ctor draws,
-                        // the ctor's RATTLE, a warp at the lead head, no
-                        // shadow and no arrival sample.
-                        let w = crate::bilaterus::Bilaterus::new(x, y, &mut self.rng);
-                        self.play(0x131, Sound::Rattle);
-                        self.warps.push(Warp {
-                            counter: 36,
-                            widget_x: w.lead.widget_x - 10,
-                            widget_y: w.lead.widget_y - 70,
-                        });
-                        self.bilaterus.push(w);
-                        continue;
-                    }
-                    let a = Alien::new(x, y, kind, &mut self.rng);
-                    self.warps.push(Warp::for_alien(&a));
-                    self.aliens.push(a);
-                    // Its shadow.
-                    self.rng.next_range(5);
-                    // Arrival roar (kinds 1–3) or Gus's guffaw, played
-                    // directly.
-                    let arrival = match kind {
-                        4 => Sound::Guffaw,
-                        5 => Sound::Interfer,
-                        6 => Sound::Roar2,
-                        7 => Sound::Roar3,
-                        _ => Sound::Roar,
-                    };
-                    self.sounds.push(arrival.into());
-                }
-                self.has_aliens = true;
+                self.add_alien(self.wave_kind, self.wave_a, self.wave_b);
                 if self.tank == 1 && self.level == 5 {
                     self.wave_kind = if self.rng.next_u31() & 1 != 0 { 3 } else { 9 };
                 }
@@ -3023,7 +3340,9 @@ impl Board {
     fn dismiss_dialog(&mut self) {
         // Game over has no "continue": the board stays paused under it.
         // A new dialog's button is disabled for its first updates.
-        if self.dialog == Some(Dialog::GameOver) || self.dialog_age < DIALOG_BUTTON_DELAY {
+        if matches!(self.dialog, Some(Dialog::GameOver | Dialog::AllPetsDied))
+            || self.dialog_age < DIALOG_BUTTON_DELAY
+        {
             return;
         }
         self.dialog_age = 0;
@@ -3035,7 +3354,7 @@ impl Board {
             Some(
                 Dialog::OutOfMoney | Dialog::AlienWarning | Dialog::BattleTip | Dialog::NewBreed,
             ) => self.paused = false,
-            Some(Dialog::GameOver) | None => {}
+            Some(Dialog::GameOver | Dialog::AllPetsDied) | None => {}
         }
     }
 
@@ -3292,7 +3611,9 @@ impl Board {
         // board are banked first in the original via `0x0053c2d0`; that only
         // matters once coin values on-screen are tracked separately.)
         // TODO(spec): other fish kinds and pets count as fish (`0x005392a0`).
-        if self.guppies.is_empty()
+        if self.tank == 5 {
+            self.update_boss_fight();
+        } else if self.guppies.is_empty()
             && self.carnivores.is_empty()
             && self.starcatchers.is_empty()
             && self.breeders.is_empty()
@@ -3644,6 +3965,7 @@ impl Board {
                     (f.widget_x, f.widget_y, f.stage) = (b.widget_x, b.widget_y, 5);
                     f
                 }))
+                .chain(self.pet_prey())
                 .collect();
             let prey: Vec<&Fish> = self
                 .guppies
@@ -3739,29 +4061,18 @@ impl Board {
                         self.starcatcher_died_messages();
                     }
                     stand_ins[si].clone()
-                } else {
+                } else if g < ng + nc + nb + ns + self.breeders.len() {
                     // A Breeder eaten.
                     let bi = g - ng - nc - nb - ns;
                     self.breeders.remove(bi);
                     stand_ins[ns + bi].clone()
+                } else {
+                    // A pet eaten while the boss is in (boss.md#8).
+                    let pi = g - ng - nc - nb - ns - self.breeders.len();
+                    self.remove_pet_prey(pi);
+                    stand_ins[ns + self.breeders.len() + pi].clone()
                 };
-                // Eat sound (`0x00538560`): one draw when not throttled.
-                if self.sample_ready(0x113, 3) {
-                    let chomp = if self.rng.next_range(3) == 0 {
-                        Sound::Chomp2
-                    } else {
-                        Sound::Chomp
-                    };
-                    self.sounds.push(chomp.into());
-                }
-                // Gore burst (`app+0x882`, on by default): 2..4 kind-1 shots.
-                // TODO(options): the original's option that clears 0x882.
-                let n = self.rng.next_range(3) + 2;
-                for _ in 0..n {
-                    let y = self.rng.next_range(20) as i32 + 15 + victim.widget_y;
-                    let x = self.rng.next_range(20) as i32 + 15 + victim.widget_x;
-                    self.add_effect_shot(x, y, 1);
-                }
+                self.chomp_and_gore(victim.widget_x, victim.widget_y);
             }
             if out.died {
                 // A corpse made during the object pass joins the end of the
@@ -3823,14 +4134,17 @@ impl Board {
                     },
                 })
                 .collect();
+            // Tank 5: the gates that would see aliens, guppies, food or
+            // corpses aren't called (boss.md#pets-on-tank-5).
+            let t5 = self.tank == 5;
             let ctx = crate::itchy::PetCtx {
-                aliens: &self.aliens,
+                aliens: if t5 { &[] } else { &self.aliens },
                 hungry,
-                guppies: &self.guppies,
+                guppies: if t5 { &[] } else { &self.guppies },
                 coins: &self.coins,
-                foods: &self.foods,
-                reveal_due: hidden && self.level_ticks > 200,
-                corpses: &self.dead_fish,
+                foods: if t5 { &[] } else { &self.foods },
+                reveal_due: hidden && self.level_ticks > 200 && !t5,
+                corpses: if t5 { &[] } else { &self.dead_fish },
                 brinkley: self
                     .fish_pets
                     .iter()
@@ -4041,6 +4355,11 @@ impl Board {
         if !late.is_empty() {
             self.update_newborns(&late);
         }
+        // The boss (`+0x110`) after the debris; its minis (`+0xbc`) after
+        // the second alien pass, before the shots (boss.md#implementation-
+        // notes, `static`).
+        self.update_boss();
+        self.update_minis();
         self.shots.retain_mut(Shot::update);
         let mut banked = 0;
         let long_rest = self.tutorial;
@@ -4158,6 +4477,23 @@ impl crate::bilaterus::Tank for WormTank<'_> {
     }
 }
 
+/// The boss warning (boss.md#3, `0x00506a50`, ordinal `0x00500e10`):
+/// "FINAL BOSS OF DOOM APPROACHING", or "2nd FINAL BOSS …" from the second
+/// win on.
+fn boss_warning(n: i32) -> String {
+    if n < 2 {
+        return "FINAL BOSS OF DOOM APPROACHING".into();
+    }
+    let suffix = match (n % 100 / 10, n % 10) {
+        (1, _) => "th",
+        (_, 1) => "st",
+        (_, 2) => "nd",
+        (_, 3) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix} FINAL BOSS OF DOOM APPROACHING")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4168,6 +4504,158 @@ mod tests {
         b.tutorial = true;
         b.add_random_guppy();
         b
+    }
+
+    /// A 5-1 board (boss.md#2).
+    fn tank5() -> Board {
+        Board::start_level(MtRand::new(7), MtRand::new(8), 5, 1, &[])
+    }
+
+    /// A 5-1 board with the boss just in.
+    fn tank5_boss() -> Board {
+        let mut b = tank5();
+        b.wave_countdown = 1;
+        b.step(&[]);
+        assert!(b.boss.is_some());
+        b
+    }
+
+    #[test]
+    fn boss_level_starts_with_every_pet_and_no_fish() {
+        let b = tank5();
+        assert_eq!(b.pets.len() + b.fish_pets.len(), 18);
+        assert!(b.guppies.is_empty() && b.breeders.is_empty());
+        assert_eq!((b.wave_kind, b.wave_countdown), (crate::alien::BOSS, 300));
+        assert_eq!(b.egg_count, 3);
+        assert!(!b.shop.revealed.iter().any(|&r| r), "empty bar");
+    }
+
+    #[test]
+    fn boss_warning_and_arrival() {
+        let mut b = tank5();
+        for _ in 0..25 {
+            b.step(&[]);
+        }
+        assert_eq!(b.message.text, "FINAL BOSS OF DOOM APPROACHING");
+        assert!(b.dialog.is_none(), "no fish game over on tank 5");
+        for _ in 0..275 {
+            b.step(&[]);
+        }
+        let boss = b.boss.as_ref().expect("boss in at 0");
+        assert_eq!(boss.health, 5000.0);
+        assert!(b.aliens.is_empty(), "the boss is in no list");
+        assert_eq!(b.laser, 10);
+        assert_eq!(b.warps.len(), 1);
+        for _ in 0..100 {
+            b.step(&[]);
+        }
+        assert_eq!(b.wave_countdown, 3000, "frozen while the boss lives");
+    }
+
+    #[test]
+    fn boss_warning_ordinals() {
+        assert_eq!(boss_warning(1), "FINAL BOSS OF DOOM APPROACHING");
+        assert_eq!(boss_warning(2), "2nd FINAL BOSS OF DOOM APPROACHING");
+        assert_eq!(boss_warning(3), "3rd FINAL BOSS OF DOOM APPROACHING");
+        assert_eq!(boss_warning(11), "11th FINAL BOSS OF DOOM APPROACHING");
+        assert_eq!(boss_warning(21), "21st FINAL BOSS OF DOOM APPROACHING");
+        assert_eq!(boss_warning(112), "112th FINAL BOSS OF DOOM APPROACHING");
+    }
+
+    #[test]
+    fn boss_health_drops_with_lost_fights() {
+        use crate::alien::boss_health;
+        assert_eq!(boss_health(0), 5000.0);
+        assert_eq!(boss_health(1), 5000.0);
+        assert_eq!(boss_health(2), 4875.0);
+        assert_eq!(boss_health(21), 2500.0);
+        assert_eq!(boss_health(99), 2500.0);
+        let mut b = tank5();
+        b.boss_losses = 5;
+        b.wave_countdown = 1;
+        b.step(&[]);
+        assert_eq!(b.boss.as_ref().unwrap().max_health, 4500.0);
+    }
+
+    #[test]
+    fn boss_summons_a_mini_every_75_ticks_and_a_wave_after_300() {
+        let mut b = tank5_boss();
+        // The warp freezes it for 6 ticks, the spawn tick included.
+        for _ in 0..5 + 74 {
+            b.step(&[]);
+        }
+        assert!(b.minis.is_empty());
+        b.step(&[]);
+        assert_eq!(b.minis.len(), 1);
+        let (bx, by) = {
+            let boss = b.boss.as_ref().unwrap();
+            (boss.widget_x, boss.widget_y)
+        };
+        let m = &b.minis[0];
+        assert_eq!(m.kind, crate::alien::MINI);
+        assert!((m.widget_x - bx - 40).abs() <= 3 && (m.widget_y - by - 40).abs() <= 3);
+        for _ in 0..300 - 75 {
+            b.step(&[]);
+        }
+        assert!(
+            (4..=9).contains(&b.wave_kind),
+            "summoned kind {}",
+            b.wave_kind
+        );
+        assert!(b.aliens_in(), "a summoned wave");
+    }
+
+    #[test]
+    fn boss_mini_eats_a_pet() {
+        let mut b = tank5_boss();
+        let n = b.pets.len() + b.fish_pets.len();
+        let (px, py) = (b.pets[0].widget_x, b.pets[0].widget_y);
+        let mut m = Alien::new(px, py, crate::alien::MINI, &mut MtRand::new(1));
+        (m.warp, m.eat_delay) = (0, 0);
+        b.minis.push(m);
+        b.step(&[]);
+        assert_eq!(b.pets.len() + b.fish_pets.len(), n - 1);
+    }
+
+    #[test]
+    fn boss_dies_to_clicks_and_reveals_the_free_egg() {
+        let mut b = tank5_boss();
+        for _ in 0..80 {
+            b.step(&[]);
+        }
+        assert!(!b.minis.is_empty());
+        let boss = b.boss.as_mut().unwrap();
+        boss.health = 30.0;
+        boss.cooldown = 0;
+        let (x, y) = (boss.widget_x + 80, boss.widget_y + 80);
+        // Minis in the way would take the shot first; move them off.
+        for m in &mut b.minis {
+            (m.x, m.y) = (-500.0, -500.0);
+        }
+        let coins = b.coins.len();
+        b.step(&[Input::Click { x, y }]);
+        assert!(b.boss.is_none() && b.boss_defeated);
+        assert!(b.minis.is_empty() && b.aliens.is_empty());
+        assert_eq!(b.coins.len(), coins, "no diamond");
+        assert_eq!(b.dead_aliens.len(), 1);
+        b.step(&[]);
+        assert!(b.shop.revealed[Slot::EggPiece as usize]);
+        let money = b.money;
+        b.step(&[Input::Click { x: 460, y: 30 }]);
+        assert!(b.level_complete);
+        assert_eq!(b.money, money, "the egg is free");
+    }
+
+    #[test]
+    fn boss_fight_lost_when_every_pet_is_gone() {
+        let mut b = tank5_boss();
+        let boss = b.boss.as_mut().unwrap();
+        boss.health = boss.max_health - 1001.0;
+        b.pets.clear();
+        b.fish_pets.clear();
+        b.step(&[]);
+        assert_eq!(b.dialog, Some(Dialog::AllPetsDied));
+        assert_eq!(b.boss_losses, 1);
     }
 
     #[test]

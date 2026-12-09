@@ -1583,6 +1583,7 @@ fn dialog_text(d: Dialog) -> (&'static str, &'static str) {
             "A new breed of alien is fast approaching!  Lasers can't hurt this baddie, so find another way to defeat it!",
         ),
         Dialog::GameOver => ("GAME OVER", "Oops!  All of your fish have died!"),
+        Dialog::AllPetsDied => ("GAME OVER", "Oops!  All of your pets have died!"),
         Dialog::OutOfMoney => (
             "OUT OF MONEY!",
             "You've run out of money!  Because you're new, we'll float you a loan, but be careful next time!",
