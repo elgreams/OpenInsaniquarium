@@ -1,6 +1,6 @@
 # Final boss: Cyrax (`Sexy::Alien`, kind `0x15`), level 5-1
 
-Status: `static` throughout. Everything here was read from the binary in Ghidra. Cheat Engine was unavailable for this pass and **no 5-1 recording exists yet**, so none of it is confirmed or traced yet. The hatch screen after the fight and the boss reveal after 4-5 are covered (and partly traced) in `screens/hatch-screen.md`. Addresses are inner-PE VAs; offsets are raw `this`-relative.
+Status: mixed, per section. Read from the binary in Ghidra, then checked against a 5-1 recording (`tank5-1_boss_01`: the boss fight from the level start to the egg reveal, profile with no lost fights). `tank_5_1_boss` replays it tick by tick, so the parts it exercises are `traced`; the rest stays `static`. The hatch screen after the fight and the boss reveal after 4-5 are covered (and partly traced) in `screens/hatch-screen.md`. Addresses are inner-PE VAs; offsets are raw `this`-relative.
 
 Notation follows `objects/alien-sylvester.md`: `rand(n)` = app `MTRand::NextNoAssert() % n`, "tick" = one logic tick, `ix, iy` = widget position (ints), `x, y` = the double position.
 
@@ -15,7 +15,7 @@ Its minions are **kind `0x14`** aliens, the "MiniSylvesters" (VT story text `0x0
 
 ## 2. Level setup (tank 5)
 
-`static`.
+`traced` (`tank_5_1_boss`): the countdown, the 18 pets and the empty bar (the replay starts on the level's first board tick).
 
 **PopulateLevel** (`sim/level-start.md`) on tank 5:
 - sets the wave countdown `+0x2c0` to **300**;
@@ -36,7 +36,7 @@ SetupShop makes no RNG draws on tank 5. The bar is empty at the start: slot 11 i
 
 ## 3. Warning and arrival
 
-`static`. The boss arrives through the normal wave countdown in `Board::Update` (`0x00547610`; mechanics in `objects/alien-sylvester.md` §1). Tank-5 differences:
+`traced` (`tank_5_1_boss`) for the countdown, the warning text and the spawn draws. The boss arrives through the normal wave countdown in `Board::Update` (`0x00547610`; mechanics in `objects/alien-sylvester.md` §1). Tank-5 differences:
 
 - **Countdown gate** (`0x0054825e`): the countdown only decrements while `+0x2bc != 0`, the boss pointer `+0x110` is null, **and** the boss-defeated byte `+0x4f4` is clear. So it runs from 300 until the boss arrives, then stops for good: it is frozen while the boss lives and stays frozen after it dies.
 - **Warning at 275**: the text is "%s OF DOOM APPROACHING" (`0x005a87f8`).
@@ -47,7 +47,7 @@ SetupShop makes no RNG draws on tank 5. The bar is empty at the start: slot 11 i
 
 ## 4. Spawn: `AddAlien` (`0x00545620`) for kind `0x15`
 
-`static`. In order:
+`traced` (`tank_5_1_boss`). In order:
 
 1. Byte `+0x4ee = 1` (boss fight active).
 2. `new Alien(x, y, 0x15)` (ctor `0x004ecfa0`, 0x208 bytes). **2 app draws**, see §5.
@@ -62,7 +62,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 5. Constructor (kind `0x15`)
 
-`static`. Shared Alien ctor (`0x004ecfa0`). The kind-specific values:
+`traced` (`tank_5_1_boss`) for `profile+0x54 = 0` (5000 HP); the health formula for other values is `static`. Shared Alien ctor (`0x004ecfa0`). The kind-specific values:
 
 | Field | Value |
 |---|---|
@@ -83,7 +83,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 6. Movement
 
-`static`. The boss uses `Alien::Update` (`0x004fd560`) like other aliens. The only kind-0x15 code is in the chase helper `0x004f03d0`:
+`traced` (`tank_5_1_boss`). The boss uses `Alien::Update` (`0x004fd560`) like other aliens. The only kind-0x15 code is in the chase helper `0x004f03d0`:
 
 - **Kind 0x15 never chases.** The helper returns 0, so Update always runs the **wander** steering (`objects/alien-sylvester.md` §3.3): re-roll `rand(10)`, then `rand() & 3` every 20+ ticks.
 - **Clamp**: the general (non-0x14) one, x ∈ [−10, 490], y ∈ [85, 290]. It applies to the boss's top-left corner, and the boss is 160 px wide.
@@ -91,7 +91,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 7. Summons
 
-`static`. These are also in the chase helper `0x004f03d0` and run every tick the boss updates, in this order:
+`traced` (`tank_5_1_boss`) for kinds 4, 5, 6 and 7 (the recording summoned 6, 7, 5, 7, 5, 4). Kinds 8 (Bilaterus) and 9 (pair) are `static`. These are also in the chase helper `0x004f03d0` and run every tick the boss updates, in this order:
 
 1. **Wave summon** (only while there are no aliens in `+0xb8` and no Bilaterus in `+0xf4`):
    - `+0x1dc += 1`. When it reaches `+0x1e4` (300): reset to 0, set `board+0x2bc = rand(6) + 4` (kinds **4..9**), then call `0x005475b0(kind, 1)`.
@@ -106,7 +106,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 8. MiniSylvester (kind `0x14`)
 
-`static`. These are ordinary Aliens with kind-0x14 values (`objects/alien-sylvester.md` §2 table):
+`traced` (`tank_5_1_boss`). These are ordinary Aliens with kind-0x14 values (`objects/alien-sylvester.md` §2 table):
 
 - Ctor draws: direction `rand() & 1`, then `rand(5)` (divisor `0.8 + rand(5)/10`), then `rand(10)` (wander mode). With the shadow, a mini costs **4 app draws**.
 - Size 80 × 80, eat delay 40, `+0x200 = 30` (initial click cooldown), health 1.0.
@@ -114,7 +114,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 - No hit-flash tint when drawn.
 - On death, its own smaller debris set and sound `0x11f`, and no DeadAlien.
 
-**Chasing and eating** (`static`, read for the build):
+**Chasing and eating** (`traced` (`tank_5_1_boss`); the recording lost three fish pets: two to Destructor-type missiles, one eaten):
 - The nearest-prey scan `0x004e8b60` walks the board's master set. Type codes `0x14` (OtherTypePet) and `0x15` (FishTypePet) count as prey **only while the boss (`+0x110`) exists**. So on 5-1 the minis and the summoned aliens hunt the **pets**.
 - The chase helper `0x004f03d0`: while the boss exists, a mini (and any alien that isn't kind 5/6 or an invulnerable kind 7) runs nearest-prey and the steer `0x004ed460`, then returns 1 (no wander). The mini steers from its centre, `x + 40.0` (`0x005965d8`), towards the target's widget + 40.
 - Eat test `0x004e8f70`: for a mini the box is ±30/±30 around its centre, versus ±45/±65 for other kinds. On a bite it calls the alien's ate hook (vf `0x134` = `0x004d45a0`: chomp sound, gore `rand(3) + 2` shots when the gore option is on) and the prey's eaten slot (vf `0x12c` = `0x004ef410` for pets: the missile link is released, the widget, object and shadow are removed, and no corpse is left).
@@ -127,7 +127,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 
 ## 9. Being shot
 
-`static`.
+`traced` (`tank_5_1_boss`).
 
 **Click routing** (`Board::MouseDown` `0x00543920`):
 1. If minis exist (`+0xbc` non-empty), the boss exists and the click y > 40: try `Hit` on each mini in list order and stop at the first one killed. Then a shot effect at `(x − 40, y − 40)` (`0x00543640`).
@@ -157,7 +157,7 @@ So the fight is lost when every pet is gone. Pets die by being eaten by minis an
 
 ## 11. Death and cleanup
 
-`static`. `Alien` death (`0x004f9c70`) for kind 0x15:
+`traced` (`tank_5_1_boss`) (the boss died with a mini in `+0xbc` and no alien or missile left). The Bilaterus question below is `static`. `Alien` death (`0x004f9c70`) for kind 0x15:
 
 - **No diamond**: the diamond drop is gated on `board+0x110 == 0`, and the boss is still in `+0x110` at that point. The same gate means **no alien drops a diamond on 5-1 while the boss lives**.
 - Debris: the generic branch. `rand() & 1` blood pairs, `rand(3)` gib pairs, `rand() & 1` pairs, sounds `0x11d` and `0x11e`, then a DeadAlien (`0x005442c0`). The DeadAlien's RNG is heap-dependent as for other aliens (`objects/alien-sylvester.md`).
@@ -171,7 +171,7 @@ Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilat
 
 ## 12. Completion
 
-`static` for 5-1; the hatch-screen parts cite `screens/hatch-screen.md`.
+Step 1 (egg reveal) `traced` (`tank_5_1_boss`). Steps 2-5 `static`: the recording's egg click lands on the tick the hatch screen opens, past the board replay; the hatch-screen parts cite `screens/hatch-screen.md`.
 
 1. **Egg reveal** (`Board::Update` `0x0054925c`): on tank 5, when `+0x110 == 0`, `+0x4f4` is set, `+0x2a5` is clear and `+0x3af` is clear → `RevealSlotButton(11, 1)`.
 2. The egg costs **$0**, and the counter starts at 3, so **one click** on it completes the level (`Board::BuyEggPiece`, `sim/shop-bar.md#egg-pieces`).
@@ -181,7 +181,7 @@ Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilat
 
 ## Pets on tank 5
 
-`static` (`OtherTypePet::Update` `0x004f2e80`, Niko `0x004e2a20`, the FishTypePet slots 81/82). On tank 5 (`board+0x3c8 == 5`):
+`traced` (`tank_5_1_boss`): all 18 pets are in the replay (`OtherTypePet::Update` `0x004f2e80`, Niko `0x004e2a20`, the FishTypePet slots 81/82). On tank 5 (`board+0x3c8 == 5`):
 
 - **Stinky** (0), **Clyde** (5), **Rufus** (7), **Rhubarb** (14): the per-pet steering is skipped, so they only wander. Stinky doesn't chase coins, Clyde doesn't chase coins, Rufus doesn't attack aliens, and Rhubarb doesn't snap at or steer to fish.
 - **Niko**: the pearl timer doesn't run.
@@ -190,13 +190,12 @@ Bilaterus (`+0xf4`) is not in the cleanup list as read. Whether a summoned Bilat
 
 ## 13. Drawing
 
-`static`. `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). Bar geometry was not read.
+`static` (presentation, not compared). `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). Bar geometry was not read.
 
 ## 14. Open questions
 
-All of this needs a **5-1 recording** first; nothing here is under test.
+`tank_5_1_boss` settled the pets' tank-5 gates and minis and summoned aliens eating pets. Still open:
 
-- Minis and summoned aliens eating pets (§8) and the pets' tank-5 gates are read statically only: verify against a recording.
 - Where the nearest-prey scan's master-set order puts pets relative to fish (the sim puts pets after every fish list; tank 5 has no fish, so this only matters for summoned aliens if fish ever appear).
 - Kind-9 summons put Balrog at the stale position B: verify.
 - Is a summoned Bilaterus left alive by the boss cleanup?
@@ -209,9 +208,15 @@ All of this needs a **5-1 recording** first; nothing here is under test.
 
 ## Implementation notes
 
-`static` (built from this spec, 2026-12-08; nothing is under a trace test).
+`traced` (`tank_5_1_boss`) (built 2026-12-08, traced 2026-12-09).
 
-- **Update order** (from the z-order rebuild): the boss (`+0x110`) updates after the Bilaterus debris (`+0xe0`) and before the second alien pass; the minis (`+0xbc`) update after that, before the shots. The sim runs `update_boss` then `update_minis` right before the shots, so it doesn't model the second alien pass in between.
+- **Update order** (z-order rebuild `0x0053aa40`): with no boss, aliens (`+0xb8`) and the Bilaterus (`+0xf4`) update before the pets. With the boss in, they move to **after** it: pets, fish pets, missiles (`+0xdc`), Bilaterus debris (`+0xe0`), then the boss (`+0x110`), aliens, Bilaterus, the minis (`+0xbc`), the shots. The sim mirrors this (`update_aliens`/`update_bilaterus` in one place or the other).
+- **Same-tick updates** (found by the replay, mechanism not identified): a summoned alien's warp steps on its spawn tick, and missiles fired by an alien during the boss-branch alien pass step on theirs, though both lists come earlier in z-order. The sim steps the new warps after the summon and the new missiles after the alien pass.
+- **Missiles target pets.** `PickTarget` (`0x004e8df0`) takes object types `0x14`/`0x15` (pets) while the boss is in, by the same farthest rule. A missile hit on a pet (`0x004f93a0` → `0x004e0e70`) removes the pet: no corpse, no sound. A pet's `+0x98` links its missile (`Pet::missile`).
+- **Prey centre** for nearest-prey and the eat test is the prey's widget + half its size (Amp 160×80, Ultravore 160×160, else 80×80).
+- **Lockout check before the boss click.** `Board::MouseDown`'s lockout reset (`0x00543972`) runs before the mini/boss hits.
+- **Kind 7 submerged with the boss in**: `Alien::Hit` (`0x004fa7e0`) skips both the heal and "Stop shooting!" when `board+0x110 != 0` (`alien-kind7.md` §4.2, Submerged). The knockback and cooldown still apply.
+- **Ties.** The nearest-prey scan walks the master set in object-address order, so an exact distance tie between two pets is an implementation artifact; replays name the winner with `ArtifactPlan::mini_choice` (as `eat_choice` does for aliens).
 - The boss's summon logic runs inside the chase helper, before the wander steering draws. So per tick the order is: wave summon draws (if due), mini summon draws (if due), then wander draws. The sim splits `Alien::Update` into `warp_step`, the board's summons, `boss_steer` and `finish_update`.
 - The sim holds the boss in `Board::boss` and the minis in `Board::minis`. The pets join every alien's prey list (as position stand-ins after the fish) while the boss is in.
 - The arrival sample `DAT_005e8c9c` isn't identified; the sim plays ROAR.

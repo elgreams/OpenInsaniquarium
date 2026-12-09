@@ -299,6 +299,17 @@ impl World<'_> {
 }
 
 impl Fish {
+    /// Half the widget's width and height (`+0x38/2`, `+0x3c/2`): the
+    /// centre aliens measure prey from (`0x004e8b60`, `0x004e8f70`).
+    /// Amp is 160×80, an Ultravore 160×160, everything else 80×80.
+    pub fn half_size(&self) -> (i32, i32) {
+        match self.kind {
+            FishKind::Amp => (80, 40),
+            FishKind::Ultravore => (80, 80),
+            _ => (40, 40),
+        }
+    }
+
     /// `Fish::Init` (`0x004de370`): 6 app-RNG draws, in this order.
     pub fn new(x: i32, y: i32, rng: &mut MtRand) -> Self {
         let mut f = Fish {

@@ -266,6 +266,7 @@ pub fn pet_from_raw(b: &[u8]) -> Pet {
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
         shadow_y: 410,
+        missile: (rd_i32(b, 0x98) != 0).then_some(0),
     }
 }
 
@@ -427,6 +428,24 @@ pub fn board_from_capture(t: &Trace) -> Result<Board, ReplayError> {
         .map(|b| alien_from_raw(b))
         .collect();
     board.has_aliens = !board.aliens.is_empty();
+    // 5-1: the boss (+0x110, in no list) and its minis (+0xbc), boss.md.
+    board.boss = raw_list(first, "boss").first().map(|b| alien_from_raw(b));
+    board.minis = raw_list(first, "alien_b")
+        .iter()
+        .map(|b| alien_from_raw(b))
+        .collect();
+    if let Some(b) = first.state.get("board") {
+        let g = |k: &str| b.get(k).and_then(Value::as_i64);
+        if let Some(v) = g("boss_losses") {
+            board.boss_losses = v as i32;
+        }
+        if let Some(v) = g("beaten") {
+            board.times_beaten = v as i32;
+        }
+        if let Some(v) = g("boss_defeated") {
+            board.boss_defeated = v != 0;
+        }
+    }
     board.shots = raw_list(first, "shot")
         .iter()
         .map(|b| shot_from_raw(b))
@@ -988,6 +1007,14 @@ pub fn snapshot(board: &Board) -> Snapshot {
         Value::Array(board.shots.iter().map(shot_json).collect()),
     );
     state.insert(
+        "boss".into(),
+        Value::Array(board.boss.iter().map(alien_json).collect()),
+    );
+    state.insert(
+        "minis".into(),
+        Value::Array(board.minis.iter().map(alien_json).collect()),
+    );
+    state.insert(
         "missiles".into(),
         Value::Array(board.missiles.iter().map(missile_json).collect()),
     );
@@ -1100,6 +1127,15 @@ pub fn decode_capture(t: &Trace) -> Trace {
                 .map(|b| alien_json(&alien_from_raw(b)))
                 .collect();
             s.state.insert("aliens".into(), Value::Array(aliens));
+            if raw_present(&s) {
+                for (key, list) in [("boss", "boss"), ("minis", "alien_b")] {
+                    let v = raw_list(&s, list)
+                        .iter()
+                        .map(|b| alien_json(&alien_from_raw(b)))
+                        .collect();
+                    s.state.insert(key.into(), Value::Array(v));
+                }
+            }
             if raw_present(&s) {
                 let stars = raw_list(&s, "penta")
                     .iter()
@@ -2326,6 +2362,38 @@ fn eat_choice(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Option<u
     })
 }
 
+/// The pet-prey index (pets, then fish pets) that the boss's minis must
+/// prefer to reproduce the capture's minis and pet lists, when the sim's
+/// own pick doesn't.
+fn mini_choice(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Option<usize> {
+    let target = t.snapshots.iter().find(|s| s.tick == tick)?;
+    let fits = |b: &Board| {
+        let snap = snapshot(b);
+        let same =
+            |k: &str, f: &dyn Fn(&Value) -> Value| match (target.state.get(k), snap.state.get(k)) {
+                (Some(Value::Array(x)), Some(Value::Array(y))) => {
+                    x.len() == y.len() && x.iter().zip(y).all(|(a, b)| f(a) == f(b))
+                }
+                _ => true,
+            };
+        let vel = |v: &Value| Value::Array(vec![v["vx"].clone(), v["vy"].clone()]);
+        let len = |_: &Value| Value::Null;
+        same("minis", &vel) && same("pets", &len) && same("fish_pets", &len)
+    };
+    let mut b = board.clone();
+    b.step(inputs);
+    if fits(&b) {
+        return None;
+    }
+    let n = board.pets.len() + board.fish_pets.len();
+    (0..n).find(|&c| {
+        let mut b = board.clone();
+        b.artifacts.mini_choice = Some(c);
+        b.step(inputs);
+        fits(&b)
+    })
+}
+
 /// Should a volley's distance ties go to the later fish this tick?
 /// (Replay-only; see `ArtifactPlan::volley_ties_last`.) The capture's
 /// missile/fish links are pointers, so both choices are run ahead with the
@@ -2650,6 +2718,16 @@ fn replay_resync_impl(
             .and_then(Value::as_f64)
             && let Some(sim_alien) = board.aliens.first()
             && sim_alien.health - cap_hp > 20.0
+            // A plain hit at laser 10 also takes 22: only a step that
+            // misses the capture's HP had a push.
+            && {
+                let mut trial = board.clone();
+                trial.step(step_inputs);
+                trial
+                    .aliens
+                    .first()
+                    .is_none_or(|a| (a.health - cap_hp).abs() >= 0.01)
+            }
         {
             // Search for the pushed HP that produces cap_hp after the
             // step.  The panic dive flips invulnerable; subsequent
@@ -2688,6 +2766,10 @@ fn replay_resync_impl(
         // reproduce): if the capture lost a different fish, pick that one.
         if !dirty.contains(&next) && !board.aliens.is_empty() {
             board.artifacts.eat_choice = eat_choice(&board, step_inputs, t, next);
+        }
+        // The same for the boss's minis, which chase pets.
+        if !dirty.contains(&next) && !board.minis.is_empty() {
+            board.artifacts.mini_choice = mini_choice(&board, step_inputs, t, next);
         }
         // The Destructor's volley: a distance tie goes by heap address
         // (`alien-kind5.md#61`). If our list order gives the wrong targets,

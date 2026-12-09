@@ -137,6 +137,8 @@ This is a **one-time emergency dive**: once `+0x19c = 1` (either from the first 
 
 **Healing** (`0x004fa7e0`): if no boss (`board+0x110 == 0`), **`health += 3 · laser`**. At laser 2 that is **+6 HP per hit**. No EffectShot, no HIT sound, no hit flash (the draw path skips it when `+0x204 ≠ 0`). Verified: the capture shows 32 heal events of +6.0 each while submerged.
 
+**With the boss in** (5-1 summons) neither the heal nor the message happens; the knockback and cooldown still do. `traced` (`tank_5_1_boss`).
+
 The board displays **"Stop shooting! Alien regains health!"** via the message line (`0x0053e950`; green text, one-time per message slot). The hit **cooldown `+0x200 = 10`** is still set (no rapid healing), and the **9-zone knockback** still runs (the alien is pushed despite gaining health).
 
 ### 4.3 Pets and other damage sources

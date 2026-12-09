@@ -566,8 +566,9 @@ impl Alien {
                 continue;
             }
             let g = guppies[i];
-            let dx = cx - (g.widget_x + 40);
-            let dy = cy - (g.widget_y + 40);
+            let (hw, hh) = g.half_size();
+            let dx = cx - (g.widget_x + hw);
+            let dy = cy - (g.widget_y + hh);
             let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
             if d < best {
                 best = d;
@@ -609,8 +610,9 @@ impl Alien {
         };
         let open = |i: usize| hidden.get(i) != Some(&true);
         let inside = |g: &Fish| {
-            let dx = cx - (g.widget_x + 40);
-            let dy = cy - (g.widget_y + 40);
+            let (hw, hh) = g.half_size();
+            let dx = cx - (g.widget_x + hw);
+            let dy = cy - (g.widget_y + hh);
             dx.abs() < bx && dy.abs() < by
         };
         prefer
@@ -1091,6 +1093,9 @@ pub struct ArtifactPlan {
     /// list order. A replay can name the preferred fish's index in the prey
     /// list (guppies, then carnivores).
     pub eat_choice: Option<usize>,
+    /// The same tie break for the boss's minis (boss.md#8): an index into
+    /// the board's pet prey (pets, then fish pets).
+    pub mini_choice: Option<usize>,
     /// Walter's glove hitting several objects in one tick walks them in
     /// heap-address order in the original (`pet-walter.md#deviations`); the
     /// sim walks guppies, carnivores, then fish pets. A replay can reverse

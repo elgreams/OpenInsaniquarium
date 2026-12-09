@@ -1033,6 +1033,16 @@ impl Board {
         // until one dies), then the boss, each with a click shot.
         let boss_shot = self.boss.is_some();
         if boss_shot {
+            // The lockout check (`0x00543972`) comes before the boss steps.
+            // With the boss in, a dead mini starts a lockout while the
+            // shooting goes on (`tank_5_1_boss`).
+            if self.food_lockout > 0 {
+                let dx = self.last_shot.0.wrapping_sub(x);
+                let dy = self.last_shot.1.wrapping_sub(y);
+                if dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy)) > 2500 {
+                    self.food_lockout = 0;
+                }
+            }
             self.shoot_boss(x, y);
             if self.aliens.is_empty() && self.bilaterus.is_empty() && self.missiles.is_empty() {
                 self.shot_sound();
@@ -1068,6 +1078,7 @@ impl Board {
                 // submerged alien show the warning and heal.
                 let is_kind7 = self.aliens[i].kind == 7;
                 let was_inv = is_kind7 && self.aliens[i].invulnerable;
+                let hp = self.aliens[i].health;
                 if let Some(killed) = self.aliens[i].hit(
                     x,
                     y,
@@ -1078,8 +1089,14 @@ impl Board {
                 ) {
                     if was_inv {
                         // Kind 7 already invulnerable: no effect shot, no
-                        // hit sound; just the warning message.
-                        self.show_message("Stop shooting! Alien regains health!", true, -1);
+                        // hit sound; just the warning message. With the boss
+                        // in, neither the heal nor the message
+                        // (alien-kind7.md#submerged, `tank_5_1_boss`).
+                        if boss_shot {
+                            self.aliens[i].health = hp;
+                        } else {
+                            self.show_message("Stop shooting! Alien regains health!", true, -1);
+                        }
                     } else {
                         // Kind 7 creates its effect shot inside hit()
                         // (§4.2: before knockback/panic dive); other kinds
@@ -1350,7 +1367,11 @@ impl Board {
     /// Stanley's ball: a hit does 15 HP; at 0 the alien dies inside the
     /// ball's update (pet-stanley.md#the-ball-missle-kind-2).
     fn update_missiles(&mut self) {
-        let mut i = 0;
+        self.update_missiles_from(0);
+    }
+
+    /// [`Self::update_missiles`] for the missiles from index `i` on.
+    fn update_missiles_from(&mut self, mut i: usize) {
         while i < self.missiles.len() {
             if self.missiles[i].kind == 0 {
                 if self.update_missile_kind0(i) {
@@ -1503,28 +1524,38 @@ impl Board {
         if let Some(j) = self.ultravores.iter().position(|f| f.missile == Some(id)) {
             return Some((2, j));
         }
-        self.breeders
+        if let Some(j) = self.breeders.iter().position(|b| b.missile == Some(id)) {
+            return Some((3, j));
+        }
+        if let Some(j) = self.pets.iter().position(|p| p.missile == Some(id)) {
+            return Some((4, j));
+        }
+        self.fish_pets
             .iter()
-            .position(|b| b.missile == Some(id))
-            .map(|j| (3, j))
+            .position(|f| f.missile == Some(id))
+            .map(|j| (5, j))
     }
 
     /// A missile target's widget position (list ids as `missile_target`).
     fn target_widget(&self, list: u8, j: usize) -> (i32, i32) {
-        if list == 3 {
-            let b = &self.breeders[j];
-            return (b.widget_x, b.widget_y);
+        match list {
+            3 => (self.breeders[j].widget_x, self.breeders[j].widget_y),
+            4 => (self.pets[j].widget_x, self.pets[j].widget_y),
+            5 => (self.fish_pets[j].widget_x, self.fish_pets[j].widget_y),
+            _ => {
+                let f = self.fish_by_list(list, j);
+                (f.widget_x, f.widget_y)
+            }
         }
-        let f = self.fish_by_list(list, j);
-        (f.widget_x, f.widget_y)
     }
 
     /// Link missile `id` to its target.
     fn set_target_missile(&mut self, list: u8, j: usize, id: Option<u32>) {
-        if list == 3 {
-            self.breeders[j].missile = id;
-        } else {
-            self.fish_by_list_mut(list, j).missile = id;
+        match list {
+            3 => self.breeders[j].missile = id,
+            4 => self.pets[j].missile = id,
+            5 => self.fish_pets[j].missile = id,
+            _ => self.fish_by_list_mut(list, j).missile = id,
         }
     }
 
@@ -1546,6 +1577,14 @@ impl Board {
 
     /// Kill a fish targeted by a missile and clean up the list.
     fn missile_kill_fish(&mut self, list: u8, j: usize) {
+        if list >= 4 {
+            // A pet (boss fight, `0x004f93a0`): the link cleared, then its
+            // slot 76 (`0x004e0e70`), no corpse and no sound (boss.md#8).
+            self.set_target_missile(list, j, None);
+            let i = if list == 4 { j } else { self.pets.len() + j };
+            self.remove_pet_prey(i);
+            return;
+        }
         if list == 3 {
             // The Breeder's die-with-corpse path (breeder.md#killed-by-a-missile).
             let br = self.breeders.remove(j);
@@ -1753,6 +1792,16 @@ impl Board {
                 b.missile = None;
             }
         }
+        for p in &mut self.pets {
+            if p.missile == Some(id) {
+                p.missile = None;
+            }
+        }
+        for f in &mut self.fish_pets {
+            if f.missile == Some(id) {
+                f.missile = None;
+            }
+        }
     }
 
     /// Missile removal (slot 76, alien-kind5.md#63, alien-kind6.md#63):
@@ -1785,47 +1834,9 @@ impl Board {
         );
         let mut fired = false;
         for (n, &(x, y)) in points.iter().enumerate() {
-            // PickTarget (`0x004e8df0`): the farthest, list order on ties.
-            let sheltered = self.shelter.is_some();
-            let mut best = 0;
-            let mut pick: Option<(u8, usize)> = None;
-            let cands = self
-                .guppies
-                .iter()
-                .enumerate()
-                .map(|(j, f)| (0u8, j, f))
-                .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
-                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
-                .map(|(c, j, f)| {
-                    (
-                        c,
-                        j,
-                        f.missile,
-                        c == 0 && f.stage < 2,
-                        f.widget_x,
-                        f.widget_y,
-                    )
-                })
-                .chain(
-                    self.breeders
-                        .iter()
-                        .enumerate()
-                        .map(|(j, b)| (3u8, j, b.missile, false, b.widget_x, b.widget_y)),
-                );
-            for (c, j, missile, small_guppy, wx, wy) in cands {
-                if missile.is_some() || (sheltered && small_guppy) {
-                    continue;
-                }
-                let dx = acx.wrapping_sub(wx.wrapping_add(40));
-                let dy = acy.wrapping_sub(wy.wrapping_add(40));
-                let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
-                let ties_last = self.artifacts.volley_ties_last;
-                if best < d || (ties_last && best == d && pick.is_some()) {
-                    best = d;
-                    pick = Some((c, j));
-                }
-            }
-            let Some((c, j)) = pick else { break };
+            let Some((c, j)) = self.pick_target(acx, acy) else {
+                break;
+            };
             let id = self.next_missile_id;
             self.next_missile_id += 1;
             let m = crate::missile::Missile::new_missile(x, y, id, &mut self.global_rng);
@@ -1839,6 +1850,79 @@ impl Board {
         fired
     }
 
+    /// PickTarget (`0x004e8df0`, alien-kind5.md#61): the farthest prey with
+    /// no missile on it from the alien centre (`acx`, `acy`), list order
+    /// on ties. While the boss is in, the pets are candidates too (types
+    /// 0x14/0x15, boss.md#8; `tank_5_1_boss`). Returns (list, index):
+    /// lists as [`Self::missile_target`].
+    fn pick_target(&self, acx: i32, acy: i32) -> Option<(u8, usize)> {
+        let sheltered = self.shelter.is_some();
+        let boss = self.boss.is_some();
+        let fish = self
+            .guppies
+            .iter()
+            .enumerate()
+            .map(|(j, f)| (0u8, j, f))
+            .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
+            .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
+            .map(|(c, j, f)| {
+                (
+                    c,
+                    j,
+                    f.missile,
+                    c == 0 && f.stage < 2,
+                    f.widget_x,
+                    f.widget_y,
+                    (40, 40),
+                )
+            });
+        let breeders = self
+            .breeders
+            .iter()
+            .enumerate()
+            .map(|(j, b)| (3u8, j, b.missile, false, b.widget_x, b.widget_y, (40, 40)));
+        let pets = self
+            .pets
+            .iter()
+            .enumerate()
+            .filter(|_| boss)
+            .map(|(j, p)| (4u8, j, p.missile, false, p.widget_x, p.widget_y, (40, 40)));
+        let fish_pets = self
+            .fish_pets
+            .iter()
+            .enumerate()
+            .filter(|_| boss)
+            .map(|(j, f)| {
+                (
+                    5u8,
+                    j,
+                    f.missile,
+                    false,
+                    f.widget_x,
+                    f.widget_y,
+                    f.half_size(),
+                )
+            });
+        let mut best = 0;
+        let mut pick = None;
+        let ties_last = self.artifacts.volley_ties_last;
+        for (c, j, missile, small_guppy, wx, wy, (hw, hh)) in
+            fish.chain(breeders).chain(pets).chain(fish_pets)
+        {
+            if missile.is_some() || (sheltered && small_guppy) {
+                continue;
+            }
+            let dx = acx.wrapping_sub(wx.wrapping_add(hw));
+            let dy = acy.wrapping_sub(wy.wrapping_add(hh));
+            let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
+            if best < d || (ties_last && best == d && pick.is_some()) {
+                best = d;
+                pick = Some((c, j));
+            }
+        }
+        pick
+    }
+
     /// Kind 6's volley (`alien-kind6.md#32`): up to 2 kind-1 missiles,
     /// each at the farthest eligible fish; sound `0x143` once.
     fn fire_volley_k1(&mut self, a: usize, points: [(i32, i32); 3]) -> bool {
@@ -1847,49 +1931,10 @@ impl Board {
             self.aliens[a].widget_y.wrapping_add(80),
         );
         let mut fired = false;
-        let mut slot = 0;
-        for _ in 0..2 {
-            let (x, y) = points[slot];
-            let sheltered = self.shelter.is_some();
-            let mut best = 0;
-            let mut pick: Option<(u8, usize)> = None;
-            let cands = self
-                .guppies
-                .iter()
-                .enumerate()
-                .map(|(j, f)| (0u8, j, f))
-                .chain(self.carnivores.iter().enumerate().map(|(j, f)| (1u8, j, f)))
-                .chain(self.ultravores.iter().enumerate().map(|(j, f)| (2u8, j, f)))
-                .map(|(c, j, f)| {
-                    (
-                        c,
-                        j,
-                        f.missile,
-                        c == 0 && f.stage < 2,
-                        f.widget_x,
-                        f.widget_y,
-                    )
-                })
-                .chain(
-                    self.breeders
-                        .iter()
-                        .enumerate()
-                        .map(|(j, b)| (3u8, j, b.missile, false, b.widget_x, b.widget_y)),
-                );
-            for (c, j, missile, small_guppy, wx, wy) in cands {
-                if missile.is_some() || (sheltered && small_guppy) {
-                    continue;
-                }
-                let dx = acx.wrapping_sub(wx.wrapping_add(40));
-                let dy = acy.wrapping_sub(wy.wrapping_add(40));
-                let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
-                let ties_last = self.artifacts.volley_ties_last;
-                if best < d || (ties_last && best == d && pick.is_some()) {
-                    best = d;
-                    pick = Some((c, j));
-                }
-            }
-            let Some((c, j)) = pick else { break };
+        for &(x, y) in &points[..2] {
+            let Some((c, j)) = self.pick_target(acx, acy) else {
+                break;
+            };
             let id = self.next_missile_id;
             self.next_missile_id += 1;
             let mut m = crate::missile::Missile::new_missile_k1(x, y, id, &mut self.global_rng);
@@ -1900,7 +1945,6 @@ impl Board {
                 self.play(0x143, Sound::Unleash);
             }
             fired = true;
-            slot += 1;
         }
         fired
     }
@@ -1917,6 +1961,154 @@ impl Board {
     /// "An alien is in" (`0x004da780`): `+0xb8` or `+0xf4` non-empty.
     fn aliens_in(&self) -> bool {
         !self.aliens.is_empty() || !self.bilaterus.is_empty()
+    }
+
+    /// The alien pass (`+0xb8`): in z-order after the fish, or right
+    /// after the boss while it is in (`0x0053aa40`), so an alien the boss
+    /// summons updates on its spawn tick (`tank_5_1_boss`).
+    fn update_aliens(&mut self) {
+        let mut i = 0;
+        while i < self.aliens.len() {
+            let mut out = AlienOut::default();
+            // Wadsworth's shelter hides small and medium guppies from every
+            // alien (`0x00500ff0`). Indices stay those of the full list.
+            let sheltered = |f: &Fish| self.shelter.is_some() && !f.is_carnivore() && f.stage < 2;
+            // Starcatchers and Breeders are prey too (types 5..10,
+            // alien-sylvester.md#31-nearest-prey-0x004e8b60); the alien only
+            // reads a prey's widget position, so they go in as stand-ins.
+            let stand_ins: Vec<Fish> = self
+                .starcatchers
+                .iter()
+                .map(|s| {
+                    let mut f = Fish::new(s.widget_x, s.widget_y, &mut MtRand::new(0));
+                    (f.widget_x, f.widget_y, f.stage) = (s.widget_x, s.widget_y, 5);
+                    f
+                })
+                .chain(self.breeders.iter().map(|b| {
+                    let mut f = Fish::new(b.widget_x, b.widget_y, &mut MtRand::new(0));
+                    (f.widget_x, f.widget_y, f.stage) = (b.widget_x, b.widget_y, 5);
+                    f
+                }))
+                .chain(self.pet_prey())
+                .collect();
+            let prey: Vec<&Fish> = self
+                .guppies
+                .iter()
+                .chain(&self.carnivores)
+                .chain(&self.beetlemunchers)
+                .chain(&self.ultravores)
+                .chain(&stand_ins)
+                .collect();
+            let prey_mask: Vec<bool> = prey.iter().map(|f| sheltered(f)).collect();
+            // Replay-only: the original's address-order tie break
+            // (`ArtifactPlan::eat_choice`); `None` in play.
+            let prefer = self.artifacts.eat_choice;
+            let foods: Vec<crate::alien::FoodView> = self
+                .foods
+                .iter()
+                .map(|f| crate::alien::FoodView {
+                    widget_x: f.widget_x,
+                    widget_y: f.widget_y,
+                    delay: f.delay,
+                    kind: f.kind,
+                    level: f.level,
+                })
+                .collect();
+            self.aliens[i].update_with_food(
+                &prey,
+                &prey_mask,
+                prefer,
+                &foods,
+                &mut self.rng,
+                &mut out,
+            );
+            // Kind 7 inv→normal: clear the "Stop shooting!" message
+            // and play the transition roar.  The original's PlaySample
+            // fires inside Alien::Update, so the sound lands on the
+            // same tick as the flip (not deferred).
+            if out.became_normal {
+                self.message.timer = 0;
+                self.play(0x135, Sound::Roar3);
+            }
+            if let Some(points) = out.volley {
+                let fired = if self.aliens[i].kind == 6 {
+                    self.fire_volley_k1(i, points)
+                } else {
+                    self.fire_volley(i, points)
+                };
+                self.aliens[i].finish_volley(fired, &mut self.rng);
+                out.died = self.aliens[i].health <= 0.0;
+            }
+            if let Some(fi) = out.ate_food {
+                // Gus ate a pellet: a star potion explodes first, then the
+                // slurp, then the pellet is removed (alien-kind4.md#32).
+                if self.foods[fi].level == 3 {
+                    self.play(0x11d, Sound::Explode);
+                    let (ix, iy) = (self.aliens[i].widget_x, self.aliens[i].widget_y);
+                    let n = self.rng.next_range(3) + 1;
+                    for _ in 0..n {
+                        let k = self.rng.next_range(3) as i32 + 3;
+                        let y = self.rng.next_range(40) as i32 + 10 + iy;
+                        let x = self.rng.next_range(40) as i32 + 10 + ix;
+                        self.add_effect_shot(x, y, k);
+                        let k = self.rng.next_range(3) as i32 + 3;
+                        let y = self.rng.next_range(20) as i32 + 20 + iy;
+                        let x = self.rng.next_range(20) as i32 + 20 + ix;
+                        self.add_effect_shot(x, y, k);
+                    }
+                }
+                if self.sample_ready(0x138, 3) {
+                    let s = Sound::slurp(self.rng.next_range(5));
+                    self.sounds.push(s.into());
+                }
+                self.foods.remove(fi);
+            }
+            if let Some(g) = out.ate {
+                let ng = self.guppies.len();
+                let nc = self.carnivores.len();
+                let nb = self.beetlemunchers.len();
+                let ns = self.starcatchers.len();
+                let victim = if g < ng {
+                    self.guppies.remove(g)
+                } else if g < ng + nc {
+                    let c = self.carnivores.remove(g - ng);
+                    self.carnivore_died();
+                    c
+                } else if g < ng + nc + nb {
+                    self.beetlemunchers.remove(g - ng - nc)
+                } else if g < ng + nc + nb + ns {
+                    // A Starcatcher eaten (slot 75 → remove(true): no
+                    // corpse; messages only if it was starving).
+                    let si = g - ng - nc - nb;
+                    let s = self.starcatchers.remove(si);
+                    if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
+                        self.starcatcher_died_messages();
+                    }
+                    stand_ins[si].clone()
+                } else if g < ng + nc + nb + ns + self.breeders.len() {
+                    // A Breeder eaten.
+                    let bi = g - ng - nc - nb - ns;
+                    self.breeders.remove(bi);
+                    stand_ins[ns + bi].clone()
+                } else {
+                    // A pet eaten while the boss is in (boss.md#8).
+                    let pi = g - ng - nc - nb - ns - self.breeders.len();
+                    self.remove_pet_prey(pi);
+                    stand_ins[ns + self.breeders.len() + pi].clone()
+                };
+                self.chomp_and_gore(victim.widget_x, victim.widget_y);
+            }
+            if out.died {
+                // A corpse made during the object pass joins the end of the
+                // update list and updates this tick (`tank1-4_full_01`: life
+                // 124 on the kill tick when Itchy's stab finished the alien).
+                let n = self.dead_aliens.len();
+                self.kill_alien(i);
+                self.update_dead_aliens_from(n);
+                continue;
+            }
+            i += 1;
+        }
     }
 
     /// The Bilaterus pass (`+0xf4`, alien-kind8.md#4). Each worm is taken
@@ -2302,7 +2494,14 @@ impl Board {
                     // the stale position B (boss.md#7, `guess`).
                     let x = self.rng.next_range(450) as i32 + 20;
                     let y = self.rng.next_range(195) as i32 + 105;
+                    let n = self.warps.len();
                     self.add_alien(self.wave_kind, (x, y), self.wave_b);
+                    // The summoned alien's warp also steps on its spawn tick,
+                    // though warps come before the boss in z-order
+                    // (`tank_5_1_boss`; mechanism not identified).
+                    for w in &mut self.warps[n..] {
+                        w.update();
+                    }
                 }
             }
             boss.mini_summon += 1;
@@ -2328,24 +2527,35 @@ impl Board {
         if self.boss.is_none() {
             return Vec::new();
         }
+        // The fish pets keep their kind: Amp's 160 px widget moves the
+        // centre the scan measures from (`Fish::half_size`).
         self.pets
             .iter()
-            .map(|p| (p.widget_x, p.widget_y))
-            .chain(self.fish_pets.iter().map(|f| (f.widget_x, f.widget_y)))
-            .map(|(x, y)| {
+            .map(|p| (p.widget_x, p.widget_y, None, p.missile))
+            .chain(
+                self.fish_pets
+                    .iter()
+                    .map(|f| (f.widget_x, f.widget_y, Some(f.kind), f.missile)),
+            )
+            .map(|(x, y, kind, missile)| {
                 let mut f = Fish::new(x, y, &mut MtRand::new(0));
                 (f.widget_x, f.widget_y, f.stage) = (x, y, 5);
+                if let Some(k) = kind {
+                    f.kind = k;
+                }
+                f.missile = missile;
                 f
             })
             .collect()
     }
 
-    /// Pet `i` of [`Self::pet_prey`] eaten: it goes with no corpse
-    /// (`0x004ef410`). Returns its widget position.
+    /// Pet `i` of [`Self::pet_prey`] gone (slot 76, `0x004e0e70`): no
+    /// corpse; a missile still on it is removed first (`static`). Returns
+    /// its widget position.
     fn remove_pet_prey(&mut self, i: usize) -> (i32, i32) {
-        if i < self.pets.len() {
+        let (pos, missile) = if i < self.pets.len() {
             let p = self.pets.remove(i);
-            (p.widget_x, p.widget_y)
+            ((p.widget_x, p.widget_y), p.missile)
         } else {
             let f = self.fish_pets.remove(i - self.pets.len());
             match f.kind {
@@ -2353,8 +2563,12 @@ impl Board {
                 crate::fish::FishKind::Meryl => self.song = false,
                 _ => {}
             }
-            (f.widget_x, f.widget_y)
+            ((f.widget_x, f.widget_y), f.missile)
+        };
+        if let Some(m) = missile.and_then(|id| self.missiles.iter().position(|m| m.id == id)) {
+            self.explode_missile(m);
         }
+        pos
     }
 
     /// The eat sound (`0x00538560`, one draw when not throttled) and the
@@ -2404,7 +2618,10 @@ impl Board {
             let stand_ins = self.pet_prey();
             let prey: Vec<&Fish> = stand_ins.iter().collect();
             let mut out = AlienOut::default();
-            self.minis[i].update_masked(&prey, &[], None, &mut self.rng, &mut out);
+            // Replay-only: the address-order tie break
+            // (`ArtifactPlan::mini_choice`); `None` in play.
+            let prefer = self.artifacts.mini_choice;
+            self.minis[i].update_masked(&prey, &[], prefer, &mut self.rng, &mut out);
             if let Some(p) = out.ate {
                 // The ate hook (`0x004d45a0`): chomp, gore.
                 let (wx, wy) = self.remove_pet_prey(p);
@@ -3942,152 +4159,12 @@ impl Board {
         for _ in 0..carnivore_died {
             self.carnivore_died();
         }
-        // Aliens (`+0xb8`, pass 1).
-        let mut i = 0;
-        while i < self.aliens.len() {
-            let mut out = AlienOut::default();
-            // Wadsworth's shelter hides small and medium guppies from every
-            // alien (`0x00500ff0`). Indices stay those of the full list.
-            let sheltered = |f: &Fish| self.shelter.is_some() && !f.is_carnivore() && f.stage < 2;
-            // Starcatchers and Breeders are prey too (types 5..10,
-            // alien-sylvester.md#31-nearest-prey-0x004e8b60); the alien only
-            // reads a prey's widget position, so they go in as stand-ins.
-            let stand_ins: Vec<Fish> = self
-                .starcatchers
-                .iter()
-                .map(|s| {
-                    let mut f = Fish::new(s.widget_x, s.widget_y, &mut MtRand::new(0));
-                    (f.widget_x, f.widget_y, f.stage) = (s.widget_x, s.widget_y, 5);
-                    f
-                })
-                .chain(self.breeders.iter().map(|b| {
-                    let mut f = Fish::new(b.widget_x, b.widget_y, &mut MtRand::new(0));
-                    (f.widget_x, f.widget_y, f.stage) = (b.widget_x, b.widget_y, 5);
-                    f
-                }))
-                .chain(self.pet_prey())
-                .collect();
-            let prey: Vec<&Fish> = self
-                .guppies
-                .iter()
-                .chain(&self.carnivores)
-                .chain(&self.beetlemunchers)
-                .chain(&self.ultravores)
-                .chain(&stand_ins)
-                .collect();
-            let prey_mask: Vec<bool> = prey.iter().map(|f| sheltered(f)).collect();
-            // Replay-only: the original's address-order tie break
-            // (`ArtifactPlan::eat_choice`); `None` in play.
-            let prefer = self.artifacts.eat_choice;
-            let foods: Vec<crate::alien::FoodView> = self
-                .foods
-                .iter()
-                .map(|f| crate::alien::FoodView {
-                    widget_x: f.widget_x,
-                    widget_y: f.widget_y,
-                    delay: f.delay,
-                    kind: f.kind,
-                    level: f.level,
-                })
-                .collect();
-            self.aliens[i].update_with_food(
-                &prey,
-                &prey_mask,
-                prefer,
-                &foods,
-                &mut self.rng,
-                &mut out,
-            );
-            // Kind 7 inv→normal: clear the "Stop shooting!" message
-            // and play the transition roar.  The original's PlaySample
-            // fires inside Alien::Update, so the sound lands on the
-            // same tick as the flip (not deferred).
-            if out.became_normal {
-                self.message.timer = 0;
-                self.play(0x135, Sound::Roar3);
-            }
-            if let Some(points) = out.volley {
-                let fired = if self.aliens[i].kind == 6 {
-                    self.fire_volley_k1(i, points)
-                } else {
-                    self.fire_volley(i, points)
-                };
-                self.aliens[i].finish_volley(fired, &mut self.rng);
-                out.died = self.aliens[i].health <= 0.0;
-            }
-            if let Some(fi) = out.ate_food {
-                // Gus ate a pellet: a star potion explodes first, then the
-                // slurp, then the pellet is removed (alien-kind4.md#32).
-                if self.foods[fi].level == 3 {
-                    self.play(0x11d, Sound::Explode);
-                    let (ix, iy) = (self.aliens[i].widget_x, self.aliens[i].widget_y);
-                    let n = self.rng.next_range(3) + 1;
-                    for _ in 0..n {
-                        let k = self.rng.next_range(3) as i32 + 3;
-                        let y = self.rng.next_range(40) as i32 + 10 + iy;
-                        let x = self.rng.next_range(40) as i32 + 10 + ix;
-                        self.add_effect_shot(x, y, k);
-                        let k = self.rng.next_range(3) as i32 + 3;
-                        let y = self.rng.next_range(20) as i32 + 20 + iy;
-                        let x = self.rng.next_range(20) as i32 + 20 + ix;
-                        self.add_effect_shot(x, y, k);
-                    }
-                }
-                if self.sample_ready(0x138, 3) {
-                    let s = Sound::slurp(self.rng.next_range(5));
-                    self.sounds.push(s.into());
-                }
-                self.foods.remove(fi);
-            }
-            if let Some(g) = out.ate {
-                let ng = self.guppies.len();
-                let nc = self.carnivores.len();
-                let nb = self.beetlemunchers.len();
-                let ns = self.starcatchers.len();
-                let victim = if g < ng {
-                    self.guppies.remove(g)
-                } else if g < ng + nc {
-                    let c = self.carnivores.remove(g - ng);
-                    self.carnivore_died();
-                    c
-                } else if g < ng + nc + nb {
-                    self.beetlemunchers.remove(g - ng - nc)
-                } else if g < ng + nc + nb + ns {
-                    // A Starcatcher eaten (slot 75 → remove(true): no
-                    // corpse; messages only if it was starving).
-                    let si = g - ng - nc - nb;
-                    let s = self.starcatchers.remove(si);
-                    if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
-                        self.starcatcher_died_messages();
-                    }
-                    stand_ins[si].clone()
-                } else if g < ng + nc + nb + ns + self.breeders.len() {
-                    // A Breeder eaten.
-                    let bi = g - ng - nc - nb - ns;
-                    self.breeders.remove(bi);
-                    stand_ins[ns + bi].clone()
-                } else {
-                    // A pet eaten while the boss is in (boss.md#8).
-                    let pi = g - ng - nc - nb - ns - self.breeders.len();
-                    self.remove_pet_prey(pi);
-                    stand_ins[ns + self.breeders.len() + pi].clone()
-                };
-                self.chomp_and_gore(victim.widget_x, victim.widget_y);
-            }
-            if out.died {
-                // A corpse made during the object pass joins the end of the
-                // update list and updates this tick (`tank1-4_full_01`: life
-                // 124 on the kill tick when Itchy's stab finished the alien).
-                let n = self.dead_aliens.len();
-                self.kill_alien(i);
-                self.update_dead_aliens_from(n);
-                continue;
-            }
-            i += 1;
+        // Aliens (`+0xb8`) and the Bilaterus (`+0xf4`) here, unless the
+        // boss is in: then they update right after it (z-order).
+        if self.boss.is_none() {
+            self.update_aliens();
+            self.update_bilaterus();
         }
-        // Bilaterus worms (`+0xf4`), right after the first alien pass
-        // (board.md z-order; alien-kind8.md#4).
-        self.update_bilaterus();
         // Pets (`+0xb0`) update after aliens and before coins (z-order).
         for i in 0..self.pets.len() {
             if self.pets[i].id != NIKO {
@@ -4359,6 +4436,15 @@ impl Board {
         // the second alien pass, before the shots (boss.md#implementation-
         // notes, `static`).
         self.update_boss();
+        if self.boss.is_some() {
+            let m0 = self.missiles.len();
+            self.update_aliens();
+            // Missiles fired in this pass also step on their spawn tick,
+            // though `+0xdc` comes earlier in z-order (`tank_5_1_boss`,
+            // same as the summoned warps; mechanism not identified).
+            self.update_missiles_from(m0);
+            self.update_bilaterus();
+        }
         self.update_minis();
         self.shots.retain_mut(Shot::update);
         let mut banked = 0;

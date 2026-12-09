@@ -172,7 +172,7 @@ After the hatch screen, the profile advances to tank 4 level 6, which the advanc
 
 ### 7. Boss (5-1)
 
-`static` (a plan; specced 2026-12-08 in **`objects/boss.md`**, Ghidra only, no recording yet).
+`traced` (`tank_5_1_boss`, 2026-12-09). Specced 2026-12-08 in **`objects/boss.md`**, which tags each section.
 
 Level 5-1 is the final boss fight. It is structurally a normal level with special rules. The boss is **`Sexy::Alien` kind `0x15`** (Cyrax, `IMAGE_BOSS`), held in `board+0x110` rather than an object list. It summons MiniSylvesters (kind `0x14`, list `+0xbc`) every 75 ticks, and a random wave of kind 4..9 300 ticks after the last summoned alien dies. Health is 5000 (lower after failed fights), 30 per click (laser forced to 10). There's no diamond. Its death clears minis, aliens and missiles, then reveals the $0 egg. The fight is lost when all pets are dead.
 
@@ -194,11 +194,11 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 
 **Hatch screen** after 5-1: pet id **0x13** (Presto), **+5000 shells** (`hatch-screen.md`). The profile advances to 5-2, which sets `profile+0x59 = 1` (game completed) and increments `profile+0x50` (times beaten). After this, Adventure restarts with the completed-game flag and tutorial hints suppressed.
 
-**Built** (2026-12-08, `static`): the sim plays 5-1 from `objects/boss.md`: the level setup, pet gates, boss spawn/summons/minis (they eat pets), click routing, death cleanup, egg reveal, the all-pets-died loss and the Presto/5000-shell completion. Unit tests `board::tests::boss_*`. Nothing here is traced yet.
+**Built** (2026-12-08, `static`): the sim plays 5-1 from `objects/boss.md`: the level setup, pet gates, boss spawn/summons/minis (they eat pets), click routing, death cleanup, egg reveal, the all-pets-died loss and the Presto/5000-shell completion. Unit tests `board::tests::boss_*`.
 
-**Record:** a 5-1 session. This requires completing 4-5 first (or setting the profile to 5-1 with `set_profile.py`). The recording exercises the boss wave, all 18 pets active, and the hatch/completion flow.
+**Recorded** (2026-12-09): `tank5-1_boss_01` (profile set to 5-1 with `set_profile.py`, `tools/record.sh` with `HATCH=1`). It covers the level start, the boss's arrival, six summoned waves (kinds 6, 7, 5, 7, 5, 4), 40 minis, three fish pets lost (two to missiles, one eaten), the boss's death and the egg reveal. The egg click and the hatch screen fall past the board replay.
 
-**Test:** `tank_5_1_boss` replays exactly.
+**Test:** `tank_5_1_boss` replays the whole board window (ticks 1365–4723) exactly. The replay found: aliens update after the boss while it is in; same-tick updates for summoned warps and new missiles; missiles target pets; a submerged kind 7 neither heals nor warns with the boss in; the prey centre uses half the prey's size; the lockout check runs before the boss click (all in `objects/boss.md#implementation-notes`).
 
 ### 8. Open static claims and integration
 

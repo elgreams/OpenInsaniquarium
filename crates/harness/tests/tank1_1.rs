@@ -1382,6 +1382,16 @@ fn tank_4_5() {
     }
 }
 
+/// Level 5-1 (`tank5-1_boss_01`): all 18 pets, no fish. The boss arrives
+/// at clock 300; autoplay shoots the minis, the summoned aliens and the
+/// boss until it dies (clock 3346), then buys the $0 egg (boss.md).
+#[test]
+fn tank_5_1_boss() {
+    if captured("tank5-1_boss_01") {
+        replay_level_tank("tank5-1_boss_01", 5, 1);
+    }
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {
@@ -1398,6 +1408,7 @@ fn needs_global(name: &str) -> bool {
         // Missiles (Destructor, kind 6) draw their row on it, as on 2-4/3-4.
         || name.starts_with("tank4-4")
         || name.starts_with("tank4-5")
+        || name.starts_with("tank5-1")
         // Debris rows are global draws; the board's bubbles (unmodelled)
         // also draw on it.
         || name.contains("bilaterus")
