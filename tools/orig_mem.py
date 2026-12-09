@@ -13,6 +13,10 @@ Usage: sudo python3 tools/orig_mem.py <pid> [money=N] [cd=N] [owned=all]
   potion     Nostradamus (id 21): push his throw clock to 5 ticks before a potion
   alien_hp=N set the first alien's health (+0x1f0, double) to N
   petmax=N   most pets the pet screen offers (profile +0xb4; before Adventure)
+  boss_hp=N  5-1: the boss's health (+0x1f0, double)
+  losses=N   lost boss fights (profile +0x54), before 5-1 starts
+  summon=K   5-1: the boss's wave summons are kind K (patches the code;
+             the draw is still made); summon=0 restores rand(6)+4
   ultra_hunger=N / breeder_hunger=N  the first Ultravore's / Breeder's hunger
 """
 import struct
@@ -59,9 +63,23 @@ for a in args:
     elif a.startswith("petmax="):
         wr(prof + 0xB4, int(a[7:]))
         print("pet screen max", int(a[7:]))
+    elif a.startswith("losses="):
+        # Lost boss fights (profile +0x54): the next boss has
+        # 5000 - min(N-1, 20)*125 HP (boss.md#5). Set before 5-1 starts.
+        wr(prof + 0x54, int(a[7:]))
+        print("boss losses", int(a[7:]))
+    elif a.startswith("summon="):
+        # Force the 5-1 boss's wave-summon kind (boss.md#7): at 0x4f04cc
+        # `xor edx,edx; mov ecx,6; div ecx` becomes `mov edx,K-4; nop*4`,
+        # so the rand() call still draws. summon=0 restores the code.
+        k = int(a[7:])
+        f.seek(0x4F04CC)
+        f.write(bytes.fromhex("33d2b906000000f7f1") if k == 0
+                else bytes([0xBA, k - 4, 0, 0, 0, 0x90, 0x90, 0x90, 0x90]))
+        print("summon kind", k or "random")
 if not b and not any(a.startswith("capture=") for a in args):
     sys.exit(0)
-if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre") for a in args):
+if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre", "bos") for a in args):
     sys.exit(0)
 for a in args:
     if a.startswith("money="):
@@ -70,6 +88,13 @@ for a in args:
         wr(b + 0x2C0, int(a[3:]))
     elif a.startswith("kind="):
         wr(b + 0x2BC, int(a[5:]))
+    elif a.startswith("boss_hp="):
+        # 5-1: the boss's health (+0x1f0, double), to end the fight while a
+        # summoned alien is still in (boss.md#11).
+        boss = ptr(b + 0x110)
+        if boss:
+            wrd(boss + 0x1F0, float(a[8:]))
+            print("boss hp ->", a[8:])
     elif a.startswith("alien_hp="):
         hp = float(a[9:])
         for p in vec(ptr(b + 0xB8)):

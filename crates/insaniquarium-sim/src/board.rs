@@ -2509,8 +2509,11 @@ impl Board {
                 if boss.wave_summon >= crate::alien::WAVE_SUMMON_PERIOD {
                     boss.wave_summon = 0;
                     self.wave_kind = self.rng.next_range(6) as i32 + 4;
+                    if let Some(k) = self.artifacts.summon_kind {
+                        self.wave_kind = k;
+                    }
                     // `0x005475b0`: x then y. A pair's second alien goes to
-                    // the stale position B (boss.md#7, `guess`).
+                    // the stale position B (boss.md#7, `tank_5_1_boss_loss`).
                     let x = self.rng.next_range(450) as i32 + 20;
                     let y = self.rng.next_range(195) as i32 + 105;
                     let n = self.warps.len();

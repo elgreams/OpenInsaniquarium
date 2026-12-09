@@ -2566,7 +2566,9 @@ fn artifact_plan(
     let fits = |b: &Board| {
         let snap = snapshot(b);
         target.is_none_or(|e| {
-            ["fish", "foods", "shots"]
+            // The pets too: their swim re-rolls draw after a click's
+            // sparks, so on 5-1 (no fish) they tell the plans apart.
+            ["fish", "foods", "shots", "fish_pets", "pets"]
                 .iter()
                 .all(|k| match (e.state.get(*k), snap.state.get(*k)) {
                     (Some(x), Some(y)) => x == y,
@@ -2840,6 +2842,20 @@ fn replay_resync_impl(
         // The same for the boss's minis, which chase pets.
         if !dirty.contains(&next) && !board.minis.is_empty() {
             board.artifacts.mini_choice = mini_choice(&board, step_inputs, t, next);
+        }
+        // A boss summon whose kind the recorder patched (`orig_mem.py
+        // summon=K`): the capture's wave kind after the tick is the kind
+        // summoned (or the first snapshot after it, when the tick has none;
+        // with the boss in only a summon changes it). Unpatched, it equals
+        // the sim's own roll.
+        if board.boss.is_some() {
+            board.artifacts.summon_kind = t
+                .snapshots
+                .iter()
+                .find(|s| s.tick >= next)
+                .and_then(|s| s.state.get("board")?.get("wave")?.get("kind")?.as_i64())
+                .filter(|k| (4..=9).contains(k))
+                .map(|k| k as i32);
         }
         // The Destructor's volley: a distance tie goes by heap address
         // (`alien-kind5.md#61`). If our list order gives the wrong targets,

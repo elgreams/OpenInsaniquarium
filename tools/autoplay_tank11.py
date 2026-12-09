@@ -120,6 +120,13 @@ WORM_FLIPS = int(sys.argv[sys.argv.index("--worm-flips") + 1]) if "--worm-flips"
 # (minis spawn there too), then buy the revealed $0 egg (boss.md#9, #12).
 # Nothing else: no feeding, no coins (tank 5 has no fish and no food).
 BOSS = "--boss" in sys.argv
+# Losing 5-1 (`--boss-damage D`): shoot only the boss's centre until it has
+# lost more than D HP, then click nothing at all: the minis eat the pets and
+# the "all your pets have died" dialog stays up (boss.md#10).
+BOSS_DAMAGE = int(sys.argv[sys.argv.index("--boss-damage") + 1]) if "--boss-damage" in sys.argv else 0
+# Wait S seconds after the boss dies before buying the egg (`--egg-delay S`),
+# to watch what the cleanup left (a summoned Bilaterus, boss.md#11).
+EGG_DELAY = float(sys.argv[sys.argv.index("--egg-delay") + 1]) if "--egg-delay" in sys.argv else 0
 WORM_ZONES = [(15, 15), (15, 40), (15, 65), (40, 15), (65, 65), (65, 15), (65, 40), (40, 65), (40, 40)]
 
 
@@ -228,6 +235,8 @@ def main():
     worm_clock = 0
     worm_flips = 0
     worm_shots = 0
+    boss_hp0 = 0
+    boss_gone_at = 0.0
     while time.time() - start < MAX_S:
         st = read_state()
         if st is None:
@@ -289,6 +298,24 @@ def main():
             print("potion click", flush=True)
             time.sleep(0.35)
             continue
+        if BOSS_DAMAGE:
+            boss_hp0 = max(boss_hp0, st["boss"][2]) if "boss" in st else boss_hp0
+            target = None
+            if "boss" in st and boss_hp0 - st["boss"][2] <= BOSS_DAMAGE:
+                target = (st["boss"][0] + 80, st["boss"][1] + 80)
+            if target and not st["dialogs"]:
+                if st["paused"]:
+                    click(win, *RESUME)
+                    continue
+                w, ox, oy = win
+                subprocess.run(["xdotool", "mousemove", str(ox + min(max(target[0], 10), 630)),
+                                str(oy + min(max(target[1], 45), 470)), "click", "1"])
+                time.sleep(0.06)
+            else:
+                if st["paused"] and not st["dialogs"]:
+                    click(win, *RESUME)
+                time.sleep(0.3)
+            continue
         if st["dialogs"]:
             # A board dialog (DANGER!, ...): click its button, centred along
             # the bottom (framework/dialog.md: inset 36, button 33 high).
@@ -297,6 +324,8 @@ def main():
             time.sleep(0.4)
             continue
         if BOSS:
+            if "boss" in st:
+                boss_gone_at = now
             if st["paused"]:
                 click(win, *RESUME)
             elif "boss" in st:
@@ -316,7 +345,7 @@ def main():
                                 str(oy + min(max(ty, 45), 470)), "click", "1"])
                 time.sleep(0.06)
                 continue
-            elif st["revealed"][11]:
+            elif st["revealed"][11] and now - boss_gone_at >= EGG_DELAY:
                 click(win, *EGG_BTN)
                 print("boss: egg bought", flush=True)
                 time.sleep(1.0)

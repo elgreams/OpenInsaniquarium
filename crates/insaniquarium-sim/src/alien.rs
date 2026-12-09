@@ -1106,6 +1106,10 @@ pub struct ArtifactPlan {
     /// the earlier one in address order (`alien-kind5.md#61`). The sim takes
     /// the earlier in list order; a replay can make ties go to the later.
     pub volley_ties_last: bool,
+    /// Not an artifact: a recording whose recorder patched the boss's
+    /// wave-summon kind (`tools/orig_mem.py summon=K`, boss.md#7). The
+    /// summon still makes its `rand(6)` draw; this kind replaces the result.
+    pub summon_kind: Option<i32>,
     /// Effect shots made so far this tick.
     pub made: usize,
 }

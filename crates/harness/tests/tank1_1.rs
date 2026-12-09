@@ -1403,6 +1403,23 @@ fn tank_5_1_boss() {
     }
 }
 
+/// Level 5-1, the summons the first recording didn't make and the lost
+/// fight (boss.md#7, #10, #11). The recorder patched the summon kind
+/// (`orig_mem.py summon=K`; the draw is still made):
+/// - `tank5-1_loss_01`: a pair 9 (Balrog at the stale position B), then
+///   no clicks after 1100 damage: the pets are eaten, the fight is lost.
+/// - `tank5-1_loss_02`: a Bilaterus, the pets eaten, the fight lost.
+/// - `tank5-1_bilat_01`: 21 lost fights (a 2500 HP boss), a Bilaterus, the
+///   boss's health pushed down so it dies with the worm still in.
+#[test]
+fn tank_5_1_boss_loss() {
+    for name in ["tank5-1_loss_01", "tank5-1_loss_02", "tank5-1_bilat_01"] {
+        if captured(name) {
+            replay_level_tank(name, 5, 1);
+        }
+    }
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {
