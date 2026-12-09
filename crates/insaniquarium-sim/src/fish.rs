@@ -481,11 +481,13 @@ impl Fish {
             self.update_hunger(env, w)
         };
         // Gumbo's lure (`0x004f6b72`, pet-gumbo.md#effect-on-guppies): with
-        // an alien in, non-chasing fish head for his lantern. Ultravores
-        // have `+0x229 = 0` (same as Oscar) so the lure steers them too
-        // (ultravore.md#interactions). `static` for Ultravores.
+        // an alien in, non-chasing fish head for his lantern. The branch is
+        // gated on the `+0x229` byte, which `Ultra::Init` clears (as Oscar's
+        // ctor does): Ultravores are not lured (ultravore.md#interactions).
         let lured = match w.lure {
-            Some((gx, gy)) if !chasing && !self.is_carnivore() && env.has_aliens => {
+            Some((gx, gy))
+                if !chasing && !self.is_carnivore() && !self.is_ultravore() && env.has_aliens =>
+            {
                 self.steer_to_lantern(gx, gy);
                 true
             }

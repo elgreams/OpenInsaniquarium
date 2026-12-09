@@ -106,6 +106,10 @@ GRUBBER_BTN = (BTN_X[3] + 29, 33)
 # feed them like guppies.
 KEEP_BREEDERS = int(sys.argv[sys.argv.index("--breeders") + 1]) if "--breeders" in sys.argv else 0
 BREEDER_BTN = (BTN_X[0] + 29, 33)
+# Tank 4-2+ (`--ultravore N`): buy N Ultravores (slot 9, position 4, $10000)
+# once revealed (by the carnivore buy) and affordable.
+MAX_ULTRAVORE = int(sys.argv[sys.argv.index("--ultravore") + 1]) if "--ultravore" in sys.argv else 0
+ULTRAVORE_BTN = (BTN_X[4] + 29, 33)
 # Bilaterus (`--worm-delay S`): leave the worm alone for S seconds after it
 # appears (no clicks in the tank, so it moves, eats and flips), then shoot
 # its lead head (alien-kind8.md#10).
@@ -202,6 +206,7 @@ def main():
     bought_quality = False
     bought_carnivore = False
     bought_grubber = 0
+    bought_ultravore = 0
     bought_weapon = 0
     bought_quantity = 0
     picks = list(PRESTO)
@@ -404,6 +409,11 @@ def main():
             # First: on 1-3+ the carnivore reveals the weapon and egg buttons.
             click(win, *CARNIVORE_BTN)
             bought_carnivore = True
+        elif (MAX_ULTRAVORE and bought_ultravore < MAX_ULTRAVORE and st["revealed"][9]
+              and st["money"] >= 10000):
+            click(win, *ULTRAVORE_BTN)
+            bought_ultravore += 1
+            print(f"ultravore bought ({bought_ultravore})", flush=True)
         elif (MAX_GRUBBER and bought_grubber < MAX_GRUBBER and st["revealed"][7]
               and st["money"] >= 800):
             click(win, *GRUBBER_BTN)

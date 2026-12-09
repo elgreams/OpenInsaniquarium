@@ -1278,7 +1278,13 @@ impl Board {
         while i < self.breeders.len() {
             let has_aliens = !self.aliens.is_empty();
             let gus_first = self.aliens.first().is_some_and(|a| a.kind == 4);
-            let out = self.breeders[i].update(has_aliens, gus_first, &self.foods, &mut self.rng);
+            let lure = self
+                .fish_pets
+                .iter()
+                .find(|f| f.kind == crate::fish::FishKind::Gumbo)
+                .map(|f| (f.widget_x, f.widget_y));
+            let out =
+                self.breeders[i].update(has_aliens, gus_first, lure, &self.foods, &mut self.rng);
             if let Some(fi) = out.ate_food {
                 if self.sample_ready(0x138, 3) {
                     let s = Sound::slurp(self.rng.next_range(5));
@@ -3900,6 +3906,13 @@ impl Board {
                 f.facing = f.vx;
                 self.ultravores.push(f);
                 self.rng.next_range(5);
+            } else if (10..=12).contains(&kind) {
+                // `0x00547270`: Breeder 4-arg ctor (6 draws), shadow (1
+                // draw). `static`.
+                let mut br =
+                    crate::breeder::Breeder::revived(x, y, kind - 10, right, &mut self.rng);
+                br.shadow_y = self.rng.next_range(5) as i32 + 410;
+                self.breeders.push(br);
             }
         }
         self.revived = reborn;
@@ -4091,11 +4104,7 @@ impl Board {
                 artifacts: &mut self.artifacts,
                 song: self.song,
                 shelter: self.shelter,
-                lure: self
-                    .fish_pets
-                    .iter()
-                    .find(|f| f.kind == crate::fish::FishKind::Gumbo)
-                    .map(|f| (f.widget_x, f.widget_y)),
+                lure: None,
                 fed: false,
             };
             for f in &mut self.ultravores {

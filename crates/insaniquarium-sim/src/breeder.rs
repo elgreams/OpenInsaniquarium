@@ -105,14 +105,22 @@ impl Breeder {
     /// `Breeder::Breeder` (`0x004ee530`): 1 app-RNG draw.
     /// See `breeder.md#constructor-rng-draws`.  `confirmed`.
     fn init(rng: &mut MtRand) -> Self {
-        // Breeder::Init — 5 draws:
+        let b = Self::init_draws(rng);
+        // Breeder::Breeder (5-param) — 1 draw:
+        let spawn_interval = rng.next_range(400) as i32 + 1000; // #6: r%400+1000
+        Breeder {
+            spawn_interval,
+            ..b
+        }
+    }
+
+    /// `Breeder::Init` (`0x004dcbf0`): 5 app-RNG draws.
+    fn init_draws(rng: &mut MtRand) -> Self {
         let facing = rng.next_u31() & 1; // #1: r & 1 → vx dir
         let div_idx = rng.next_range(3) as usize; // #2: r % 3 → divisor
         let hunger = rng.next_range(200) as i32 + 400; // #3: r % 200 + 400
         let growth_needed = (rng.next_u31() & 1) as i32 + 4; // #4: (r&1)+4
         let mode = rng.next_range(10) as i32; // #5: r % 10
-        // Breeder::Breeder (5-param) — 1 draw:
-        let spawn_timer = rng.next_range(400) as i32 + 1000; // #6: r%400+1000
 
         let divisor = [2.0, 1.8, 1.6][div_idx];
         // Draw #1 sets vx direction: 0 → left (by analogy with
@@ -137,7 +145,7 @@ impl Breeder {
             growth: 0,
             growth_needed,
             pulse_timer: 0,
-            spawn_interval: spawn_timer,
+            spawn_interval: 0,
             spawn_counter: 0,
             damp_timer: 0,
             mode_timer: 0,
@@ -147,6 +155,29 @@ impl Breeder {
             widget_y: 0,
             shadow_y: 410,
             missile: None,
+        }
+    }
+
+    /// Angie's revival (`0x00547270` → 4-arg ctor `0x004ee5c0`,
+    /// breeder.md#revival): `Breeder::Init` (5 draws), vx and facing ±1.0,
+    /// the stage, then the spawn interval `r % 400 + 1000` (stages 0, 1)
+    /// or `r % 200 + 800` (stage 2). The shadow draw follows (in the board).
+    pub fn revived(x: i32, y: i32, stage: i32, right: bool, rng: &mut MtRand) -> Self {
+        let b = Self::init_draws(rng);
+        let spawn_interval = if stage <= 1 {
+            rng.next_range(400) as i32 + 1000
+        } else {
+            rng.next_range(200) as i32 + 800
+        };
+        Breeder {
+            x: f64::from(x),
+            y: f64::from(y),
+            vx: if right { 1.0 } else { -1.0 },
+            stage,
+            spawn_interval,
+            widget_x: x,
+            widget_y: y,
+            ..b
         }
     }
 
@@ -185,6 +216,7 @@ impl Breeder {
         &mut self,
         has_aliens: bool,
         gus_first: bool,
+        lure: Option<(i32, i32)>,
         foods: &[Food],
         rng: &mut MtRand,
     ) -> BreederOut {
@@ -231,8 +263,13 @@ impl Breeder {
         } else {
             false
         };
-        if !chasing {
-            self.swim_modes();
+        // Gumbo's lure (`0x4f4376`, breeder.md#gumbo): with an alien in,
+        // a breeder that isn't chasing food heads for his lantern instead
+        // of swimming its mode. `static`.
+        match lure {
+            Some((gx, gy)) if !chasing && has_aliens => self.steer_to_lantern(gx, gy),
+            _ if !chasing => self.swim_modes(),
+            _ => {}
         }
 
         // Timer increments (binary at `0x4f4c5f`).
@@ -301,6 +338,48 @@ impl Breeder {
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
         out
+    }
+
+    /// Steer toward Gumbo's widget `(gx, gy)`: the guppy's lure rule
+    /// (`fish.rs`), centre `(x + 40, y + 40)`, ceiling `+0x198` = 95, speed
+    /// bucket `+0x1c0` (breeder.md#gumbo).
+    fn steer_to_lantern(&mut self, gx: i32, gy: i32) {
+        let (cx, cy) = (self.x + 40.0, self.y + 40.0);
+        let (gx, gy) = (f64::from(gx), f64::from(gy));
+        for (hi, lo, step) in [(50.0, 30.0, 1.3), (45.0, 35.0, 0.2), (40.0, 40.0, 0.05)] {
+            if cx > gx + hi {
+                if self.vx > -4.0 {
+                    self.vx -= step;
+                }
+                break;
+            } else if cx < gx + lo {
+                if self.vx < 4.0 {
+                    self.vx += step;
+                }
+                break;
+            }
+        }
+        if cy > gy + 25.0 {
+            if self.vy > -3.0 {
+                self.vy -= 1.0;
+            }
+        } else if cy < gy + 15.0 {
+            if self.vy < 4.0 {
+                self.vy += 1.3;
+            }
+        } else if cy > gy + 20.0 {
+            if self.vy > -3.0 {
+                self.vy -= 0.5;
+            }
+        } else if cy < gy + 20.0 && self.vy < 4.0 {
+            self.vy += 0.7;
+        }
+        if self.widget_y <= 95 && self.vy < 0.0 {
+            self.vy = 0.0;
+        }
+        if self.anim < 5 {
+            self.anim += 1;
+        }
     }
 
     /// Swim-mode reroll (`0x4f4c5d`, in Update before the damp step): every

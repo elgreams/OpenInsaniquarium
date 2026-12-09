@@ -39,6 +39,7 @@ pub fn fish_from_raw(b: &[u8]) -> Fish {
     Fish {
         kind: match rd_i32(b, 0x8c) {
             5 => FishKind::Carnivore,
+            6 => FishKind::Ultravore,
             // FishTypePet: the pet id (`+0x234`) says which.
             0x15 if rd_i32(b, 0x234) == 3 => FishKind::Prego,
             0x15 if rd_i32(b, 0x234) == 6 => FishKind::Vert,
@@ -408,6 +409,10 @@ pub fn board_from_capture(t: &Trace) -> Result<Board, ReplayError> {
         .map(|b| coin_from_raw(b))
         .collect();
     board.carnivores = raw_list(first, "oscar")
+        .iter()
+        .map(|b| fish_from_raw(b))
+        .collect();
+    board.ultravores = raw_list(first, "ultra")
         .iter()
         .map(|b| fish_from_raw(b))
         .collect();
@@ -987,6 +992,10 @@ pub fn snapshot(board: &Board) -> Snapshot {
         Value::Array(board.carnivores.iter().map(fish_json).collect()),
     );
     state.insert(
+        "ultravores".into(),
+        Value::Array(board.ultravores.iter().map(fish_json).collect()),
+    );
+    state.insert(
         "pearls".into(),
         Value::Array(board.pearls.iter().map(coin_json).collect()),
     );
@@ -1074,6 +1083,12 @@ pub fn snapshot(board: &Board) -> Snapshot {
 /// the same `"fish"` shape [`snapshot`] emits.
 pub fn decode_capture(t: &Trace) -> Trace {
     let sounds = crate::presentation::capture_sounds(t);
+    // Ultravores (`+0xd4`) are dumped raw since tank4-2_pets_01; older
+    // captures only count them, so leave them uncompared there.
+    let raw_ultra = t
+        .snapshots
+        .iter()
+        .any(|s| s.state.get("raw").and_then(|r| r.get("ultra")).is_some());
     let snapshots = t
         .snapshots
         .iter()
@@ -1106,6 +1121,14 @@ pub fn decode_capture(t: &Trace) -> Trace {
                     .collect();
                 s.state
                     .insert("carnivores".into(), Value::Array(carnivores));
+                if raw_ultra {
+                    let ultravores = raw_list(&s, "ultra")
+                        .iter()
+                        .map(|b| fish_json(&fish_from_raw(b)))
+                        .collect();
+                    s.state
+                        .insert("ultravores".into(), Value::Array(ultravores));
+                }
                 let pearls = raw_list(&s, "coin_c")
                     .iter()
                     .map(|b| coin_json(&coin_from_raw(b)))

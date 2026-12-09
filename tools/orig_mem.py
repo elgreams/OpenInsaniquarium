@@ -12,6 +12,8 @@ Usage: sudo python3 tools/orig_mem.py <pid> [money=N] [cd=N] [owned=all]
              with more than 3 owned, Adventure opens the pet screen
   potion     Nostradamus (id 21): push his throw clock to 5 ticks before a potion
   alien_hp=N set the first alien's health (+0x1f0, double) to N
+  petmax=N   most pets the pet screen offers (profile +0xb4; before Adventure)
+  ultra_hunger=N / breeder_hunger=N  the first Ultravore's / Breeder's hunger
 """
 import struct
 import sys
@@ -54,9 +56,12 @@ for a in args:
         f.write(bytes([1] * 24))
         wr(prof + 0x18, 24)
         print("owned all 24")
+    elif a.startswith("petmax="):
+        wr(prof + 0xB4, int(a[7:]))
+        print("pet screen max", int(a[7:]))
 if not b and not any(a.startswith("capture=") for a in args):
     sys.exit(0)
-if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin") for a in args):
+if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre") for a in args):
     sys.exit(0)
 for a in args:
     if a.startswith("money="):
@@ -72,6 +77,14 @@ for a in args:
             wrd(o + 0x1F0, hp)
             print(f"alien @ 0x{o:08x} hp -> {hp}")
             break  # first alien only
+    elif a.startswith(("ultra_hunger=", "breeder_hunger=")):
+        # Starve the first Ultravore / Breeder (hunger `+0x9c`) so Angie
+        # can revive it (pet-angie.md#the-revival).
+        name, v = a.split("=")
+        for p in vec(ptr(b + (0xD4 if name == "ultra_hunger" else 0xC0))):
+            wr(ptr(p) + 0x9C, int(v))
+            print(f"{name} -> {v}")
+            break
 if "bomb" in args:
     # Push Shrapnel's (pet 11) bomb counter to interval - 5 for a quick drop.
     for p in vec(ptr(b + 0xB4)):
@@ -107,7 +120,7 @@ if cap_arg:
         (0xac,"food",0x200),(0xa8,"coin",0x200),(0xe8,"coin_b",0x200),(0xec,"coin_c",0x200),
         (0xb8,"alien",0x210),(0xbc,"alien_b",0x210),(0xd8,"shot",0x170),(0x9c,"dead_alien",0x1a8),
         (0x98,"dead_fish",0x1a8),(0xf0,"warp",0x170),(0xb0,"pet_other",0x1d0),(0xb4,"pet_fish",0x268),
-        (0xe4,"shadow",0x170),(0xa4,"oscar",0x230),(0xd0,"penta",0x1b0),
+        (0xe4,"shadow",0x170),(0xa4,"oscar",0x230),(0xd0,"penta",0x1b0),(0xd4,"ultra",0x230),
         (0xcc,"gekko",0x230),(0xc4,"grubber",0x1b0),(0xc0,"breeder",0x230),(0xc8,"larva",0x170),
         (0xdc,"missile",0x200),(0xe0,"missile_b",0x200),(0xf8,"special",0x200),
     ]
