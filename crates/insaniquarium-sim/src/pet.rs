@@ -190,6 +190,7 @@ impl Pet {
         aliens: &[Alien],
         coins: &[Coin],
         fish: &[(i32, i32)],
+        tank5: bool,
         rng: &mut MtRand,
         out: &mut PetOut,
     ) {
@@ -199,12 +200,22 @@ impl Pet {
             self.vy += 0.1;
         }
         match self.id {
-            NIKO => return self.update_niko(rng, out),
-            CLYDE => return self.update_clyde(coins, rng, out),
-            RUFUS => return self.update_rufus(aliens, rng, out),
-            RHUBARB => return self.update_rhubarb(has_aliens, fish, rng, out),
+            NIKO => return self.update_niko(tank5, rng, out),
+            CLYDE => return self.update_clyde(coins, tank5, rng, out),
+            RUFUS => return self.update_rufus(aliens, tank5, rng, out),
+            RHUBARB => return self.update_rhubarb(has_aliens, fish, tank5, rng, out),
             _ => {}
         }
+        // On tank 5 the steering block is skipped for Stinky: no coin
+        // chase, no wander target, vx unchanged (boss.md#pets-on-tank-5).
+        if !tank5 {
+            self.steer_stinky(has_aliens, coins, out);
+        }
+        self.stinky_tail(has_aliens, rng);
+    }
+
+    /// Stinky's steering (`0x004f2e80`, normal tanks).
+    fn steer_stinky(&mut self, has_aliens: bool, coins: &[Coin], out: &mut PetOut) {
         // Coin chase (`0x004efe80`): for pet 0, runs whenever the coin list is
         // non-empty, there are no aliens and he isn't slowed, and then
         // reports "chasing" regardless of whether any coin was eligible
@@ -239,6 +250,10 @@ impl Pet {
         if self.shell != 0 {
             self.vx = 0.0;
         }
+    }
+
+    /// Stinky's update after the steering.
+    fn stinky_tail(&mut self, has_aliens: bool, rng: &mut MtRand) {
         self.counter += 1;
         self.reroll_timer += 1;
         if self.reroll_timer > 20
@@ -303,7 +318,7 @@ impl Pet {
     /// `OtherTypePet::Update` for pet 1 (pet-niko.md#update): no steering,
     /// the 21-tick mode re-roll (RNG), the pearl timer, clamps and the
     /// simple animation counter.
-    fn update_niko(&mut self, rng: &mut MtRand, out: &mut PetOut) {
+    fn update_niko(&mut self, tank5: bool, rng: &mut MtRand, out: &mut PetOut) {
         self.counter += 1;
         self.reroll_timer += 1;
         if self.reroll_timer > 20 || (self.x <= 10.0 && self.target_vx <= 0.0) {
@@ -318,7 +333,14 @@ impl Pet {
         if self.counter_1a8 < 20 {
             self.counter_1a8 += 1;
         }
-        // Pearl timer (`0x004e2a20`).
+        // Pearl timer (`0x004e2a20`), not on tank 5.
+        if !tank5 {
+            self.niko_pearl_timer(rng, out);
+        }
+        self.niko_tail();
+    }
+
+    fn niko_pearl_timer(&mut self, rng: &mut MtRand, out: &mut PetOut) {
         self.shell += 1;
         match self.shell {
             NIKO_OPEN => out.sound = Some(crate::sound::Sound::NikoOpen),
@@ -331,6 +353,9 @@ impl Pet {
             NIKO_RESET => self.shell = rng.next_range(50) as i32,
             _ => {}
         }
+    }
+
+    fn niko_tail(&mut self) {
         #[allow(clippy::manual_clamp)]
         if self.x > 540.0 {
             self.x = 540.0;
@@ -357,8 +382,9 @@ impl Pet {
     /// whenever any coin exists (no alien check), else Stinky's wander
     /// targets; vx steps toward the target without snapping; a slow sink
     /// with an upward pulse timed by the animation counter.
-    fn update_clyde(&mut self, coins: &[Coin], rng: &mut MtRand, out: &mut PetOut) {
-        let chasing = !coins.is_empty() && !self.slow;
+    fn update_clyde(&mut self, coins: &[Coin], tank5: bool, rng: &mut MtRand, out: &mut PetOut) {
+        // No coin chase on tank 5 (boss.md#pets-on-tank-5).
+        let chasing = !tank5 && !coins.is_empty() && !self.slow;
         if chasing {
             self.chase_clyde(coins, out);
         } else {
@@ -391,8 +417,9 @@ impl Pet {
 
     /// Rufus's update (pet-rufus.md#update-0x004f2e80-id-7): runs at the
     /// nearest alien and hits it while any is in, else a 9-way wander.
-    fn update_rufus(&mut self, aliens: &[Alien], rng: &mut MtRand, out: &mut PetOut) {
-        let chasing = !aliens.is_empty();
+    fn update_rufus(&mut self, aliens: &[Alien], tank5: bool, rng: &mut MtRand, out: &mut PetOut) {
+        // No alien attack on tank 5: always the wander (boss.md#pets-on-tank-5).
+        let chasing = !tank5 && !aliens.is_empty();
         if chasing {
             self.attack_rufus(aliens, out);
         } else {
@@ -421,6 +448,23 @@ impl Pet {
         &mut self,
         has_aliens: bool,
         fish: &[(i32, i32)],
+        tank5: bool,
+        rng: &mut MtRand,
+        out: &mut PetOut,
+    ) {
+        // Tank 5 skips the snap and the steering (boss.md#pets-on-tank-5).
+        if !tank5 {
+            self.steer_rhubarb(has_aliens, fish, rng, out);
+        }
+        self.tail(rng, 540.0, 355.0, 9);
+        self.animate_rhubarb(out);
+        self.advance();
+    }
+
+    fn steer_rhubarb(
+        &mut self,
+        has_aliens: bool,
+        fish: &[(i32, i32)],
         rng: &mut MtRand,
         out: &mut PetOut,
     ) {
@@ -438,8 +482,10 @@ impl Pet {
             _ => self.target_vx,
         };
         self.drift_vx();
-        self.tail(rng, 540.0, 355.0, 9);
-        // `0x004eb7c0`, id 14: the snap counter, else a reversed walk.
+    }
+
+    /// `0x004eb7c0`, id 14: the snap counter, else a reversed walk.
+    fn animate_rhubarb(&mut self, out: &mut PetOut) {
         if self.shell > 0 {
             self.shell -= 1;
             self.cel = self.shell / 2;
@@ -462,7 +508,6 @@ impl Pet {
             }
             self.cel = *a / 4;
         }
-        self.advance();
     }
 
     /// The snap (`0x004ebc80` → `0x004e7270` / `0x004e7c30`, id 14).

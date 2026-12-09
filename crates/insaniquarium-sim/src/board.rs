@@ -3103,6 +3103,7 @@ impl Board {
             &self.aliens,
             &self.coins,
             &fish,
+            self.tank == 5,
             &mut self.rng,
             &mut out,
         );
