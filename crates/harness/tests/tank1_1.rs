@@ -1405,6 +1405,17 @@ fn tank_4_gumbo_lure() {
     }
 }
 
+/// Tank 4-2 with Shrapnel, Blip and Walter (`tank4-2_shrapnel_01`): four
+/// Breeders and an Ultravore; Shrapnel's bomb clock pushed while he is
+/// above a Breeder, so a bomb kills a guppy (tick 3923) and a Breeder
+/// (tick 5231) (pet-shrapnel.md#contact).
+#[test]
+fn tank_4_shrapnel_breeder() {
+    if captured("tank4-2_shrapnel_01") {
+        replay_level_tank("tank4-2_shrapnel_01", 4, 2);
+    }
+}
+
 /// Level 5-1 (`tank5-1_boss_01`): all 18 pets, no fish. The boss arrives
 /// at clock 300; autoplay shoots the minis, the summoned aliens and the
 /// boss until it dies (clock 3346), then buys the $0 egg (boss.md).
@@ -1905,6 +1916,17 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             }
         };
         for s in &mut actual.snapshots {
+            // The Shrapnel capture checks the Breeder count after each sim
+            // step: a bomb kills a Breeder (pet-shrapnel.md#contact).
+            if name.starts_with("tank4-2_shrapnel") {
+                let n = s
+                    .state
+                    .get("breeders_stepped")
+                    .or_else(|| s.state.get("breeders"))
+                    .and_then(serde_json::Value::as_array)
+                    .map_or(0, Vec::len);
+                s.state.insert("breeder_count".into(), n.into());
+            }
             mask(s);
         }
         let mut e = expected;
@@ -1936,6 +1958,9 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
                 s.state.insert("breeders_stepped".into(), b);
             }
             prev_breeders = n;
+            if name.starts_with("tank4-2_shrapnel") {
+                s.state.insert("breeder_count".into(), n.into());
+            }
             mask(s);
         }
         e

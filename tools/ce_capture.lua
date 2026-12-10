@@ -288,6 +288,10 @@ while captured < max_ticks and polls < max_ticks * 40 do
         for _, br in ipairs(vec_ptrs(u32(board + 0xc0))) do
           gf:write(string.format("B %d %d %d\n", i32(br + 0x30), i32(br + 0x34), i32(br + 0x9c)))
         end
+        -- Ultravores: "U x y hunger" (160-px widget).
+        for _, u in ipairs(vec_ptrs(u32(board + 0xd4))) do
+          gf:write(string.format("U %d %d %d\n", i32(u + 0x30), i32(u + 0x34), i32(u + 0x9c)))
+        end
         -- Missiles: "M x y launch kind" (alien-kind5.md).
         for _, m in ipairs(vec_ptrs(u32(board + 0xdc))) do
           gf:write(string.format("M %d %d %d %d\n", i32(m + 0x30), i32(m + 0x34), i32(m + 0x17c), i32(m + 0x19c)))

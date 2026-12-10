@@ -110,6 +110,23 @@ for a in args:
             wr(ptr(p) + 0x9C, int(v))
             print(f"{name} -> {v}")
             break
+if "walter_ultra" in args:
+    # Put Walter (pet 23) on the first Ultravore: his widget at its widget +
+    # 40, so a punch's fist (wx + 20 - e / wx + 60 + e, wy + 40) starts 20 px
+    # from its centre on either side (pet-walter.md#the-boxing-glove).
+    us = vec(ptr(b + 0xD4))
+    for p in vec(ptr(b + 0xB4)):
+        o = ptr(p)
+        if rd(o + 0x234) == 23 and us:
+            u = ptr(us[0])
+            wx = max(20, min(rd(u + 0x30) + 40, 520))
+            wy = max(80, min(rd(u + 0x34) + 40, 340))
+            wrd(o + 0x158, float(wx))
+            wrd(o + 0x160, float(wy))
+            wr(o + 0x30, wx)
+            wr(o + 0x34, wy)
+            print(f"walter {wx} {wy}")
+            break
 if "bomb" in args:
     # Push Shrapnel's (pet 11) bomb counter to interval - 5 for a quick drop.
     for p in vec(ptr(b + 0xB4)):

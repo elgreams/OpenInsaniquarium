@@ -69,6 +69,18 @@ NO_SHOOT = "--no-shoot" in sys.argv
 # Walter (`--walter N`): click him N times, ~2 s apart, preferring moments
 # with a guppy beside him (pet-walter.md#clicks-slot-54-0x004fbe20--0x004fb680).
 WALTER = int(sys.argv[sys.argv.index("--walter") + 1]) if "--walter" in sys.argv else 0
+# ... and with `--walter-ultra`, while an Ultravore is in, punch only when
+# its centre is in glove reach (pet-walter.md#the-boxing-glove); no punches
+# before the first Ultravore.
+WALTER_ULTRA = "--walter-ultra" in sys.argv
+# ... and with `--walter-move PID`, teleport Walter onto the Ultravore first
+# (orig_mem.py walter_ultra) when it isn't in reach.
+WALTER_PID = int(sys.argv[sys.argv.index("--walter-move") + 1]) if "--walter-move" in sys.argv else 0
+# Shrapnel (`--bomb-breeder PID N`): up to N times, when he is right above a
+# Breeder, push his bomb clock (orig_mem.py PID bomb) so the bomb lands on it
+# (pet-shrapnel.md#contact).
+BOMB_PID = int(sys.argv[sys.argv.index("--bomb-breeder") + 1]) if "--bomb-breeder" in sys.argv else 0
+BOMB_MAX = int(sys.argv[sys.argv.index("--bomb-breeder") + 2]) if "--bomb-breeder" in sys.argv else 0
 # Tank 2 (`--star N`): buy N star potions (slot 5, position 3) once revealed
 # and drop each just above a large guppy, which turns it into a star guppy
 # (food.md, level 3). The first one goes to a small guppy instead if there
@@ -194,6 +206,8 @@ def read_state():
             st.setdefault("minis", []).append(tuple(map(int, p[1:4])))
         elif p[0] == "W" and len(p) >= 4:
             st["worms"].append(tuple(map(int, p[1:5])) if len(p) >= 5 else tuple(map(int, p[1:4])) + (0,))
+        elif p[0] == "U" and len(p) >= 4:
+            st.setdefault("ultras", []).append(tuple(map(int, p[1:4])))
         elif p[0] == "B" and len(p) >= 4:
             st["breeders"].append(tuple(map(int, p[1:4])))
         elif p[0] == "M" and len(p) >= 5:
@@ -221,6 +235,8 @@ def main():
     buzzed = True
     punches = 0
     punch_at = time.time() + 4
+    bombs = 0
+    bomb_at = time.time() + 15
     stars = 0
     armed = False
     missile_clicks = 0
@@ -272,8 +288,21 @@ def main():
                 presto_at = now + (2 if recharge == 0 else 4)
                 time.sleep(0.35)
                 continue
+        shrap = [q for q in st.get("pets", []) if q[0] == 11]
+        if (BOMB_PID and shrap and st["breeders"] and not st["aliens"] and not st["worms"]
+                and now >= bomb_at and bombs < BOMB_MAX):
+            _, sx, sy, sc, si = shrap[0]
+            # A breeder right below him: the bomb falls from (sx+15, sy+10).
+            if si - sc > 30 and any(-10 < b[0] - sx < 30 and b[1] - sy > 20
+                                    for b in st["breeders"]):
+                subprocess.run(["sudo", "python3", "tools/orig_mem.py", str(BOMB_PID), "bomb"],
+                               capture_output=True)
+                bombs += 1
+                bomb_at = now + 12
+                print("shrapnel bomb pushed", bombs, flush=True)
         walter = [q for q in st.get("pets", []) if q[0] == 23]
-        if WALTER and punches < WALTER and walter and now >= punch_at and not picks and not st["dialogs"]:
+        if (WALTER and punches < WALTER and walter and now >= punch_at and not picks and not st["dialogs"]
+                and (st.get("ultras") or not WALTER_ULTRA)):
             _, wx, wy, _, _ = walter[0]
             near = any(abs(g[0] - wx) < 120 and abs(g[1] - wy) < 60 for g in st["guppies"])
             # Presto-flagged pet in glove range (~100 px x, ~40 px y).
@@ -282,7 +311,24 @@ def main():
                 px, py = st["presto"][0], st["presto"][1]
                 presto_near = abs(px - wx) < 100 and abs(py - wy) < 40
                 near = near or presto_near
-            if presto_near or near or now >= punch_at + 8:
+            ultras = st.get("ultras", [])
+            if WALTER_ULTRA and ultras:
+                # Fist at wx+60+e / wx+20-e (e 0..60), wy+40; hit within 40.
+                near = any(abs(u[0] + 80 - (wx + 40)) < 110 and abs(u[1] + 80 - (wy + 40)) < 30
+                           for u in ultras)
+                presto_near = False
+                late = now >= punch_at + 20
+                if WALTER_PID and not near:
+                    # Move Walter onto the Ultravore (orig_mem.py walter_ultra),
+                    # then click where he now is.
+                    out = subprocess.run(["sudo", "python3", "tools/orig_mem.py", str(WALTER_PID),
+                                          "walter_ultra", "quiet"], capture_output=True, text=True).stdout
+                    if out.startswith("walter "):
+                        wx, wy = map(int, out.split()[1:3])
+                        near = True
+            else:
+                late = now >= punch_at + 8
+            if presto_near or near or late:
                 click(win, wx + 40, min(max(wy + 35, 70), 470))
                 print("walter click", punches, "near" if near else "", flush=True)
                 punches += 1

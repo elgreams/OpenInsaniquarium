@@ -142,6 +142,43 @@ The prey-chase slot (84, `0x004da260`) steers toward the nearest eligible Oscar.
 
 `static` (from binary analysis of `0x004eca70`: the board list offset `0xa4` confirmed by the MOV instruction at `0x004ecab9`; the two filter comparisons at `0x004ecb33` and `0x004ecb3d`).
 
+### Prey chase (slot 84, `0x004da260`)
+
+Runs instead of the swim modes while hunger is below 500 (`fish-guppy.md`). Each tick:
+
+1. Find prey (slot 85).
+2. `fx = trunc(x + 80.0)`, `fy = trunc(y + 100.0)` (`+0x20` more on y if `+0xf0 ≠ 0`, which an Ultravore never sets).
+3. Steering runs only when the mode timer `+0x1b0 ≥ 3`. With no prey it returns at once (no bite check). Otherwise the timer goes back to 0 and the Ultravore steers toward the prey's widget centre `tx = pwx + 40`, `ty = pwy + 40`. This is its own code with tighter bands than the Oscar's (`carnivore.md`). The first matching row applies; a step is skipped when vx/vy is already at the cap.
+
+   | | full (hunger > 300) | hungry (≤ 300) |
+   |---|---|---|
+   | `fx > tx + 4` / `fx < tx − 4` | vx ∓ 1.5 | vx ∓ 1.5 |
+   | `fx > tx + 2` / `fx < tx − 2` | vx ∓ 0.2 | vx ∓ 0.2 |
+   | `fx > tx` / `fx < tx` | vx ∓ 0.1 | vx ∓ 0.05 |
+   | vx cap (both ways) | 4.0 | 5.0 |
+   | `fy > ty + 3` / `fy < ty − 3` | vy − 0.8 / vy + 1.3 | (no band) |
+   | `fy > ty` / `fy < ty` | vy − 0.3 / vy + 0.5 | vy − 1.3 / vy + 1.3 |
+   | vy caps | down to −3.0, up to 4.0 | −3.0, 4.0 |
+
+   The doubles are at `0x5c3d58` (1.5), `0x596580` (0.2), `0x5c3cd0` (0.1), `0x5c3c90` (0.05), `0x596588`/`0x596598` (±4), `0x5c3c18`/`0x5966b8` (±5), `0x5c3d18` (0.8), `0x5c3bd0` (100), `0x5965c0` (0.3), `0x5c3c20` (0.5), `0x596590` (1.3), `0x5965b0` (−3). They were read in the running game with CE.
+4. Still on a steering tick: the speed bucket `+0x1bc` += 1, up to 5.
+5. With prey: the bite check (slot 86).
+
+No RNG.
+
+`traced` (`tank_4_shrapnel_breeder`: a hungry Ultravore chases the Oscar from its purchase at tick 2824 until it eats it at 2867, about 15 steering ticks, and the replay compares it every tick). Only the hungry column is under test; the full column and the `+0xf0` branch are `static`.
+
+### Animation (slot 89, `0x004da000`)
+
+The guppy animation (`fish-guppy.md#drawing`) with two differences:
+
+- A turn in progress zeroes the eat timer `+0x1c8`, so a bite cut short by a turn doesn't resume after it.
+- There is no `+0x1cc` countdown.
+
+The rest is the same: the turn trigger and countdown, the swim cycle, the hunger cel 4 while `+0x108 > 100`, and facing following vx. At the end, with a missile attached (`+0x98`), it jumps on to `0x004d7020` (not followed).
+
+`traced` (`tank_4_shrapnel_breeder`, tick 2863: a turn during a bite).
+
 ### Bite check (slot 86, `0x004ecbf0`)
 
 Tests whether the Ultra overlaps its target. Two paths depending on whether prey is currently assigned (`+0x11c`).

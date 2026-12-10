@@ -963,7 +963,7 @@ impl Fish {
             let Some(pi) = prey else { return false };
             self.mode_timer = 0;
             let g = &w.carnivores[pi];
-            self.steer_to_prey(fx, fy, g.widget_x + 40, g.widget_y + 40);
+            self.steer_ultra_to_prey(fx, fy, g.widget_x + 40, g.widget_y + 40);
             if self.anim_frame < 5 {
                 self.anim_frame += 1;
             }
@@ -971,6 +971,67 @@ impl Fish {
         let Some(_) = prey else { return false };
         self.bite_check_carnivore(w);
         true
+    }
+
+    /// The Ultravore's own steering (ultravore.md#prey-chase): tighter x
+    /// bands than the Oscar's (±4/±2/0) and its own y steps.
+    fn steer_ultra_to_prey(&mut self, fx: i32, fy: i32, tx: i32, ty: i32) {
+        let hungry = self.hunger <= 300;
+        let (fine, cap) = if hungry { (0.05, 5.0) } else { (0.1, 4.0) };
+        let (dec, inc) = if fx > tx + 4 {
+            (Some(1.5), None)
+        } else if fx < tx - 4 {
+            (None, Some(1.5))
+        } else if fx > tx + 2 {
+            (Some(0.2), None)
+        } else if fx < tx - 2 {
+            (None, Some(0.2))
+        } else if fx > tx {
+            (Some(fine), None)
+        } else if fx < tx {
+            (None, Some(fine))
+        } else {
+            (None, None)
+        };
+        if let Some(d) = dec
+            && -cap < self.vx
+        {
+            self.vx -= d;
+        }
+        if let Some(i) = inc
+            && cap > self.vx
+        {
+            self.vx += i;
+        }
+        let (dec, inc) = if hungry {
+            if fy > ty {
+                (Some(1.3), None)
+            } else if fy < ty {
+                (None, Some(1.3))
+            } else {
+                (None, None)
+            }
+        } else if fy > ty + 3 {
+            (Some(0.8), None)
+        } else if fy < ty - 3 {
+            (None, Some(1.3))
+        } else if fy > ty {
+            (Some(0.3), None)
+        } else if fy < ty {
+            (None, Some(0.5))
+        } else {
+            (None, None)
+        };
+        if let Some(d) = dec
+            && -3.0 < self.vy
+        {
+            self.vy -= d;
+        }
+        if let Some(i) = inc
+            && 4.0 > self.vy
+        {
+            self.vy += i;
+        }
     }
 
     /// Find prey (slot 85 @ `0x004eca70`): the first nearest eligible
@@ -1467,6 +1528,11 @@ impl Fish {
             if self.eat_timer != 0 {
                 self.eat_timer -= 1;
             }
+        }
+        // The Ultravore's own slot 89 drops a bite animation while it turns
+        // (ultravore.md#animation).
+        if self.turn_timer != 0 && self.is_ultravore() {
+            self.eat_timer = 0;
         }
         if self.turn_timer > 0 {
             self.cel = 9 - self.turn_timer / 2;

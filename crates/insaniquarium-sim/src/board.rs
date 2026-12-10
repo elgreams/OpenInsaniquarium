@@ -1169,9 +1169,9 @@ impl Board {
 
     /// The first fish a bomb centred at (`cx`, `cy`) touches: guppies, then
     /// Shrapnel bomb victim scan (pet-shrapnel.md#contact): guppies →
-    /// carnivores → ultravores (the remaining fish lists aren't modelled
-    /// yet). Ultravores use a 150-px box (160-px widget). Returns a flat
-    /// index across the three lists.
+    /// carnivores → ultravores → Breeders (Gekkos, Pentas and Grubbers sit
+    /// between in the original and aren't modelled). Ultravores use a 150-px
+    /// box (160-px widget). Returns a flat index across the four lists.
     fn bomb_victim(&self, cx: f64, cy: f64) -> Option<usize> {
         let touches = |f: &Fish, hi: f64| {
             let (fx, fy) = (f64::from(f.widget_x), f64::from(f.widget_y));
@@ -1188,7 +1188,14 @@ impl Board {
         if let Some(i) = self.ultravores.iter().position(|f| touches(f, 150.0)) {
             return Some(ng + nc + i);
         }
-        None
+        let nu = self.ultravores.len();
+        self.breeders
+            .iter()
+            .position(|b| {
+                let (bx, by) = (f64::from(b.widget_x), f64::from(b.widget_y));
+                bx + 10.0 < cx && cx < bx + 70.0 && by + 10.0 < cy && cy < by + 70.0
+            })
+            .map(|i| ng + nc + nu + i)
     }
 
     /// The bomb's victim dies the starvation death (slot 88, argument 1):
@@ -1196,6 +1203,12 @@ impl Board {
     fn bomb_kill(&mut self, victim: usize) {
         let ng = self.guppies.len();
         let nc = self.carnivores.len();
+        let nu = self.ultravores.len();
+        if victim >= ng + nc + nu {
+            // A Breeder: the same die-with-corpse path as a missile hit.
+            self.missile_kill_fish(3, victim - ng - nc - nu);
+            return;
+        }
         let f = if victim < ng {
             &mut self.guppies[victim]
         } else if victim < ng + nc {
@@ -1470,8 +1483,11 @@ impl Board {
             return;
         };
         let s = if g.right { 1.0 } else { -1.0 };
+        // The object's centre is its widget + half its size (160 px for an
+        // Ultravore, 80 for the rest).
         let hit_by = |f: &Fish| {
-            let (cx, cy) = (f.widget_x + 40, f.widget_y + 40);
+            let half = if f.is_ultravore() { 80 } else { 40 };
+            let (cx, cy) = (f.widget_x + half, f.widget_y + half);
             f.push_timer <= 0 && px - 40 < cx && cx < px + 40 && py - 40 < cy && cy < py + 40
         };
         // Candidates: (list, index, k): 0 guppies, 1 carnivores,
