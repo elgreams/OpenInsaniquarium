@@ -5,7 +5,7 @@ state + screenshot frames from the original (`tools/frame_capture.lua`, sets in
 `traces/frames/<name>/`, gitignored), our CPU render of the same captured state, a
 per-pixel compare (`crates/insaniquarium-app/tests/frames.rs`). A row is `confirmed` when a frame set with the
 object in it matches (all compared 32×32 regions under 5 % mismatch). Each set is under test in
-`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`). It's `static` when no captured
+`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`, `tank_3_3_kind7_frames_match_original`). It's `static` when no captured
 frame showed the object yet.
 
 ## How the sets were made
@@ -56,7 +56,8 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 | Redirected (yellow) kind-1 missile | – | `static` |
 | Crosshair on a targeted Guppycruncher | `tank35_kind6_01` frame 7 | seen in the original; masked (our Guppycruncher has no missile link) |
 | Laser click flashes on the tank-3 alien, Guppycrunchers, dead guppies on tank 3 | `tank35_kind6_01` | `confirmed` |
-| Alien kind 7 rows 0–4 | – | `static` |
+| Alien kind 7 (`IMAGE_PSYCHOSQUID`): rows 0 swim, 1 turn, 2 submerged swim | `tank33_kind7_01` frames 0–6 | `confirmed` |
+| Alien kind 7 rows 3 (submerged turn), 4 (dive / surface) | `tank33_kind7_01` frames 7–8 (row 4 only) | row 4 `confirmed` by cel match, one tick behind the state (not under test); row 3 not seen |
 | Coin kind 6/13: the Beetlemuncher's pearl (`IMAGE_PEARL`) | `tank33_gekko_01` frame 4 | `confirmed` after fix 12 |
 | Coin kind 7/14: the Ultravore's chest (`IMAGE_MONEY` row 4) | – | `static` (tank 4 only) |
 
@@ -113,3 +114,12 @@ in frame 5 is masked.
 regions: bubbles rising over the tree (global stream); in frame 1, a stack of four laser click
 flashes on the alien, a big bright ring in ours and a faint one in the original (unexplained;
 the other frames' flashes match); and in frame 7, the crosshair on a targeted Guppycruncher.
+
+`tank33_kind7_01` (3-3, no pets, wave kind 7 pushed, the alien's hp raised to 100 000 with CE)
+masks nothing. Frames 0–6 are a periodic burst (every 30 ticks): submerged swim (row 2) in 0–1,
+surfaced turn (row 1) in 2 and 6, surfaced swim (row 0) in 3–5. Frames 7–8 come from a capture
+that paused on the alien's state (`+0x1ac > 0`) and are skipped in the compare (`skipped_frames`):
+the screenshot shows the tick before the state. Matched cel by cel against the sheet, the
+original draws row 4 mirrored at cel 1 when the state says 2 (diving, `+0x204 = 1`,
+`+0x1ac = 8`) and cel 9 for 8 (surfacing): the spec's `10 − t` / `t` one tick earlier, an exact
+match (0.0 mean difference). Row 3 (submerged turn) wasn't on screen.

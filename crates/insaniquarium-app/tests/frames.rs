@@ -192,6 +192,18 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
     }
 }
 
+/// Frames left out of a set's compare. `tank33_kind7_01` frames 7–8 come
+/// from a capture that paused on the alien's state, which can land between
+/// an update and its draw: the screenshot then shows the previous tick
+/// (the kind-7 transition cel one step behind: 1 for 2 diving, 9 for 8
+/// surfacing, row 4 mirrored, an exact match), and the fish a tick back.
+fn skipped_frames(name: &str) -> &'static [usize] {
+    match name {
+        "tank33_kind7_01" => &[7, 8],
+        _ => &[],
+    }
+}
+
 struct Renderer {
     images: GameImages,
     sheets: Sheets,
@@ -228,6 +240,9 @@ fn check(name: &str) -> Vec<String> {
     let mut failures = Vec::new();
     let mut rows = Vec::new();
     for (i, (trace, png)) in pairs.iter().enumerate() {
+        if skipped_frames(name).contains(&i) {
+            continue;
+        }
         let snap = &trace.snapshots[0];
         let game = hatch_game(&snap.state["pres"])
             .or_else(|| pets_game(&snap.state["pres"]))
@@ -382,5 +397,13 @@ fn tank_3_5_kind6_frames_match_original() {
 #[test]
 fn tank_3_3_gekko_frames_match_original() {
     let failures = check("tank33_gekko_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 3-3 with a kind-7 alien (its hp raised so it stays): submerged in
+/// frames 0–1, surfaced in 2–6.
+#[test]
+fn tank_3_3_kind7_frames_match_original() {
+    let failures = check("tank33_kind7_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

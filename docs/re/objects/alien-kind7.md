@@ -181,7 +181,7 @@ The submerge/surface cycle means the alien's presence (`+0xb8` non-empty) blocks
 
 `traced` (`tank_3_3`)
 
-- **Sheet: `IMAGE_PSYCHOSQUID`** (global `DAT_005e8c4c`, from `Alien::DrawSprite` @ `0x004dae20`). 10 columns, **5 rows**, 160 × 160 cels. The global holds the image named `PSYCHOSQUID` (`psychosquid.gif`, 10 × 5 in `resources.xml`): `confirmed` via CE from the loader's store. Earlier versions of this spec called it `IMAGE_KIND7`, which isn't a real image name. The drawing isn't frame-checked yet (no kind-7 frame set).
+- **Sheet: `IMAGE_PSYCHOSQUID`** (global `DAT_005e8c4c`, from `Alien::DrawSprite` @ `0x004dae20`). 10 columns, **5 rows**, 160 × 160 cels. The global holds the image named `PSYCHOSQUID` (`psychosquid.gif`, 10 × 5 in `resources.xml`): `confirmed` via CE from the loader's store. Earlier versions of this spec called it `IMAGE_KIND7`, which isn't a real image name. Frame-checked: rows 0, 1 and 2 match at 0 % in `tank33_kind7_01` (test `tank_3_3_kind7_frames_match_original`, `confirmed`). Row 4 (dive and surface) matches cel for cel in two more frames of that set, which show the tick before their state, so they aren't under test (`confirmed`, `sim/visual-check-tanks-2-3.md#masks`). Row 3 (submerged turn) is `static`.
 - **Row selection** (from `DrawSprite`):
 
   | State | Row |
