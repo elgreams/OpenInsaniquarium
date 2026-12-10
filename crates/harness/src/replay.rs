@@ -2032,7 +2032,11 @@ pub fn inferred_clicks(t: &Trace) -> Inferred {
         // that weren't in the previous snapshot (an age-0 flash is seen again
         // at age 1). Age 1 means the click came before this tick's update,
         // age 0 after it (mid-frame).
-        if !raw_list(s, "alien").is_empty() || !raw_list(s, "dead_alien").is_empty() {
+        // On 5-1 the boss (`+0x110`) and its minis (`+0xbc`) are shot too.
+        if ["alien", "dead_alien", "boss", "alien_b"]
+            .iter()
+            .any(|l| !raw_list(s, l).is_empty())
+        {
             let flashes = |snap: Option<&Snapshot>| -> Vec<Shot> {
                 snap.map(|x| {
                     raw_list(x, "shot")
@@ -2052,7 +2056,22 @@ pub fn inferred_clicks(t: &Trace) -> Inferred {
                 .and_then(|b| b.get("paused"))
                 .and_then(Value::as_bool)
                 == Some(true);
-            for f in flashes(Some(s)).iter().filter(|f| f.age <= 1) {
+            // With the boss and a mini in, one click leaves two flashes at
+            // the same spot, one from the mini pass and one from the boss's
+            // (boss.md#9): count them once.
+            let boss_in = !raw_list(s, "boss").is_empty();
+            let mut new_flashes: Vec<Shot> = Vec::new();
+            for f in flashes(Some(s)).into_iter().filter(|f| f.age <= 1) {
+                if boss_in
+                    && new_flashes
+                        .iter()
+                        .any(|n| (n.widget_x, n.widget_y, n.age) == (f.widget_x, f.widget_y, f.age))
+                {
+                    continue;
+                }
+                new_flashes.push(f);
+            }
+            for f in &new_flashes {
                 let seen = before.iter().any(|p| {
                     p.widget_x == f.widget_x
                         && p.widget_y == f.widget_y
@@ -2446,7 +2465,17 @@ fn eat_choice(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Option<u
     if fits(&b) {
         return None;
     }
-    let n = board.guppies.len() + board.carnivores.len();
+    let mut n = board.guppies.len() + board.carnivores.len();
+    if board.boss.is_some() {
+        // With the boss in, the scan also takes the stand-in prey, pets
+        // last (boss.md#8): the tie can be between two pets.
+        n += board.beetlemunchers.len()
+            + board.ultravores.len()
+            + board.starcatchers.len()
+            + board.breeders.len()
+            + board.pets.len()
+            + board.fish_pets.len();
+    }
     (0..n).find(|&c| {
         let mut b = board.clone();
         b.artifacts.eat_choice = Some(c);

@@ -70,7 +70,7 @@ So from the player's view, the click on the third egg piece instantly replaces t
 
 Ids 20–23 (BRINKLEY, NOSTRADAMUS, STANLEY, WALTER) also have hatch-screen text, but they are unlocked elsewhere (`0x005172e0`), not by egg pieces.
 
-Rows 1-1 (Stinky) and 1-2 (Niko): `confirmed`. Other rows: `static`.
+Rows 1-1 (Stinky) and 1-2 (Niko): `confirmed`. Row 5-1 (Presto, +5000 shells): `traced` (`tank_5_1_completion`: Presto owned and shells 804 → 5804 on the hatch screen). Row 4-5 (999): `traced` (`tank_4_5`). Other rows: `static`.
 
 ### Level advance
 
@@ -84,7 +84,7 @@ Rows 1-1 (Stinky) and 1-2 (Niko): `confirmed`. Other rows: `static`.
 
 So **1-1 → 1-2**, and **x-5 → x-6** on tanks 1–3. Level 6 is the **bonus round**: `App::IsBonusRound` @ `0x0054b2a0` is true when mode 0 and profile level == 6, and `StartLevel` then uses `0x00537e20` instead of `PopulateLevel`. Finishing the bonus round (not this path) advances 6 → 7 → next tank, level 1. 4-5 → 5-1, then 5-1 → 5-2 sets the completed flag.
 
-1-1 → 1-2 and 1-2 → 1-3: `confirmed`. The rest: `static`.
+1-1 → 1-2 and 1-2 → 1-3: `confirmed`. 5-1 → 5-2 (times beaten +1, completed set, has progress): `traced` (`tank_5_1_completion`). The rest: `static`.
 
 ### Profile fields touched
 

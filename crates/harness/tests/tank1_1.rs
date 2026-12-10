@@ -1420,6 +1420,113 @@ fn tank_5_1_boss_loss() {
     }
 }
 
+/// Level 5-1 won (`tank5-1_win_01`): the boss fight to the boss's death,
+/// then the $0 egg click and the hatch screen (boss.md#12). The profile
+/// went in as 5-1 with all 24 pets owned, 804 shells, 21 lost fights and
+/// the game never beaten.
+#[test]
+fn tank_5_1_completion() {
+    if captured("tank5-1_win_01") {
+        // The session wasn't quit, so the game wrote no demo for it:
+        // the clicks are inferred from the capture's shot positions.
+        replay_level_full("tank5-1_win_01", 5, 1, false, 0);
+        check_5_1_completion("tank5-1_win_01");
+        assert_eq!(
+            check_hatch_screen("tank5-1_win_01"),
+            Some(insaniquarium_sim::profile::PRESTO)
+        );
+    }
+}
+
+/// boss.md#12 steps 2-4: from the last board snapshot (boss dead, egg
+/// revealed), one click on the $0 egg ends the level; the profile
+/// bookkeeping (advance to 5-2, completed, times beaten, Presto, +5000
+/// shells) then matches what the capture read on the hatch screen.
+fn check_5_1_completion(name: &str) {
+    use harness::replay::{rebase_rng, window};
+    use insaniquarium_sim::board::Input;
+    use insaniquarium_sim::profile::{PET_COUNT, PRESTO, Profile};
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../traces/original/{name}.trace.jsonl"));
+    let full = Trace::open(&path).unwrap().unwrap();
+    let last = full
+        .snapshots
+        .iter()
+        .rfind(|s| s.state["board"].is_object())
+        .unwrap();
+    let hatch = full
+        .snapshots
+        .iter()
+        .find(|s| s.state["pres"]["prof"].is_object())
+        .unwrap();
+    assert_eq!(
+        hatch.tick,
+        last.tick + 1,
+        "the hatch screen opens on the next tick"
+    );
+    let b = &last.state["board"];
+    let int = |v: &serde_json::Value| v.as_i64().unwrap() as i32;
+    let mut t = window(&full, last.tick, last.tick);
+    for stream in ["app", "global"] {
+        t.header
+            .rng
+            .insert(stream.into(), rebase_rng(&full, stream, last.tick).unwrap());
+    }
+    let mut board = board_from_capture(&t).unwrap();
+    assert!(board.boss.is_none() && board.boss_defeated);
+    assert_eq!(board.egg_count, 3);
+    let money = board.money;
+    // The egg button (shop slot 11 at position 6, autoplay's EGG_BTN).
+    board.step(&[Input::Click { x: 465, y: 33 }]);
+    assert!(board.level_complete, "one click on the $0 egg ends 5-1");
+    assert_eq!(board.money, money, "the egg is free");
+
+    // The profile going in: 5-1, every pet owned, 804 shells (the recording
+    // profile's save, re/backup/userdata-record), never beaten, and the
+    // lost-fight count the board read from it.
+    let mut prof = Profile {
+        tank: 5,
+        level: 1,
+        pets: [true; PET_COUNT],
+        shells: 804,
+        times_beaten: int(&b["beaten"]),
+        completed: int(&b["completed"]) != 0,
+        vt_emptied: int(&b["boss_losses"]),
+        has_progress: true,
+        ..Profile::default()
+    };
+    assert_eq!(prof.finish_level(board.tank, board.level), PRESTO);
+    let p = &hatch.state["pres"]["prof"];
+    let owned = prof.pets.iter().filter(|&&o| o).count() as i32;
+    assert_eq!(
+        (prof.tank, prof.level, prof.shells, owned),
+        (
+            int(&p["tank"]),
+            int(&p["level"]),
+            int(&p["shells"]),
+            int(&p["owned"])
+        ),
+        "tank, level, shells, owned"
+    );
+    assert_eq!(
+        (
+            prof.pets[PRESTO as usize],
+            prof.times_beaten,
+            prof.vt_emptied,
+            prof.completed,
+            prof.has_progress
+        ),
+        (
+            int(&p["presto"]) != 0,
+            int(&p["beaten"]),
+            int(&p["losses"]),
+            int(&p["completed"]) != 0,
+            int(&p["progress"]) != 0
+        ),
+        "presto, beaten, losses, completed, progress"
+    );
+}
+
 /// Captures whose pets decide on the global stream (Nostradamus's sneeze):
 /// their replays re-sync it every tick.
 fn needs_global(name: &str) -> bool {

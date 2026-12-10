@@ -172,13 +172,15 @@ Bilaterus (`+0xf4`) is not in the cleanup list, and a summoned Bilaterus **outli
 
 ## 12. Completion
 
-Step 1 (egg reveal) `traced` (`tank_5_1_boss`). Steps 2-5 `static`: the recording's egg click lands on the tick the hatch screen opens, past the board replay; the hatch-screen parts cite `screens/hatch-screen.md`.
+Step 1 (egg reveal) `traced` (`tank_5_1_boss`). Steps 2–4 `traced` (`tank_5_1_completion`, capture `tank5-1_win_01`): the board replay runs to the last board tick (2999, boss dead, egg revealed), then the test clicks the egg on a board built from that snapshot (`level_complete`, money unchanged) and runs `Profile::finish_level(5, 1)`. The result is compared with the profile the capture read on the hatch screen's first tick: tank 5 level 2, shells 804 → 5804, Presto owned, times beaten 0 → 1, completed 1, has-progress 1, lost fights unchanged (21). The hatch screen itself (pet 19, counter, jitter, app RNG) is compared by `check_hatch_screen`. Two limits: the recording profile already owned all 24 pets, so the owned-pet count (`+0x18`, 24) doesn't show the unlock's increment; and the egg click itself is applied by the test (the capture's last board snapshot is the tick before the hatch screen), so the click tick isn't compared. Step 5 stays `static` (not recorded).
 
 1. **Egg reveal** (`Board::Update` `0x0054925c`): on tank 5, when `+0x110 == 0`, `+0x4f4` is set, `+0x2a5` is clear and `+0x3af` is clear → `RevealSlotButton(11, 1)`.
 2. The egg costs **$0**, and the counter starts at 3, so **one click** on it completes the level (`Board::BuyEggPiece`, `sim/shop-bar.md#egg-pieces`).
 3. Adventure without `profile+0x59`: the level is recorded, the profile advances to 5-2, and pet **0x13 (Presto)** is unlocked with **+5000 shells**. Then the hatch screen opens ("You have been awarded 5000 shells for defeating the Final Boss!").
 4. The 5-2 advance sets `profile+0x59 = 1` (game completed) and `++profile+0x50` (times beaten). That counter feeds the "%d%s FINAL BOSS" warning next time.
 5. With `profile+0x59` already set, BuyEggPiece takes the `0x0053dc10` path instead (not read).
+
+Also seen in `tank5-1_win_01` but not built or tested: the 5-1 best-time slot (`profile+0x108`, index 20) went from −1 to **16** on the hatch screen. That is the number of pets alive at the end (5 other-type + 11 fish-type), not a time in seconds, so the 5-1 record (`0x00514510`, "5-1 keeps the highest") seems to store pets saved. `confirmed` as a value; the meaning is a `guess` until the record call is read. The sim doesn't write best times yet.
 
 ## Pets on tank 5
 
@@ -204,6 +206,7 @@ Step 1 (egg reveal) `traced` (`tank_5_1_boss`). Steps 2-5 `static`: the recordin
 - The health-bar geometry.
 - What `+0x2a5` and `+0x3af` gate in the egg reveal.
 - `profile+0x59` replays: the `0x0053dc10` completion path.
+- What the 5-1 record (`0x00514510`) stores in `profile+0x108`: 16 = pets alive in `tank5-1_win_01`.
 
 ## Implementation notes
 
@@ -215,7 +218,7 @@ Step 1 (egg reveal) `traced` (`tank_5_1_boss`). Steps 2-5 `static`: the recordin
 - **Prey centre** for nearest-prey and the eat test is the prey's widget + half its size (Amp 160×80, Ultravore 160×160, else 80×80).
 - **Lockout check before the boss click.** `Board::MouseDown`'s lockout reset (`0x00543972`) runs before the mini/boss hits.
 - **Kind 7 submerged with the boss in**: `Alien::Hit` (`0x004fa7e0`) skips both the heal and "Stop shooting!" when `board+0x110 != 0` (`alien-kind7.md` §4.2, Submerged). The knockback and cooldown still apply.
-- **Ties.** The nearest-prey scan walks the master set in object-address order, so an exact distance tie between two pets is an implementation artifact; replays name the winner with `ArtifactPlan::mini_choice` (as `eat_choice` does for aliens).
+- **Ties.** The nearest-prey scan walks the master set in object-address order, so an exact distance tie between two pets is an implementation artifact; replays name the winner with `ArtifactPlan::mini_choice` (as `eat_choice` does for aliens). Summoned aliens tie between pets too (`tank5-1_win_01` tick 1717: two fish pets at d² = 901 from a kind 7); with the boss in, the replay's `eat_choice` hint also ranges over the stand-in and pet prey.
 - The boss's summon logic runs inside the chase helper, before the wander steering draws. So per tick the order is: wave summon draws (if due), mini summon draws (if due), then wander draws. The sim splits `Alien::Update` into `warp_step`, the board's summons, `boss_steer` and `finish_update`.
 - The sim holds the boss in `Board::boss` and the minis in `Board::minis`. The pets join every alien's prey list (as position stand-ins after the fish) while the boss is in.
 - The arrival sample `DAT_005e8c9c` isn't identified; the sim plays ROAR.

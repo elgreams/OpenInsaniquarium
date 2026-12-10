@@ -3685,6 +3685,7 @@ impl Board {
             &self.coins,
             &fish,
             self.tank == 5,
+            self.boss.is_some(),
             &mut self.rng,
             &mut out,
         );

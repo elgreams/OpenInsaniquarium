@@ -109,7 +109,7 @@ Damage per second at 2 HP/tick (≈ 71 HP/s): Sylvester (50 HP, `alien-sylvester
 
 No turn counter and no facing update.
 
-`traced` (`zoo_a_clyde_vert_rufus`).
+`traced` (`zoo_a_clyde_vert_rufus`). The "no boss" condition on the hitting branch is `traced` by `tank_5_1_completion`: with the boss in and an alien alive, a still Rufus takes the walking branch (the sim had left the boss check out).
 
 ## Clicks
 

@@ -194,6 +194,7 @@ impl Pet {
         coins: &[Coin],
         fish: &[(i32, i32, bool)],
         tank5: bool,
+        boss_in: bool,
         rng: &mut MtRand,
         out: &mut PetOut,
     ) {
@@ -205,7 +206,7 @@ impl Pet {
         match self.id {
             NIKO => return self.update_niko(tank5, rng, out),
             CLYDE => return self.update_clyde(coins, tank5, rng, out),
-            RUFUS => return self.update_rufus(aliens, tank5, rng, out),
+            RUFUS => return self.update_rufus(aliens, tank5, boss_in, rng, out),
             RHUBARB => return self.update_rhubarb(has_aliens, fish, tank5, rng, out),
             _ => {}
         }
@@ -420,7 +421,14 @@ impl Pet {
 
     /// Rufus's update (pet-rufus.md#update-0x004f2e80-id-7): runs at the
     /// nearest alien and hits it while any is in, else a 9-way wander.
-    fn update_rufus(&mut self, aliens: &[Alien], tank5: bool, rng: &mut MtRand, out: &mut PetOut) {
+    fn update_rufus(
+        &mut self,
+        aliens: &[Alien],
+        tank5: bool,
+        boss_in: bool,
+        rng: &mut MtRand,
+        out: &mut PetOut,
+    ) {
         // No alien attack on tank 5: always the wander (boss.md#pets-on-tank-5).
         let chasing = !tank5 && !aliens.is_empty();
         if chasing {
@@ -439,7 +447,7 @@ impl Pet {
         }
         self.drift_vx();
         self.tail(rng, 560.0, 365.0, 9);
-        self.animate_rufus(!aliens.is_empty());
+        self.animate_rufus(!aliens.is_empty(), boss_in);
         self.advance();
     }
 
@@ -736,7 +744,7 @@ impl Pet {
     }
 
     /// `0x004eb7c0`, id 7. No RNG.
-    fn animate_rufus(&mut self, aliens: bool) {
+    fn animate_rufus(&mut self, aliens: bool, boss_in: bool) {
         #[allow(clippy::float_cmp)]
         let still = (-0.01..=0.01).contains(&self.vx) && self.target_vx == 0.0;
         if still && !aliens {
@@ -752,7 +760,9 @@ impl Pet {
             return;
         }
         self.anim %= 40;
-        if still {
+        // The hitting cycle needs no boss (`board+0x110`); with the boss in,
+        // a still Rufus plays the walk branch (pet-rufus.md#animation).
+        if still && !boss_in {
             self.anim = (self.anim + 4) % 40;
         } else {
             self.anim += if self.vx >= 1.0 {
