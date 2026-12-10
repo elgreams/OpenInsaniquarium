@@ -184,6 +184,12 @@ None of this is inside a level. It only matters for a trace that spans the scree
 ## Deviations
 
 - The body texts, credits and cast names are read from the user's binary, or written in our own words. They are not copied into our repo, because they are game content.
+- **No BubbleMgrs** on either screen. Their global-RNG draws aren't made: the pre-warm, and one or two updates per tick. `UnlockStoryPage`'s random pick does draw from the global stream.
+- **The story screen can't be reached yet.** Its callers are the Challenge and Virtual Tank bonus screens, which we haven't built. `Game::open_story` is ready for them.
+- **The ending's scroll is ours** (`guess`): 1 px per tick from y 540, stopping when the last line is 200 px from the top. The cast rows are 120 px apart, with the name above the sprite and the sprite cel `counter / 2`. The dead-pet rows are 90 px apart, 110 px between portraits. The Interlude draw `0x00518910` and the scroll formula weren't read.
+- **The ending's portrait sounds** (`SOUND_HEAL` on the table's ticks) are not played.
+- **Story page layout** (`guess`): the title is two lines ("The Story Of" / the page title), the portrait is centred at (320, 190), and the body text is wrapped to 540 px from x 50, starting at y 280. There are black bars 40 px high at the top and bottom. Previous/Next sit in the top bar, "Main Menu" at the bottom right, and "%d of 33" at the bottom centre. The label of the id-0 button is not known.
+- Our app reaches the ending only if the game goes past `last_level`. The preview build stops at 3-5, so the ending can't be reached in normal play yet.
 
 ## Open questions
 

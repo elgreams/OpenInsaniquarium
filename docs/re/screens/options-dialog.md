@@ -41,5 +41,5 @@ Contents, top to bottom (`OptionsDialog::Resize` slot 40 @ `0x00531030`, `Draw` 
 
 ## Deviations
 
-- v0.1.0: the sliders and checkboxes are drawn but inactive (no settings are stored yet); Help is inactive. OK, Back to Main Menu (with Leave Game? when a fish has eaten) and LEAVE / CANCEL work.
+- The sliders and checkboxes are drawn but inactive (no settings are stored yet). Help opens the Help screen over the frozen board; its "Back to Game" uncovers it (`help-screen.md`, added after v0.1.0). OK, Back to Main Menu (with Leave Game? when a fish has eaten) and LEAVE / CANCEL work.
 - LEAVE saves the profile (`assets/save-format.md#when-the-profile-is-saved`) but not the level: there's no board save, so coming back restarts the level instead of resuming it.

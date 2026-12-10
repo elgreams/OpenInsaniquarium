@@ -157,7 +157,15 @@ Most pages are likely the same numbered-row layout as page 1 (`guess`).
 
 ## Deviations
 
-None planned. The bubble RNG has to stay on the global stream (see [Bubbles](#bubbles-and-rng)) for traces that start at the menu.
+What our build (`insaniquarium-sim/src/screens.rs`, `insaniquarium-app/src/screens.rs`) does differently, and what it fills in without a source:
+
+- **No BubbleMgr.** The bubbles and their global-RNG draws (the 500-update pre-warm, then one per tick) are not modelled. The Instructions screen keeps the level's two streams as they were when Adventure was pressed, and the level starts from them. A trace that spans the menu → Instructions → 1-1 would see the original's global stream shifted. Our level traces are seeded at the level start, so they aren't affected.
+- **The text is read from the user's exe** at the addresses this spec cites, which works on the reference build. With a different exe we draw our own shorter wording. None of the game's text is in our repo.
+- **Pages 2–8 are drawn in our own layout** (`guess`): the intro pair, then the strings grouped as page 1's numbered rows, with no icons. Page 8 lists the credit roles with their names; the pairing is ours. The page draw functions weren't read.
+- **Page 1, row 4's icon:** we draw the whole egg, cel 2 of the 3-cel `EGGPIECES` strip (`guess`).
+- **The alien's bob on page 1:** the amplitude (3 px) and speed are ours (`guess`).
+- **Next's rect** is (330, 430, 120, h), 20 px right of Previous (`guess`).
+- Our app opens Help from the main menu's Help button and from the in-game Options' Help, and opens Instructions before tank 1 levels 1–3 (`game-selector.md#buttons`).
 
 ## Open questions
 

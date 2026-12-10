@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Pet selection screen icons for pets 5–9 (Clyde through Wadsworth).
 - Tank-specific backdrops and masks for tanks 2 and 3.
 - **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch screen, the bonus screen, a bonus purchase, and LEAVE), in `openinsaniquarium/userdata/` in your config folder. The main menu welcomes you by name; the first start asks for a name (NEW USER), and "If this is not you, click here." switches players or makes a new one (WHO ARE YOU?).
+- **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
+- **Instructions and Help:** Adventure shows the Instructions page before levels 1-1 to 1-3, and Continue starts the level. The menu's Help button and the in-game Menu → Help open the eight Help pages. Their text comes from your copy of the game.
+- **The ending** after the boss fight, and the story pages, are in the engine but can't be reached in play yet (the preview stops at 3-5, and the story pages need Challenge or Virtual Tank).
 - **Import from the original:** on the first start, profiles, progress and high scores are imported from the original's `userdata/` folder (or the folder given with `--import`). The original's files are left untouched.
 
 ## [0.1.0] - 2026-10-29

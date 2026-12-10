@@ -118,7 +118,8 @@ This is the DRM / trial layer. The Steam build is registered, so the register li
 ## Deviations
 
 - No trial or register UI. The status line under the bar is left empty, or shows our own text. The DRM wrapper is out of scope (CLAUDE.md).
-- The load progress is our own loader's progress. The original's fill speed depends on how fast its loader runs, which is not part of the game. The fill animation itself (speed ramps up to 3 px/tick, Stinky rides the front) is kept.
+- The load progress is our own loader's progress. The original's fill speed depends on how fast its loader runs, which is not part of the game. The fill animation itself (speed ramps up to 3 px/tick, Stinky rides the front) is kept. Our app loads everything before the window opens, so it passes progress 1.0 and "loaded" from the first tick: the bar fills in about 84 ticks, then the crossfade.
+- The app starts at the title (`insaniquarium-app/src/screens.rs`), except with `--level` or `--finish`, which go straight to the tank.
 
 ## Open questions
 
