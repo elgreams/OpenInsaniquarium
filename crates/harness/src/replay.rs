@@ -2864,7 +2864,54 @@ pub fn replay_resync_app(
     global: &BTreeMap<u32, MtRand>,
     app: &BTreeMap<u32, MtRand>,
 ) -> Result<Trace, ReplayError> {
-    replay_resync_impl(board, t, inputs, resync, dirty, global, app)
+    replay_resync_impl(
+        board,
+        t,
+        inputs,
+        resync,
+        dirty,
+        Streams { global, app },
+        RecorderPushes::default(),
+    )
+}
+
+/// What the recorder wrote into the original beyond the pushes every replay
+/// adopts. Set per recording: a looser adoption rule would hide a sim
+/// divergence in the other replays.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RecorderPushes {
+    /// The recorder pushes Ultravore hunger 1200 every ~80 ticks
+    /// (`tank4-2_walter_01`, `orig_mem.py walter_ultra`): any rise to 1190+
+    /// is the write, not only a gap of more than 100.
+    pub ultravore_hunger_1200: bool,
+}
+
+/// The re-synced RNG streams, keyed like the trace.
+struct Streams<'a> {
+    global: &'a BTreeMap<u32, MtRand>,
+    app: &'a BTreeMap<u32, MtRand>,
+}
+
+/// [`replay_resync_app`] with the recorder's extra pushes adopted.
+pub fn replay_resync_app_pushes(
+    board: Board,
+    t: &Trace,
+    inputs: &BTreeMap<u32, Vec<Input>>,
+    resync: &BTreeMap<u32, MtRand>,
+    dirty: &[u32],
+    streams: (&BTreeMap<u32, MtRand>, &BTreeMap<u32, MtRand>),
+    pushes: RecorderPushes,
+) -> Result<Trace, ReplayError> {
+    let (global, app) = streams;
+    replay_resync_impl(
+        board,
+        t,
+        inputs,
+        resync,
+        dirty,
+        Streams { global, app },
+        pushes,
+    )
 }
 
 /// [`replay_resync_dirty`], also setting the global stream to `global[tick]`
@@ -2877,7 +2924,18 @@ pub fn replay_resync_global(
     dirty: &[u32],
     global: &BTreeMap<u32, MtRand>,
 ) -> Result<Trace, ReplayError> {
-    replay_resync_impl(board, t, inputs, resync, dirty, global, &BTreeMap::new())
+    replay_resync_impl(
+        board,
+        t,
+        inputs,
+        resync,
+        dirty,
+        Streams {
+            global,
+            app: &BTreeMap::new(),
+        },
+        RecorderPushes::default(),
+    )
 }
 
 fn replay_resync_impl(
@@ -2886,9 +2944,10 @@ fn replay_resync_impl(
     inputs: &BTreeMap<u32, Vec<Input>>,
     resync: &BTreeMap<u32, MtRand>,
     dirty: &[u32],
-    global: &BTreeMap<u32, MtRand>,
-    app: &BTreeMap<u32, MtRand>,
+    streams: Streams,
+    pushes: RecorderPushes,
 ) -> Result<Trace, ReplayError> {
+    let Streams { global, app } = streams;
     let last = t.snapshots.last().ok_or(ReplayError::Empty)?.tick;
     let mut snapshots = vec![snapshot(&board)];
     let first = board.tick;
@@ -3536,7 +3595,8 @@ fn replay_resync_impl(
         // one, so a gap of more than 100 is the write. (An eat adds 900, but
         // the sim makes the same eat; a mistimed eat shows in the Oscars.)
         // `tank4-2_walter_01` pushes 1200 with every Walter teleport, about
-        // 80 ticks apart: a rise to 1190+ is also the write.
+        // 80 ticks apart: there (only, `RecorderPushes`) a rise to 1190+ is
+        // also the write.
         if let Some(Value::Array(us)) = t
             .snapshots
             .iter()
@@ -3546,7 +3606,7 @@ fn replay_resync_impl(
             for (f, u) in board.ultravores.iter_mut().zip(us) {
                 if let Some(h) = u.get("hunger").and_then(Value::as_i64)
                     && ((i64::from(f.hunger) - h).abs() > 100
-                        || (h >= 1190 && h > i64::from(f.hunger)))
+                        || (pushes.ultravore_hunger_1200 && h >= 1190 && h > i64::from(f.hunger)))
                 {
                     f.hunger = h as i32;
                 }

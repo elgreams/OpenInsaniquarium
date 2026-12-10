@@ -1845,14 +1845,17 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             &global,
         )
     } else {
-        harness::replay::replay_resync_app(
+        harness::replay::replay_resync_app_pushes(
             board,
             &expected,
             &inferred.inputs,
             &resync,
             &inferred.dirty,
-            &global,
-            &app_resync,
+            (&global, &app_resync),
+            harness::replay::RecorderPushes {
+                // Walter's teleports push the Ultravore's hunger to 1200.
+                ultravore_hunger_1200: name == "tank4-2_walter_01",
+            },
         )
     }
     .unwrap();
