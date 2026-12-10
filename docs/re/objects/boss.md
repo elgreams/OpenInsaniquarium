@@ -201,7 +201,18 @@ Also seen in `tank5-1_win_01` but not built or tested: the 5-1 best-time slot (`
 
 ## 13. Drawing
 
-`static` (presentation, not compared). `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). Bar geometry was not read.
+`static` (presentation, not compared). `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). The bar's position and clip are in `pet-blip.md` §4; `barW` was not read.
+
+What the app draws (`insaniquarium-app` `scene.rs`, built 2026-12-10). Nothing here is frame-checked against the original, so each point is `static` or `guess` as marked:
+
+- The boss: `IMAGE_BOSS` (10×2, 160 px cels), rows and mirroring as kind 1 (`alien-sylvester.md` §7.1), with the white hit flash. `static`.
+- Its health bar, per `pet-blip.md` §4: at widget (10, 160 − 3), `IMAGE_HEALTHBAR` (127×15) clipped to `trunc(barW · health / max)`, then `IMAGE_HEALTHBARTUBE` over it. `static` for the position and clip; `guess` that `barW` is the image width, 127.
+- The minis: `IMAGE_MINISYLV` (`smallsylv`, 10×2, 80 px cels), kind-1 rows, no hit flash (§8). `static`.
+- Draw order with the boss in: pets, fish pets, missiles, the boss, the aliens, the minis, the shots. This is the update order from the implementation notes, assumed to be the draw order too. `static`.
+- Shadows: the boss gets a type-2 shadow like any alien. Minis aren't in the type-2 row of the shadow table (`sim/board.md#shadows`), so the app gives them a type-0 (fish) shadow. `guess`.
+- The loss shows the generic board dialog 0x11 with the pets text (§10). Dismissing it goes to the main menu, like GAME OVER (`framework/dialog.md`). `static`.
+
+The app's `--boss` flag starts 5-1 directly (an unsaved profile with the 19 pets of tanks 1–4), because normal play still stops at the preview end after 3-5. The test `renders_boss_and_minis` (`crates/insaniquarium-app/tests/render.rs`) checks that the boss, the health bar and a mini are drawn and that the all-pets-died dialog renders. It does not compare frames with the original.
 
 ## 14. Open questions
 

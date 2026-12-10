@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use insaniquarium_sim::alien::{Alien, DeadAlien, Shot};
+use insaniquarium_sim::alien::{self, Alien, DeadAlien, Shot};
 use insaniquarium_sim::board::Dialog;
 use insaniquarium_sim::bonus::BonusScreen;
 use insaniquarium_sim::fish::FishKind;
@@ -137,6 +137,8 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_BILATERUS",
     "IMAGE_MINISYLV",
     "IMAGE_BOSS",
+    "IMAGE_HEALTHBAR",
+    "IMAGE_HEALTHBARTUBE",
     "IMAGE_SEYMOUR",
     "IMAGE_SHRAPNEL",
     "IMAGE_GUMBO",
@@ -248,6 +250,9 @@ pub struct Cel {
     pub additive: bool,
     /// Destination size, if stretched (`DrawImageMirror` with a dest rect).
     pub size: Option<(i32, i32)>,
+    /// Draw only the left `clip` pixels (a clip rect, as for the health
+    /// bar's fill).
+    pub clip: Option<i32>,
 }
 
 impl Cel {
@@ -264,6 +269,7 @@ impl Cel {
             tint: [255; 3],
             additive: false,
             size: None,
+            clip: None,
         }
     }
 
@@ -1131,10 +1137,16 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
     for d in b.dead_fish.iter().filter(|d| d.kind < 8) {
         moving(d.widget_x, d.widget_y, false, d.alpha);
     }
-    for a in &b.aliens {
+    for a in b.aliens.iter().chain(&b.boss) {
         if a.warp < 10 {
             moving(a.widget_x, a.widget_y, true, 1.0);
         }
+    }
+    // A mini (alien kind 0x14) isn't in the type-2 row of the shadow
+    // table (board.md#shadows); drawn as type 0, which fits its 80 px
+    // widget. `guess`.
+    for m in &b.minis {
+        moving(m.widget_x, m.widget_y, false, 1.0);
     }
     drop(moving); // release borrow on cels
 
@@ -1449,8 +1461,24 @@ fn alien_sheet(kind: i32) -> &'static str {
         // Globals 0x005e8e58 / 0x005e8c4c, loaded from these names.
         6 => "IMAGE_ULYSSES",
         7 => "IMAGE_PSYCHOSQUID",
+        // The boss and its minis (boss.md#13): 160 and 80 px cels, 10×2.
+        alien::BOSS => "IMAGE_BOSS",
+        alien::MINI => "IMAGE_MINISYLV",
         _ => "IMAGE_SYLV",
     }
+}
+
+/// The boss's health bar (pet-blip.md §4, `0x004dae20`): at (10, h − 3)
+/// in the widget, `IMAGE_HEALTHBAR` clipped to `trunc(w · health / max)`
+/// (clamped to 0..w), then `IMAGE_HEALTHBARTUBE` over it. `static`.
+fn health_bar_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
+    const BAR_W: f64 = 127.0;
+    let (x, y) = (a.widget_x + 10, a.widget_y + a.size() - 3);
+    let w = (BAR_W * a.health / a.max_health).clamp(0.0, BAR_W) as i32;
+    let mut fill = Cel::new("IMAGE_HEALTHBAR", 0, 0, x, y, z);
+    fill.clip = Some(w);
+    cels.push(fill);
+    cels.push(Cel::new("IMAGE_HEALTHBARTUBE", 0, 0, x, y, z + 0.00001));
 }
 
 /// Alien drawing (alien-sylvester.md#71-alien, alien-kind6.md#71,
@@ -1481,18 +1509,23 @@ fn alien_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
         if a.warp > 9 {
             return;
         }
-        let s = (160.0 * a.warp as f32 / 10.0) as i32;
+        let size = a.size();
+        let s = (size as f32 * a.warp as f32 / 10.0) as i32;
         let mut c = base;
         c.x += s / 2;
         c.y += s / 2;
-        c.size = Some((160 - s, 160 - s));
+        c.size = Some((size - s, size - s));
         cels.push(c);
         return;
     }
     cels.push(base.clone());
+    if a.kind == alien::BOSS {
+        health_bar_cels(a, z + 0.0002, cels);
+    }
     // Hit flash: white additive (alpha = 25 · cooldown). Skipped for Gus
-    // (kind 4) and when kind 7 is submerged (alien-kind7.md#71). `static`.
-    if a.cooldown > 0 && a.kind != 4 && !(a.kind == 7 && a.invulnerable) {
+    // (kind 4), when kind 7 is submerged (alien-kind7.md#71) and for the
+    // minis (boss.md#8). `static`.
+    if a.cooldown > 0 && !matches!(a.kind, 4 | alien::MINI) && !(a.kind == 7 && a.invulnerable) {
         cels.push(
             Cel {
                 z: z + 0.0001,
@@ -2054,8 +2087,12 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             );
         }
     }
-    for (i, a) in b.aliens.iter().enumerate() {
-        alien_cels(a, 2.5 + i as f32 * 0.001, &mut cels);
+    // With the boss in, RebuildZOrder moves the aliens after it, in front
+    // of the pets (boss.md#implementation-notes): drawn below.
+    if b.boss.is_none() {
+        for (i, a) in b.aliens.iter().enumerate() {
+            alien_cels(a, 2.5 + i as f32 * 0.001, &mut cels);
+        }
     }
     for (i, p) in b.pets.iter().enumerate() {
         pet_cels(p, 2.7 + i as f32 * 0.001, &mut cels);
@@ -2147,6 +2184,18 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             _ => ("IMAGE_BALLS", m.row),
         };
         cels.push(Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z));
+    }
+    // The boss (`+0x110`), then the aliens (`+0xb8`), then its minis
+    // (`+0xbc`): the z-order with the boss in (boss.md#implementation-notes,
+    // `0x0053aa40`). `static`, not frame-checked.
+    if let Some(boss) = &b.boss {
+        alien_cels(boss, 2.781, &mut cels);
+        for (i, a) in b.aliens.iter().enumerate() {
+            alien_cels(a, 2.782 + i as f32 * 0.0001, &mut cels);
+        }
+    }
+    for (i, m) in b.minis.iter().enumerate() {
+        alien_cels(m, 2.786 + i as f32 * 0.0001, &mut cels);
     }
     // The crosshair over a fish with a missile on it.
     for f in b

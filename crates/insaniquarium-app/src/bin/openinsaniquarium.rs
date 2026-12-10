@@ -4,9 +4,10 @@
 //! (`insaniquarium_app::saves`); the first start imports the original's
 //! `userdata/*.dat` if it finds them.
 //!
-//! Usage: `cargo run --bin openinsaniquarium -- --data <install> [--import <userdata dir>] [--level N] [--seed N] [--no-music] [--finish]`
+//! Usage: `cargo run --bin openinsaniquarium -- --data <install> [--import <userdata dir>] [--level N] [--boss] [--seed N] [--no-music] [--finish]`
 //! (`--finish` puts the last egg piece up for sale, to reach the hatch
-//! screen; `--level` and `--finish` play an unsaved session profile.)
+//! screen; `--boss` starts the 5-1 boss fight; `--level`, `--boss` and
+//! `--finish` play an unsaved session profile.)
 //!
 //! What a frame shows comes from [`insaniquarium_app::scene`] (Bevy-free,
 //! with the draw rules and their specs). It is composited on the CPU by
@@ -121,8 +122,18 @@ fn main() {
     // `--finish` (dev) go straight in with an unsaved profile: `--level N`
     // starts at 1-N as if the earlier tank-1 levels were won; 6 means all
     // of tank 1 (five pets, so the pet screen comes first).
+    // `--boss` (dev): straight into 5-1 with the 19 pets of tanks 1–4.
+    let boss = args.iter().any(|a| a == "--boss");
     let direct = arg("--level").is_some() || args.iter().any(|a| a == "--finish");
-    let (profiles, mut game) = if direct {
+    let (profiles, mut game) = if boss {
+        let mut profile = Profile::default();
+        (profile.tank, profile.level) = (5, 1);
+        profile.pets[..19].fill(true);
+        profile.has_progress = true;
+        let mut game = Game::new(profile, app_rng, global.clone());
+        game.last_level = (5, 1);
+        (Profiles::session("Player"), game)
+    } else if direct {
         let level: i32 = arg("--level").and_then(|s| s.parse().ok()).unwrap_or(1);
         let mut profile = Profile::default();
         for l in 1..level.clamp(1, 6) {

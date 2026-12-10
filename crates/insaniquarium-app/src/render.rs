@@ -54,6 +54,8 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
     if dw <= 0 || dh <= 0 {
         return;
     }
+    // Columns drawn: all, or the clip width (destination pixels).
+    let shown = c.clip.map_or(dw, |w| w.clamp(0, dw));
     let src = &sheet.image;
     // Fast path: unscaled, unmirrored, untinted, normal blending. Rows are
     // copied (opaque pixels) or blended per pixel.
@@ -63,7 +65,7 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
         && c.tint == [255; 3]
         && c.alpha == 255
     {
-        blit_rows(out, src, (sx, sy, sw, sh), (c.x, c.y));
+        blit_rows(out, src, (sx, sy, shown as u32, sh), (c.x, c.y));
         return;
     }
     for j in 0..dh {
@@ -72,7 +74,7 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
             continue;
         }
         let v = sy + (j as u32 * sh) / dh as u32;
-        for i in 0..dw {
+        for i in 0..shown {
             let x = c.x + i;
             if x < 0 || x >= out.width as i32 {
                 continue;

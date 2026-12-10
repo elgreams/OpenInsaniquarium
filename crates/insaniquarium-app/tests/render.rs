@@ -61,6 +61,66 @@ fn renders_tank_1_2() {
     }
 }
 
+/// 5-1: the boss (with its health bar) and a mini are drawn, and losing
+/// every pet opens the all-pets-died dialog. `RENDER_OUT=1` writes the
+/// boss frame to `target/render-boss.png`.
+#[test]
+fn renders_boss_and_minis() {
+    let Some(data) = test_data_dir() else { return };
+    let src = std::fs::read_to_string(data.join("properties/resources.xml")).unwrap();
+    let manifest = Manifest::parse(&src).unwrap();
+    let images = GameImages::load(&data, &manifest).unwrap();
+    let sheets = scene::sheets(&images, &manifest);
+    let mut fonts = Fonts::load(&data);
+
+    let mut profile = Profile::default();
+    (profile.tank, profile.level) = (5, 1);
+    profile.pets[..19].fill(true);
+    let mut game = Game::new(profile, MtRand::new(7), MtRand::new(8));
+    game.last_level = (5, 1);
+    // Countdown 300, the warp, then the first mini 75 ticks later.
+    for _ in 0..450 {
+        game.step_tank(&[]);
+    }
+    let Screen::Tank(b) = &game.screen else {
+        panic!("not in the tank")
+    };
+    assert_eq!((b.tank, b.level), (5, 1));
+    assert!(b.boss.is_some() && !b.minis.is_empty());
+
+    let frame = scene::frame(&game, None, false, &mut fonts, &images);
+    for sheet in ["IMAGE_BOSS", "IMAGE_MINISYLV", "IMAGE_HEALTHBAR"] {
+        assert!(frame.cels.iter().any(|c| c.sheet == sheet), "{sheet} drawn");
+        assert!(sheets.contains_key(sheet), "{sheet} loaded");
+    }
+    let img = render(&frame, &sheets);
+    if std::env::var_os("RENDER_OUT").is_some() {
+        let out = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/render-boss.png");
+        image::save_buffer(
+            out,
+            img.as_bytes(),
+            img.width,
+            img.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .unwrap();
+    }
+
+    // Every pet gone: GAME OVER, "All of your pets have died!".
+    let Screen::Tank(b) = &mut game.screen else {
+        unreachable!()
+    };
+    b.pets.clear();
+    b.fish_pets.clear();
+    game.step_tank(&[]);
+    assert_eq!(
+        game.board().unwrap().dialog,
+        Some(insaniquarium_sim::board::Dialog::AllPetsDied)
+    );
+    scene::frame(&game, None, false, &mut fonts, &images);
+    assert!(fonts.dialog_button().is_some(), "dialog rendered");
+}
+
 /// The menu's profile layers render, and their hit rects line up with
 /// what's drawn. `RENDER_OUT=1` writes them to `target/profile-*.png`.
 #[test]
