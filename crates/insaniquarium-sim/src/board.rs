@@ -4657,17 +4657,20 @@ impl crate::bilaterus::Tank for WormTank<'_> {
 
     /// `0x004e95f0`: the first prey within ±30 (±70 for an Ultravore).
     fn bite(&mut self, cx: i32, cy: i32) {
-        let hit = self
-            .b
-            .bilaterus_prey()
-            .into_iter()
-            .find(|&(_, _, x, y, hw, hh)| {
-                let lim = if (hw, hh) == (80, 80) { 70 } else { 30 };
-                (cx - (x + hw)).abs() < lim && (cy - (y + hh)).abs() < lim
-            });
-        if let Some(p) = hit {
-            self.b.bilaterus_eat(p);
+        let in_box = |&(_, _, x, y, hw, hh): &(u8, usize, i32, i32, i32, i32)| {
+            let lim = if (hw, hh) == (80, 80) { 70 } else { 30 };
+            (cx - (x + hw)).abs() < lim && (cy - (y + hh)).abs() < lim
+        };
+        let hits: Vec<_> = self.b.bilaterus_prey().into_iter().filter(in_box).collect();
+        if hits.is_empty() {
+            return;
         }
+        // Replay-only: the original's address-order pick when the box holds
+        // several prey (`ArtifactPlan::worm_bites`); empty in play.
+        let plan = &mut self.b.artifacts.worm_bites;
+        let rank = if plan.is_empty() { 0 } else { plan.remove(0) };
+        let p = hits.get(rank).copied().unwrap_or(hits[0]);
+        self.b.bilaterus_eat(p);
     }
 
     fn draw(&mut self) -> u32 {

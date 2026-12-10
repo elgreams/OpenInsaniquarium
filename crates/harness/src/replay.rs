@@ -2613,6 +2613,44 @@ fn worm_choice(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Option<
     })
 }
 
+/// The Bilaterus bite plan (`ArtifactPlan::worm_bites`) that makes the
+/// worm eat the same prey as the capture this tick, when the sim's own
+/// list-order picks don't: a rank within the box for each of the tick's
+/// first one or two bites. Prey have no identity in the capture, so the
+/// survivors are matched by position and hunger.
+fn worm_bites(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Vec<usize> {
+    let Some(target) = t.snapshots.iter().find(|s| s.tick == tick) else {
+        return Vec::new();
+    };
+    let key = |v: &Value| (v.get("widget").cloned(), v.get("hunger").cloned());
+    let fits = |b: &Board| {
+        let snap = snapshot(b);
+        ["fish", "carnivores", "ultravores", "breeders"]
+            .iter()
+            .all(|k| match (target.state.get(*k), snap.state.get(*k)) {
+                (Some(Value::Array(x)), Some(Value::Array(y))) => {
+                    x.len() == y.len() && x.iter().zip(y).all(|(a, b)| key(a) == key(b))
+                }
+                _ => true,
+            })
+    };
+    let run = |plan: &[usize]| {
+        let mut b = board.clone();
+        b.artifacts.worm_bites = plan.to_vec();
+        b.step(inputs);
+        fits(&b)
+    };
+    if run(&[]) {
+        return Vec::new();
+    }
+    // A part's box holds at most a handful of prey; ranks past the box
+    // fall back to the sim's pick.
+    const RANKS: usize = 7;
+    let singles = (1..RANKS).map(|r| vec![r]);
+    let pairs = (0..RANKS).flat_map(|r| (1..RANKS).map(move |s| vec![r, s]));
+    singles.chain(pairs).find(|p| run(p)).unwrap_or_default()
+}
+
 /// Should a volley's distance ties go to the later fish this tick?
 /// (Replay-only; see `ArtifactPlan::volley_ties_last`.) The capture's
 /// missile/fish links are pointers, so both choices are run ahead with the
@@ -3070,6 +3108,7 @@ fn replay_resync_impl(
         // And for a Bilaterus head's prey search (alien-kind8.md#5).
         if !dirty.contains(&next) && !board.bilaterus.is_empty() {
             board.artifacts.worm_choice = worm_choice(&board, step_inputs, t, next);
+            board.artifacts.worm_bites = worm_bites(&board, step_inputs, t, next);
         }
         // A boss summon whose kind the recorder patched (`orig_mem.py
         // summon=K`): the capture's wave kind after the tick is the kind

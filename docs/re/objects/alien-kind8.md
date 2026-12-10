@@ -258,7 +258,7 @@ The tail head never bites.
 
 ## 8. Eating fish (bite `0x004e95f0`, eat hook slot 77 `0x004d5120`)
 
-`confirmed` (`tank4-2_bilaterus_03`): breeders vanish within the ±30 box of the lead head or a bone (41 eats, the nearest part ≤ 30 px on both axes). It is not `traced`, because the replay takes the breeder list from the capture each tick. The Ultravore box (±70) and the gore offsets are `static`. This is the Bilaterus's only attack: it **eats** fish. Glove pushes do not happen.
+`confirmed` (`tank4-2_bilaterus_03`): breeders vanish within the ±30 box of the lead head or a bone (41 eats, the nearest part ≤ 30 px on both axes). `traced` for guppies and Breeders in `tank_4_gumbo_lure`, which compares the sim's stepped Breeders and the guppies after each worm tick, with the victim among several in a box picked by the replay (address order, see Deviations). The Ultravore box (±70) and the gore offsets are `static`. This is the Bilaterus's only attack: it **eats** fish. Glove pushes do not happen.
 
 **Bite** (lead head while chasing, and each bone, §5–6):
 1. Run only if the VT gate holds.
@@ -489,7 +489,7 @@ Not built yet:
 None of our own yet. The master-set address-order tie rule and the heap-dependent effect-shot draws are handled as in `alien-sylvester.md` Deviations. The sim walks prey in list order (guppies, carnivores, Beetlemunchers, Ultravores, Starcatchers, Breeders, Guppycrunchers) where the original walks the master set in address order.
 
 - **Nearest-prey ties** (§5): two prey at the same `d²` are broken by heap address in the original, by list order in the sim. Replays pick the capture's choice with `ArtifactPlan::worm_choice` (`traced`, `tank_4_gumbo_lure`: two guppies tie at capture tick 9033).
-- **Bite order** (§8): the first prey in the ±30 box is likewise the first by address; the sim takes guppies before Breeders. When the worm's box holds both, the sim may eat a different one on that tick. `guess` that this is why `tank_4_gumbo_lure` kept a Breeder the capture lost at tick 9212 (guppies and Breeders were bunched at Gumbo's lantern); the test skips its Breeder comparison on ticks where the capture lost a Breeder.
+- **Bite order** (§8): the first prey in a part's ±30 box is the first by address in the original; the sim walks its lists (guppies before Breeders). When a box holds several prey, the sim may eat a different one. Replays pick the capture's victims with `ArtifactPlan::worm_bites`: for each bite that tick, the rank within the box (sim list order) of the prey to eat. Prey have no identity in the capture, so the replay tries one or two bites' ranks until the surviving fish and Breeders (position and hunger) match. `traced` (`tank_4_gumbo_lure`, guppies and Breeders bunched at Gumbo's lantern: ticks 9205 and 9210–9214 need a non-list-order victim, and on 9210–9214 both the lead head and a bone bite, so one index for the tick is not enough). The test compares the sim's stepped Breeders on every worm tick, including the ones where a Breeder is eaten (the sim kept a Breeder the capture lost at 9212 before this).
 
 ## Open questions
 

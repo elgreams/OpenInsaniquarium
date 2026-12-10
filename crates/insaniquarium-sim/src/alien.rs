@@ -1100,6 +1100,12 @@ pub struct ArtifactPlan {
     /// (alien-kind8.md#5): on an exact distance tie, prefer this index into
     /// the board's Bilaterus prey list.
     pub worm_choice: Option<usize>,
+    /// The same for a Bilaterus bite (alien-kind8.md#8): the original eats
+    /// the first prey in the part's box in address order, the sim the first
+    /// in list order. A replay can give, for each bite this tick whose box
+    /// holds prey (in bite order), the rank within the box (sim list order)
+    /// of the prey to eat; each bite uses up one entry, 0 is the sim's pick.
+    pub worm_bites: Vec<usize>,
     /// Walter's glove hitting several objects in one tick walks them in
     /// heap-address order in the original (`pet-walter.md#deviations`); the
     /// sim walks guppies, carnivores, then fish pets. A replay can reverse

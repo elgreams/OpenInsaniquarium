@@ -1946,16 +1946,14 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             mask(s);
         }
         let mut e = expected;
-        let mut prev_breeders = 0;
         for s in &mut e.snapshots {
             // The Gumbo capture checks each tick's Breeder update (the lure
             // steps, pet-gumbo.md#effect-on-guppies): the sim's Breeders
             // after the step, before the replay re-takes the capture's. Only
             // while the Bilaterus is in (the lure runs instead of the swim
-            // modes, which stay `static` in breeder.md), and not on a tick
-            // the worm ate a Breeder: its bite takes the first prey in the
-            // box in address order (alien-kind8.md#8), the sim walks guppies
-            // first.
+            // modes, which stay `static` in breeder.md). A bite takes the
+            // first prey in the box in address order (alien-kind8.md#8); the
+            // replay picks the capture's victims (`ArtifactPlan::worm_bites`).
             let worm_in = s
                 .state
                 .get("bilaterus")
@@ -1968,12 +1966,10 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
                 .map_or(0, Vec::len);
             if name.starts_with("tank4-2_gumbo")
                 && worm_in
-                && n >= prev_breeders
                 && let Some(b) = breeders
             {
                 s.state.insert("breeders_stepped".into(), b);
             }
-            prev_breeders = n;
             if name.starts_with("tank4-2_shrapnel") {
                 s.state.insert("breeder_count".into(), n.into());
             }
