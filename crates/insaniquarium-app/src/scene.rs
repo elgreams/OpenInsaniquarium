@@ -984,6 +984,11 @@ fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<C
                     by + 3,
                     hud_z(0.1),
                 )),
+                // Star potion: the potion pellet (shop-bar.md#button-art,
+                // IMAGE_FOOD col 0 row 3 at (10, 1); `tank24_star_01`).
+                Slot::StarPotion => {
+                    cels.push(Cel::new("IMAGE_FOOD", 0, 3, bx + 10, by + 1, hud_z(0.1)))
+                }
                 // Tank-2 Starcatcher icon (shop-bar.md#button-art, col
                 // offset (8, 2)). `static`.
                 Slot::Starcatcher => cels.push(Cel::new(
@@ -1062,9 +1067,16 @@ fn arrows(b: &Board) -> Vec<Arrow> {
     v
 }
 
-/// Floor shadows (board.md#shadows): tank 1 colour (66, 48, 41).
+/// Floor shadows (board.md#shadows), in the backdrop's shadow colour
+/// (`0x00537d30`, by `+0x3e8`: tank 1 → 1, 2 → 2, 3 → 4, 4 → 5, 5 → 6).
 fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
-    const TINT: [u8; 3] = [66, 48, 41];
+    let tint: [u8; 3] = match b.tank {
+        2 => [154, 77, 111],
+        3 => [15, 73, 58],
+        4 => [110, 83, 72],
+        5 => [50, 0, 59],
+        _ => [66, 48, 41],
+    };
     // Types 0 (fish) and 2 (alien) follow the owner's height and stretch.
     let mut moving = |ix: i32, iy: i32, kind2: bool| {
         let dark = (iy - 50) / 2;
@@ -1083,7 +1095,7 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         let (dx, dy) = ((80.0 * g) as i32, (40.0 * g) as i32);
         let mut c = Cel::new("IMAGE_SHADOW", 0, 0, x - dx, y - dy, 0.5)
             .alpha(alpha)
-            .tint(TINT);
+            .tint(tint);
         c.size = Some((80 + 2 * dx, 40 + 2 * dy));
         cels.push(c);
     };
@@ -1111,7 +1123,7 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         cels.push(
             Cel::new("IMAGE_SHADOW", 0, 0, p.widget_x, p.shadow_y, 0.5)
                 .alpha(dark.clamp(0, 150))
-                .tint(TINT),
+                .tint(tint),
         );
     }
     for s in &b.starcatchers {
@@ -1119,7 +1131,7 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         cels.push(
             Cel::new("IMAGE_SHADOW", 0, 0, s.widget_x, s.shadow_y, 0.5)
                 .alpha(dark.clamp(0, 150))
-                .tint(TINT),
+                .tint(tint),
         );
     }
     for g in &b.guppycrunchers {
@@ -1127,7 +1139,7 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         cels.push(
             Cel::new("IMAGE_SHADOW", 0, 0, g.widget_x, g.shadow_y, 0.5)
                 .alpha(dark.clamp(0, 150))
-                .tint(TINT),
+                .tint(tint),
         );
     }
 }

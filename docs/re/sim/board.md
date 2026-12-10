@@ -193,7 +193,7 @@ Fields (raw): owner `+0x158`, type `+0x15c`, darkness `+0x160`, scale `+0x168` (
   - types 0 and 2: `y = 415 − (max(0, 370 − owner.iy) · 30) / 370` (ints). Type 1 keeps its ctor y.
 
   Confirmed in `tank1-2_full_02`: Stinky's shadow at (ix, 412) with darkness 160, and guppy shadows at y 398..408.
-- **Draw** `0x004e31f0`: colour = the tank's shadow colour (`0x00537d30`: tank 1 → (66, 48, 41)), alpha:
+- **Draw** `0x004e31f0`: colour = the tank's shadow colour (`0x00537d30`, by backdrop `+0x3e8`: 1 → (66, 48, 41), 2 → (154, 77, 111), 3 → (47, 39, 124), 4 → (15, 73, 58), 5 → (110, 83, 72), 6 → (50, 0, 59); tank 2's `confirmed` by the frame diff `tank24_destructor_02`, the others read with CE, `static`), alpha:
   - `clamp(darkness · scale, 0, 150)` for types 0/1;
   - `clamp(2 · darkness · scale, 0, 255)` for type 2.
 

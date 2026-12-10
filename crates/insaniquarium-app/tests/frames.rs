@@ -8,7 +8,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
-use harness::replay::board_from_capture;
+use harness::replay::{board_from_capture, load_drawn_lists};
 use harness::trace::Trace;
 use insaniquarium_app::assets::GameImages;
 use insaniquarium_app::framediff::{compare, load_png, save_png, sheet};
@@ -112,6 +112,8 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
         // `pets_01`: off the widgets, on Zorf, on Stinky (just clicked), off.
         ("pets_01", 1) => Some((67, 413)),
         ("pets_01", 2) => Some((67, 87)),
+        // Autoplay's last click was on the egg button: it shows hovered.
+        ("tank24_star_01", _) => Some((465, 33)),
         _ => None,
     }
 }
@@ -119,6 +121,7 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
 /// A game in the tank, rebuilt from the capture's board.
 fn tank_game(t: &Trace) -> Option<Game> {
     let mut board = board_from_capture(t).ok()?;
+    load_drawn_lists(&mut board, t);
     let s = &t.snapshots[0].state;
     board.paused = s["board"]["paused"].as_bool().unwrap_or(false);
     // Board dialogs up in this frame (`dialog.md`).
@@ -167,6 +170,10 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         "tank14_alien_01" => vec![(160, 305, 16, 20)],
         // The system cursor, left over the tank (the screenshot includes it).
         "tank13_carnivore_01" => vec![(420, 155, 20, 30)],
+        // Niko's pearl bubbles rising from (95, 253)-ish to the left, and a
+        // bubble pair over a guppy at (416, 96) in frame 4: global-stream
+        // bubbles, not modelled.
+        "tank24_star_01" => vec![(160, 96, 32, 256), (416, 96, 32, 64)],
         _ => Vec::new(),
     }
 }
@@ -321,5 +328,21 @@ fn tank_1_4_alien_frames_match_original() {
 #[test]
 fn tank_1_3_gameover_frames_match_original() {
     let failures = check("tank13_gameover_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-4 after star potions: dead guppies (white) sinking, the tank-2
+/// shop (star potion, Starcatcher), Niko and Stinky.
+#[test]
+fn tank_2_4_star_frames_match_original() {
+    let failures = check("tank24_star_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-4 with a Destructor (alien kind 5) on the floor, shots, dead
+/// fish, then GAME OVER.
+#[test]
+fn tank_2_4_destructor_frames_match_original() {
+    let failures = check("tank24_destructor_02");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

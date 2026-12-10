@@ -867,6 +867,74 @@ fn starcatcher_json(s: &insaniquarium_sim::starcatcher::Starcatcher) -> Value {
     })
 }
 
+/// A Guppycruncher from its raw bytes (guppycruncher.md#fields).
+pub fn grubber_from_raw(b: &[u8]) -> insaniquarium_sim::guppycruncher::Guppycruncher {
+    insaniquarium_sim::guppycruncher::Guppycruncher {
+        x: rd_f64(b, 0x158),
+        y: rd_f64(b, 0x160),
+        vx: rd_f64(b, 0x168),
+        vy: rd_f64(b, 0x170),
+        divisor: rd_f64(b, 0x178),
+        hunger: rd_i32(b, 0x9c),
+        fade: rd_i32(b, 0xa0),
+        fade_to_hungry: b[0xa8] != 0,
+        splash: rd_i32(b, 0x180),
+        target_vx: rd_f64(b, 0x188),
+        mode: rd_i32(b, 0x190),
+        chase_timer: rd_i32(b, 0x194),
+        reroll_timer: rd_i32(b, 0x198),
+        anim: rd_i32(b, 0x19c),
+        cel: rd_i32(b, 0x1a0),
+        drop_counter: rd_i32(b, 0x1a8),
+        drop_interval: rd_i32(b, 0x1ac),
+        widget_x: rd_i32(b, 0x30),
+        widget_y: rd_i32(b, 0x34),
+        shadow_y: 410,
+    }
+}
+
+/// A Larva from its raw bytes (larva.md#fields). Captures from before the
+/// larva dump grew to 0x178 bytes lack the counter (+0x170): 0 then.
+pub fn larva_from_raw(b: &[u8]) -> insaniquarium_sim::larva::Larva {
+    let mut l = insaniquarium_sim::larva::Larva::new(rd_i32(b, 0x30), rd_i32(b, 0x34));
+    l.x = rd_f64(b, 0x158);
+    l.y = rd_f64(b, 0x160);
+    if b.len() >= 0x175 {
+        l.anim_counter = rd_i32(b, 0x170);
+        l.dead = b[0x174] != 0;
+    }
+    l
+}
+
+/// The tank-3 lists and the missiles, which `board_from_capture` leaves
+/// out (the replays rebuild them from inputs): for the frame tests, which
+/// draw one captured tick.
+pub fn load_drawn_lists(board: &mut Board, t: &Trace) {
+    let Some(first) = t.snapshots.first() else {
+        return;
+    };
+    board.guppycrunchers = raw_list(first, "grubber")
+        .iter()
+        .map(|b| grubber_from_raw(b))
+        .collect();
+    board.larvae = raw_list(first, "larva")
+        .iter()
+        .map(|b| larva_from_raw(b))
+        .collect();
+    board.beetlemunchers = raw_list(first, "gekko")
+        .iter()
+        .map(|b| {
+            let mut f = fish_from_raw(b);
+            f.kind = FishKind::Beetlemuncher;
+            f
+        })
+        .collect();
+    board.missiles = raw_list(first, "missile")
+        .iter()
+        .map(|b| missile_from_raw(b))
+        .collect();
+}
+
 pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
     insaniquarium_sim::breeder::Breeder {
         x: rd_f64(b, 0x158),
