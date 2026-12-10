@@ -2171,17 +2171,27 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         shot_cels(s, b.laser, 2.8 + i as f32 * 0.001, &mut cels);
     }
     for (i, c) in b.coins.iter().enumerate() {
-        // `IMAGE_MONEY` rows (`0x004dd7a0`, normal game): silver 0, gold 1,
-        // star 2, diamond 3, treasure chest 4, beetle king 5. Kinds 8–14
-        // are the Nimbus-elevated versions with the same appearance.
-        // Rows 4 and 5 are `static` (guessed from the standard layout).
+        // Coin draw `0x004dd7a0`, normal game (coin.md#drawing): `IMAGE_MONEY`
+        // rows silver 0, gold 1, star 2, diamond 3, treasure chest 4 (kind 7);
+        // kind 6 (the Beetlemuncher's pearl) is the whole `IMAGE_PEARL`.
+        // Kinds 8–14 are the Nimbus-elevated versions with the same look.
+        if matches!(c.kind, 6 | 13) {
+            cels.push(Cel::new(
+                "IMAGE_PEARL",
+                0,
+                0,
+                c.widget_x,
+                c.widget_y,
+                3.0 + i as f32 * 0.001,
+            ));
+            continue;
+        }
         let row = match c.kind {
             1 | 8 | 0x12 => 0,
             2 | 9 => 1,
             3 | 10 => 2,
             4 | 5 | 11 | 12 => 3,
-            6 | 13 => 4,
-            7 | 14 => 5,
+            7 | 14 => 4,
             _ => continue,
         };
         cels.push(Cel::new(

@@ -185,6 +185,8 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         // a faint one in the original (unexplained); frame 7: the
         // crosshair on a Guppycruncher the missile targets (our
         // Guppycruncher has no missile link yet).
+        // Frames 4–5: ambient bubbles rising from the emitter (global stream).
+        "tank33_gekko_01" => vec![(160, 288, 32, 128)],
         "tank35_kind6_01" => vec![(160, 96, 32, 128), (512, 320, 96, 96), (128, 352, 96, 96)],
         _ => Vec::new(),
     }

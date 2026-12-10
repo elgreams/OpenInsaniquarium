@@ -258,13 +258,25 @@ A Shrapnel bomb iterates `board+0xcc` (Gekkos) and calls slot 88 (Die) on each i
 
 ## Drawing (slot 83 @ `0x004e17f0`)
 
-The image is **`IMAGE_GEKKO`** (its own sprite sheet, not shared with `IMAGE_SMALLSWIM`). The DrawBody function at `0x004e17f0` is Gekko-specific. The Gekko is **never mirrored** in the same way as the Grubber: direction shows only in the animation order.
+The body draw `0x004e17f0` calls `0x004e15e0`, which draws **`IMAGE_GEKKO`** (global `0x005e8da8`): 80×80 cels on a 10-column, 7-row sheet. The column is the animation frame `+0x1c0`. The row comes from the shared fish row picker `0x004d7320(hungry)`:
+
+| State | Row | Hungry row |
+|---|---|---|
+| turning (`+0x1c4 ≠ 0`) | 1 | 4 |
+| eating (`+0x1c8 > 0` or `+0x108 > 100`) | 2 | 6 |
+| otherwise (swimming) | 0 | 3 |
+
+Hungry is `0x004d6f30`: hunger ≤ 300 and fade == 0.
+
+**Mirroring:** `Fish::Draw` (`0x004e4a90`) passes its mirror flag on to the body draw, the same rule as for guppies. The Beetlemuncher faces its swim direction. (An earlier version of this spec said "never mirrored", which was wrong.)
+
+**Its coin:** the kind-6 coin it drops is drawn as a pearl (`IMAGE_PEARL`, `coin.md#drawing`).
 
 **Shop icon**: `IMAGE_SCL_GEKKO`, animated.
 
 **Dead fish**: `IMAGE_SMALLDIE` row corresponding to kind 7 (`DeadFish` draw path).
 
-`static` (the image name confirmed by the asset browser; the draw body at `0x004e17f0` and the never-mirrored behavior verified; exact cel layout still `static`).
+`confirmed` for the sheet, the swim, turn and eat rows, the mirroring and the pearl: CE disassembly, and the frame set `tank33_gekko_01` (test `tank_3_3_gekko_frames_match_original`, 6 frames at 0 %). The hungry rows 3/4/6 are `static`: the Beetlemuncher wasn't hungry in the set. The dead-fish row is `static`.
 
 ## Interactions
 
@@ -291,7 +303,6 @@ The image is **`IMAGE_GEKKO`** (its own sprite sheet, not shared with `IMAGE_SMA
 
 - The exact steering thresholds in the chase function (the x thresholds 40/32/38/30 are reconstructed from the comparison patterns and need verification).
 - The bite box dimensions (inside `0x004d7740`).
-- Whether `IMAGE_GEKKO` has the same cel grid as `IMAGE_GRUBBER` (10×5, 80×80).
 - The pitch adjustment for the DIE sound with type 7.
 - Angie revival draw count (`0x005451c0`).
 - The `+0x124 == 2` path in the coin drop function (pet-linked Gekkos; not relevant for shop-bought ones).

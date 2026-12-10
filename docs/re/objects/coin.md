@@ -78,14 +78,31 @@ Coins sit in front of fish and food, so a click inside a coin's 72×72 widget go
 | 2, 9 | 35 (gold) |
 | 3, 10 | 40 (star) |
 | 4, 5, 11, 12 | 200 (diamond, pearl) |
-| 6, 13 | 500 (treasure chest) |
-| 7, 14 | 2000 (beetle king / big treasure) |
+| 6, 13 | 500 (pearl, a Beetlemuncher's drop) |
+| 7, 14 | 2000 (treasure chest, an Ultravore's drop) |
 | 0x11 | 150 |
 | 0xf | 250 |
 
 Banking (`0x0053c1e0`): `money += value`, capped at 9,999,999. Also adds to the level's earnings total `+0x460`.
 
 `traced` for kinds 1, 2 and 4 (money compared every tick). The other rows are `static`.
+
+## Drawing (`0x004dd7a0`, normal game)
+
+The coin draw first checks `0x004d5360`, which is true on tank 5 (`app+0x87c == 5`) or when the profile flag `+0x2a5` is set. In the normal game on tanks 1–4 that flag is false, and the coin draws as follows:
+
+| Kind | Image |
+|---|---|
+| 1, 8, 0x12 | `IMAGE_MONEY` row 0 (silver) at cel `+0x174` |
+| 2, 9 | row 1 (gold) |
+| 3, 10 | row 2 (star) |
+| 4, 5, 11, 12 | row 3 (diamond) |
+| 6, 13 | the whole `IMAGE_PEARL` (global `0x005e8bd8`, 72×72), not animated |
+| 7, 14 | `IMAGE_MONEY` row 4 (treasure chest) |
+
+Row 5 of `IMAGE_MONEY` (the beetle) is the Larva's sheet row (`larva.md`), not a coin. When `0x004d5360` is true, the coin kinds draw from a 20-column sheet (global `0x005e8d7c`, 640×128, 4 rows); kind 7 then uses a 36×44 image (global `0x005e8d88`).
+
+`confirmed` for kind 6 as a pearl: frame 4 of `tank33_gekko_01` (test `tank_3_3_gekko_frames_match_original`). The rest of the table is `static` (CE disassembly of `0x004dd7a0`).
 
 ## Ambient bubbles (Board::Update, related RNG)
 

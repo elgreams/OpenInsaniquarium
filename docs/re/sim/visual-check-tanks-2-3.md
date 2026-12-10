@@ -5,7 +5,7 @@ state + screenshot frames from the original (`tools/frame_capture.lua`, sets in
 `traces/frames/<name>/`, gitignored), our CPU render of the same captured state, a
 per-pixel compare (`crates/insaniquarium-app/tests/frames.rs`). A row is `confirmed` when a frame set with the
 object in it matches (all compared 32×32 regions under 5 % mismatch). Each set is under test in
-`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`). It's `static` when no captured
+`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`). It's `static` when no captured
 frame showed the object yet.
 
 ## How the sets were made
@@ -48,7 +48,7 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 | Guppycruncher on the floor, its type-1 shadow | `tank34_economy_02` | `confirmed` |
 | Larva (`IMAGE_MONEY` row 5 at the counter column) | `tank34_economy_02` frames 0–5 | `confirmed` after fix 5 |
 | Dead guppies' shadows fading with them | `tank34_economy_02` frames 7–8 | `confirmed` after fix 6 |
-| Beetlemuncher (`IMAGE_GEKKO`, rows 0/1) | – | `static` (it starved before the burst) |
+| Beetlemuncher (`IMAGE_GEKKO`, rows 0 swim / 1 turn / 2 eat, mirrored like a guppy) | `tank33_gekko_01` frames 0–5 | `confirmed` after fixes 10, 11 (the hungry rows 3/4/6 weren't on screen) |
 | Guppycruncher dead kind 9 | – | `static` |
 | Alien kind 6 (`IMAGE_ULYSSES`), swimming row 0 and fire row 2 | `tank35_kind6_01` (fire row in frames 6–7) | `confirmed` after fix 7 |
 | Kind-1 missiles: `IMAGE_ENERGYBALL`, additive blue spin cel + core | `tank35_kind6_01` | `confirmed` after fix 8 |
@@ -57,7 +57,8 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 | Crosshair on a targeted Guppycruncher | `tank35_kind6_01` frame 7 | seen in the original; masked (our Guppycruncher has no missile link) |
 | Laser click flashes on the tank-3 alien, Guppycrunchers, dead guppies on tank 3 | `tank35_kind6_01` | `confirmed` |
 | Alien kind 7 rows 0–4 | – | `static` |
-| Coins kind 6/13 (chest), 7/14 (beetle king) | – | `static` |
+| Coin kind 6/13: the Beetlemuncher's pearl (`IMAGE_PEARL`) | `tank33_gekko_01` frame 4 | `confirmed` after fix 12 |
+| Coin kind 7/14: the Ultravore's chest (`IMAGE_MONEY` row 4) | – | `static` (tank 4 only) |
 
 ## Fixes the diff found
 
@@ -91,6 +92,13 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
    cel 5 in (100, 100, 255) at 255 (`alien-kind6.md` §7.2).
 9. **Crosshair always at cel 0.** The frame test rebuilt fish with crosshair counter 0; the
    capture's `+0x90` is now loaded, and the cel `+0x90 / 4` matches.
+10. **Beetlemuncher on the wrong rows.** `0x004e15e0` takes the row from the fish row picker
+    `0x004d7320`: swim 0, turn 1, eat 2 (hungry 3, 4, 6), `beetlemuncher.md#drawing`.
+11. **Beetlemuncher never mirrored.** `Fish::Draw` passes the mirror flag on to it, as for a
+    guppy; the spec's "never mirrored" was wrong (`tank33_gekko_01`).
+12. **Kind-6 coin drawn as a chest.** The coin draw `0x004dd7a0` draws kind 6 as the whole
+    `IMAGE_PEARL`, and kind 7 (the Ultravore's $2000) as `IMAGE_MONEY` row 4, the chest. Row 5
+    is the Larva's, not a coin (`coin.md#drawing`).
 
 ## Masks
 

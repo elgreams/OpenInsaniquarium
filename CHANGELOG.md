@@ -6,10 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- **Adventure, tanks 2 and 3** (levels 2-1 through 3-5): the preview now plays through three full tanks. Starcatchers, Guppycrunchers, Beetlemunchers, Larvae, alien kinds 6 and 7, kind-1 missiles, treasure chest and beetle king coins, and dead fish kinds 8/9 are all drawn.
+- **Adventure, tanks 2 and 3** (levels 2-1 through 3-5): the preview now plays through three full tanks. Starcatchers, Guppycrunchers, Beetlemunchers, Larvae, alien kinds 6 and 7, kind-1 missiles, the Beetlemuncher's pearls, and dead fish kinds 8/9 are all drawn.
 - Shop button icons for Starcatcher, Guppycruncher, and Beetlemuncher.
 - Pet selection screen icons for pets 5–9 (Clyde through Wadsworth).
 - Tank-specific backdrops and masks for tanks 2 and 3.
+- Beetlemunchers face the way they swim and show their turning and eating frames, as in the original.
 - Larvae now wriggle through their ten animation frames instead of showing a still picture.
 - **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch screen, the bonus screen, a bonus purchase, and LEAVE), in `openinsaniquarium/userdata/` in your config folder. The main menu welcomes you by name; the first start asks for a name (NEW USER), and "If this is not you, click here." switches players or makes a new one (WHO ARE YOU?).
 - **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
