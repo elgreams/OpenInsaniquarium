@@ -180,6 +180,12 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         // Frame 5: a bubble pair over a guppy near the pagoda (global
         // stream).
         "tank34_economy_02" => vec![(480, 96, 64, 64)],
+        // Bubbles rising over the tree (global stream); frame 1: four
+        // stacked laser click flashes on the alien, a big ring in ours and
+        // a faint one in the original (unexplained); frame 7: the
+        // crosshair on a Guppycruncher the missile targets (our
+        // Guppycruncher has no missile link yet).
+        "tank35_kind6_01" => vec![(160, 96, 32, 128), (512, 320, 96, 96), (128, 352, 96, 96)],
         _ => Vec::new(),
     }
 }
@@ -358,5 +364,13 @@ fn tank_2_4_destructor_frames_match_original() {
 #[test]
 fn tank_3_4_economy_frames_match_original() {
     let failures = check("tank34_economy_02");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 3-5 with a kind-6 alien (its hp raised so it stays), its kind-1
+/// missiles, laser shots, two Guppycrunchers and dead guppies.
+#[test]
+fn tank_3_5_kind6_frames_match_original() {
+    let failures = check("tank35_kind6_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

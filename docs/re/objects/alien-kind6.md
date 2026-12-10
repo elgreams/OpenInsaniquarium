@@ -119,7 +119,7 @@ Same reduced-damage table as kind 5 (`alien-kind5.md` §4.3): Itchy 0.25, Gash 0
 
 `traced` (`tank_3_4`)
 
-Same as kind 5 (`alien-kind5.md` §4.4): diamond, kind-1 debris, `AddDeadAlien` with the floor clamp (y ≤ 280). The dead alien uses `IMAGE_KIND6` (§7.1). **Its own missiles are not removed**: they keep flying, can still kill fish, can still be shot down or redirected, and keep the end-of-wave check waiting. `kill_alien()` only removes kind-2 missiles (Stanley's balls) that target the dying alien; kind-0 and kind-1 missiles are retained.
+Same as kind 5 (`alien-kind5.md` §4.4): diamond, kind-1 debris, `AddDeadAlien` with the floor clamp (y ≤ 280). The dead alien uses `IMAGE_ULYSSES` (§7.1). **Its own missiles are not removed**: they keep flying, can still kill fish, can still be shot down or redirected, and keep the end-of-wave check waiting. `kill_alien()` only removes kind-2 missiles (Stanley's balls) that target the dying alien; kind-0 and kind-1 missiles are retained.
 
 ## 5. The missile: `Sexy::Missle` kind 1
 
@@ -218,20 +218,27 @@ Run each tick before the move while `+0x190 ≠ 0`, with `p = x + 40`, `q = y + 
 
 `confirmed` (from `Alien::DrawSprite` @ `0x004dae20`)
 
-- **Sheet: `IMAGE_KIND6`** (global `DAT_005e8e58`). **10 columns × 3 rows**, 160 × 160 cels.
+- **Sheet: `IMAGE_ULYSSES`** (global `DAT_005e8e58`; the loader stores the image named `ULYSSES` there, `ulysses.gif`). **10 columns × 3 rows**, 160 × 160 cels. `confirmed`: the frame test `tank_3_5_kind6_frames_match_original` (set `tank35_kind6_01`) draws row 0 and the fire row against the original. (Earlier versions of this spec called it `IMAGE_KIND6`, a name that doesn't exist in `resources.xml`.)
 - **Row selection**: row 0 = normal swim; row 1 = turning (mirror by turn direction); **row 2 = fire animation** (`+0x1ac > 0`). The fire animation takes priority over turning.
 - **Turn counter**: **±20** for kind 6 (not ±10 like other kinds), from `0x004daa00`.
 - Mirror by vx as kind 1. Column = cel `+0x1c0` (0..9).
 - **Hit flash** (white additive, alpha `25 · +0x200`): same as kind 1.
 - **No fire flash**: the additive fire-flash code in `DrawSprite` checks `kind == 5` specifically (`0x004db0aa`). Kind 6 does **not** have the white fire pulse. (The earlier `static` claim was wrong.)
-- **Dead alien**: `DeadAlien` draw maps kind 6 to `IMAGE_KIND6` (`DAT_005e8e58`).
+- **Dead alien**: `DeadAlien` draw maps kind 6 to `IMAGE_ULYSSES` (`DAT_005e8e58`). `static`.
 - Warp-in scaling, shadow, health bar (Blip): as kind 1.
 
 ### 7.2 Missile, kind 1
 
-`static`
+`confirmed` (draw `0x004e1d00`, kind-1 branch; the frame test `tank_3_5_kind6_frames_match_original` compares two flying balls)
 
-Same as kind 0 (`alien-kind5.md` §7.2): `IMAGE_MISSILE`, heading cel, crosshair on the targeted fish. **Additionally**, kind 1 is drawn with an **additive glow** (`alien-kind5.md` §8): the missile image is drawn a second time additively, using the image at global `0x005e8a44`. This makes kind-1 missiles visually brighter (easier to spot and click).
+Kind 1 does **not** use `IMAGE_MISSILE`. It is an energy ball, `IMAGE_ENERGYBALL` (global `0x005e8a44`, `energyball.gif`, 6 columns of 80 × 80), drawn twice with additive blending and colourising on:
+
+1. colour (100, 100, 255) at alpha 55, or (175, 175, 50) at alpha 255 once redirected (`+0x190` set); cel `+0x194` (the 0..4 spin cel);
+2. colour (100, 100, 255) at alpha 255; cel 5 (the solid core).
+
+Then draw mode and colourise are reset. The targeted fish gets the crosshair, as with kind 0 (`alien-kind5.md` §7.2). The fish's crosshair counter `+0x90` is drawn as cel `+0x90 / 4` of `IMAGE_CROSSHAIR`. Guppycrunchers are targets too (they carry `+0x90`/`+0x98`): `confirmed` in `tank35_kind6_01` frame 7, where a missile is on a Guppycruncher. Our Guppycruncher doesn't hold a missile link yet, so the frame test masks that crosshair.
+
+The redirected colour is `static` (no redirected ball in the capture).
 
 ### 7.3 Sounds
 
@@ -292,7 +299,7 @@ Same as kind 5: PickTarget ties by heap address (sim uses list order, replay can
 - **Redirect mechanic**: assumed velocity reversal (`vx = −vx, vy = −vy`). May use click position instead — not yet individually confirmed by a recording that exercises redirect.
 - **Redirect re-clickable**: assumed only one redirect per missile. Not yet individually confirmed.
 - ~~**Hit with Wadsworth**: `traced` via `tank_3_4_wadsworth` (3-4 with Wadsworth; kind-1 missiles fire at sheltered guppies, hits blocked, large guppies killed). Previously `confirmed` via cross-referencing traced specs and the decompiled prey filter.~~
-- ~~**Kind-6 image global**: confirmed `DAT_005e8e58` (`IMAGE_KIND6`) from `DrawSprite`.~~
+- ~~**Kind-6 image global**: confirmed `DAT_005e8e58` (`IMAGE_ULYSSES`) from `DrawSprite`.~~
 - ~~**Sound `0x143`**: confirmed as the volley sound from the `Alien::Update` firing code.~~
 - **Sound `0x11f`**: played before EXPLODE on kind-1 removal. Identify (also used by kind `0x14` death).
 

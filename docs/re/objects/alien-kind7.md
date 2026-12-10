@@ -155,7 +155,7 @@ Rufus also skips it: `pet-rufus.md` §Attack documents `+0x204 == 0` in both the
 
 `traced` (`tank_3_3`)
 
-The **generic branch** (same as kinds 1–3 and 5–6): diamond, kind-1 debris, `AddDeadAlien`. The corpse uses `IMAGE_KIND7` (§7.1). Unlike kinds 5/6, there is **no y ≤ 280 clamp** on the dead alien: the corpse sinks out of the tank normally.
+The **generic branch** (same as kinds 1–3 and 5–6): diamond, kind-1 debris, `AddDeadAlien`. The corpse uses `IMAGE_PSYCHOSQUID` (§7.1). Unlike kinds 5/6, there is **no y ≤ 280 clamp** on the dead alien: the corpse sinks out of the tank normally.
 
 ## 5. Eating
 
@@ -181,7 +181,7 @@ The submerge/surface cycle means the alien's presence (`+0xb8` non-empty) blocks
 
 `traced` (`tank_3_3`)
 
-- **Sheet: `IMAGE_KIND7`** (global `DAT_005e8c4c`, from `Alien::DrawSprite` @ `0x004dae20`). 10 columns, **5 rows**, 160 × 160 cels.
+- **Sheet: `IMAGE_PSYCHOSQUID`** (global `DAT_005e8c4c`, from `Alien::DrawSprite` @ `0x004dae20`). 10 columns, **5 rows**, 160 × 160 cels. The global holds the image named `PSYCHOSQUID` (`psychosquid.gif`, 10 × 5 in `resources.xml`): `confirmed` via CE from the loader's store. Earlier versions of this spec called it `IMAGE_KIND7`, which isn't a real image name. The drawing isn't frame-checked yet (no kind-7 frame set).
 - **Row selection** (from `DrawSprite`):
 
   | State | Row |
@@ -196,7 +196,7 @@ The submerge/surface cycle means the alien's presence (`+0xb8` non-empty) blocks
 - **Mirror** by vx (facing direction), same as kind 1.
 - **Hit flash**: white additive (`alpha = 25 · +0x200`), but **skipped when submerged** (`+0x204 ≠ 0`). Even though the cooldown is set after a heal, no flash shows.
 - **No fire flash** (that is kind 5 only in `DrawSprite`).
-- **Dead alien**: `DeadAlien` draw maps kind 7 to `IMAGE_KIND7`, row 0.
+- **Dead alien**: `DeadAlien` draw maps kind 7 to `IMAGE_PSYCHOSQUID`, row 0.
 - Warp-in scaling, shadow, health bar (Blip): as kind 1.
 
 ### 7.2 Sounds

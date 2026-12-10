@@ -99,9 +99,8 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_GEKKO",
     "IMAGE_GUS",
     "IMAGE_DESTRUCTOR",
-    "IMAGE_KIND6",
-    "IMAGE_KIND7",
     "IMAGE_MISSILE",
+    "IMAGE_ENERGYBALL",
     "IMAGE_CROSSHAIR",
     "IMAGE_PETBUTTON",
     "IMAGE_PETBUTTONRING",
@@ -1437,8 +1436,9 @@ fn alien_sheet(kind: i32) -> &'static str {
         3 => "IMAGE_BALROG",
         4 => "IMAGE_GUS",
         5 => "IMAGE_DESTRUCTOR",
-        6 => "IMAGE_KIND6",
-        7 => "IMAGE_KIND7",
+        // Globals 0x005e8e58 / 0x005e8c4c, loaded from these names.
+        6 => "IMAGE_ULYSSES",
+        7 => "IMAGE_PSYCHOSQUID",
         _ => "IMAGE_SYLV",
     }
 }
@@ -2100,21 +2100,31 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             );
         }
     }
-    // Missiles (`+0xdc`, after the fish pets): Stanley's balls (kind 2),
-    // the Destructor's missiles (kind 0), and kind-6 alien's missiles
-    // (kind 1). Kind-1 missiles have an additive glow (alien-kind6.md#72).
-    // `static` for the glow.
+    // Missiles (`+0xdc`, after the fish pets): the Destructor's missiles
+    // (kind 0, IMAGE_MISSILE), Stanley's balls (kind 2), and the kind-6
+    // alien's energy balls (kind 1, alien-kind6.md#72): IMAGE_ENERGYBALL,
+    // additive and colourised, cel `+0x194` in (100, 100, 255, 55) — or
+    // (175, 175, 50, 255) once redirected — then cel 5 in (100, 100, 255).
     for (i, m) in b.missiles.iter().enumerate() {
         let z = 2.77 + i as f32 * 0.001;
+        if m.kind == 1 {
+            let (tint, alpha) = if m.bounced {
+                ([175, 175, 50], 255)
+            } else {
+                ([100, 100, 255], 55)
+            };
+            let ball = |cel: i32, z: f32| {
+                Cel::new("IMAGE_ENERGYBALL", cel, 0, m.widget_x, m.widget_y, z).additive()
+            };
+            cels.push(ball(m.cel, z).tint(tint).alpha(alpha));
+            cels.push(ball(5, z + 0.0001).tint([100, 100, 255]));
+            continue;
+        }
         let (sheet, row) = match m.kind {
-            0 | 1 => ("IMAGE_MISSILE", 0),
+            0 => ("IMAGE_MISSILE", 0),
             _ => ("IMAGE_BALLS", m.row),
         };
         cels.push(Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z));
-        // Kind-1 missiles: additive glow pass for visibility.
-        if m.kind == 1 {
-            cels.push(Cel::new(sheet, m.cel, row, m.widget_x, m.widget_y, z + 0.0001).additive());
-        }
     }
     // The crosshair over a fish with a missile on it.
     for f in b

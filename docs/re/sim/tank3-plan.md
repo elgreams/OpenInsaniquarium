@@ -57,7 +57,7 @@ From `SetupShop` (`0x00541200`, `sim/shop-bar.md#shop-setup`):
 
 **Combat aliens done** (`t3-ghidra-c-combat`):
 
-- **Alien kind 6** (`alien-kind6.md`): most sections `traced` via `tank_3_4`. Drawing/sound sections now `confirmed` from Ghidra: `IMAGE_KIND6` = `DAT_005e8e58`, 10×3 layout (row 2 for fire animation, not 10×2), no fire flash (kind 5 only), volley sound confirmed as `0x143`. Second missile position corrected (different from first: `+0x4e/+0x10` vs `+0x46/+0x18`). Wadsworth hit check (§6.2) and click redirect (§6.4) remain `static`.
+- **Alien kind 6** (`alien-kind6.md`): most sections `traced` via `tank_3_4`. Drawing/sound sections now `confirmed` from Ghidra: `DAT_005e8e58` (= `IMAGE_ULYSSES`; this line first called it `IMAGE_KIND6`), 10×3 layout (row 2 for fire animation, not 10×2), no fire flash (kind 5 only), volley sound confirmed as `0x143`. Second missile position corrected (different from first: `+0x4e/+0x10` vs `+0x46/+0x18`). Wadsworth hit check (§6.2) and click redirect (§6.4) remain `static`.
 - **Alien kind 7** (`alien-kind7.md`): new spec, all `static` from Ghidra. Fast alien (div 0.5, 260 HP) that alternates surfaced/submerged every 301–400 ticks. Surfaced: chases and eats fish. Submerged: slow (div 2.0), pets skip it (`+0x204`), laser heals it (+3·laser, "Stop shooting!" message). Panic dive at health < 100 if first submerge hasn't happened. 9-zone knockback, 5-row sprite sheet (surfaced/submerged × normal/turning, plus transition row).
 
 Existing economy specs (`guppycruncher.md`, `beetlemuncher.md`, `larva.md`) are `confirmed`.
