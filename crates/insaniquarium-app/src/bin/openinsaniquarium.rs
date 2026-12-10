@@ -34,6 +34,7 @@ use insaniquarium_app::menus::{self, Btn, Layer, MenuArt, ProfileDialog, Welcome
 use insaniquarium_app::render::render;
 use insaniquarium_app::saves::{Dialog, Profiles, SaveDir, UserInput};
 use insaniquarium_app::scene::{self, Fonts, HATCH_CONTINUE};
+use insaniquarium_app::screens::{self, ScreenArt};
 use insaniquarium_app::song::Song;
 use insaniquarium_sim::Board;
 use insaniquarium_sim::board::Input;
@@ -188,6 +189,7 @@ fn main() {
             global,
         })
         .insert_resource(Menus(MenuArt::load(&data)))
+        .insert_resource(Art(ScreenArt::load(&data)))
         .insert_resource(Sheets(scene::sheets(&images, &manifest)))
         .insert_resource(Sources(images))
         .insert_resource(DumpDir(arg("--dump-frames").map(PathBuf::from).inspect(
@@ -236,6 +238,10 @@ struct Sim {
 
 #[derive(Resource)]
 struct Menus(MenuArt);
+
+/// The title, Help, story and ending screens' fonts, text and layers.
+#[derive(Resource)]
+struct Art(ScreenArt);
 
 impl Sim {
     /// The tank, when it's the current screen.
@@ -539,6 +545,7 @@ fn mouse(
     window: Query<&Window, With<PrimaryWindow>>,
     hud: Res<Hud>,
     menus: Res<Menus>,
+    art: Res<Art>,
     src: Res<Sources>,
     mut cursor: ResMut<Cursor>,
     mut sim: ResMut<Sim>,
@@ -604,6 +611,7 @@ fn mouse(
                         Some(menus::MenuWidget::Adventure) => {
                             Some(MenuInput::Press(MenuButton::Adventure))
                         }
+                        Some(menus::MenuWidget::Help) => Some(MenuInput::Press(MenuButton::Help)),
                         Some(menus::MenuWidget::Quit) => Some(MenuInput::Press(MenuButton::Quit)),
                         _ => None,
                     }
@@ -618,14 +626,50 @@ fn mouse(
             }
             return;
         }
+        // The title, Help/Instructions, story and ending screens
+        // (`docs/re/screens/`): their buttons act on release too.
+        Screen::Title(t) => {
+            if released && t.finished && on(screens::TITLE_PLAY) {
+                sim.title_click = true;
+            }
+            return;
+        }
+        Screen::Help(h) => {
+            if released
+                && let Some((input, ..)) = screens::help_buttons(h)
+                    .into_iter()
+                    .find(|&(_, _, r)| on(r))
+            {
+                sim.help_inputs.push(input);
+            }
+            return;
+        }
+        Screen::Story(_) => {
+            if released
+                && let Some((input, ..)) = screens::story_buttons(&sim.game.profile)
+                    .into_iter()
+                    .find(|&(_, _, r)| on(r))
+            {
+                sim.story_inputs.push(input);
+            }
+            return;
+        }
+        Screen::Interlude(_) => {
+            if released && screens::ending_link(&art.0).is_some_and(on) {
+                sim.story_inputs.push(StoryInput::Menu);
+            }
+            return;
+        }
         _ => {}
     }
     if let Some(o) = sim.game.options {
         if released {
             let input = match o {
                 Options::Open => {
-                    let [_help, back, ok] = menus::options_screen_rects();
-                    if on(back) {
+                    let [help, back, ok] = menus::options_screen_rects();
+                    if on(help) {
+                        Some(OptionsInput::Help)
+                    } else if on(back) {
                         Some(OptionsInput::BackToMainMenu)
                     } else if on(ok) {
                         Some(OptionsInput::Ok)
@@ -943,15 +987,27 @@ fn draw(
     sheets: Res<Sheets>,
     mut hud: ResMut<Hud>,
     mut menus: ResMut<Menus>,
+    mut art: ResMut<Art>,
     cursor: Res<Cursor>,
     screen: Res<ScreenImage>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Option<Vec<u8>>>,
 ) {
-    let mut frame = scene::frame(&sim.game, cursor.pos, cursor.down, &mut hud.0, &src.0);
-    frame
-        .texts
-        .extend(menu_layers(&sim, &cursor, &mut menus.0, &src.0));
+    let frame = screens::frame(
+        &sim.game,
+        cursor.pos,
+        cursor.down,
+        &mut art.0,
+        &src.0,
+        &sheets.0,
+    );
+    let frame = frame.unwrap_or_else(|| {
+        let mut frame = scene::frame(&sim.game, cursor.pos, cursor.down, &mut hud.0, &src.0);
+        frame
+            .texts
+            .extend(menu_layers(&sim, &cursor, &mut menus.0, &src.0));
+        frame
+    });
     let rgba = render(&frame, &sheets.0);
     let bytes = rgba.as_bytes();
     if last.as_deref() == Some(bytes) {

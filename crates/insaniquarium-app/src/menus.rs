@@ -47,9 +47,12 @@ pub const MENU_WIDGETS: [(MenuWidget, Rect); 8] = [
     (MenuWidget::Quit, (514, 412, 89, 29)),
 ];
 
-/// The v0.1.0 preview acts only on these (`game-selector.md#deviations`).
+/// The preview acts only on these (`game-selector.md#deviations`).
 pub fn menu_widget_active(w: MenuWidget) -> bool {
-    matches!(w, MenuWidget::Adventure | MenuWidget::Quit)
+    matches!(
+        w,
+        MenuWidget::Adventure | MenuWidget::Help | MenuWidget::Quit
+    )
 }
 
 pub fn menu_widget_at(p: (i32, i32)) -> Option<MenuWidget> {

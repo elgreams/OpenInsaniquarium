@@ -127,6 +127,23 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_PEARL",
     "IMAGE_SCL_OSCAR",
     "IMAGE_LASERUPGRADES",
+    // The Help pages and the story screen's portraits.
+    "IMAGE_ULYSSES",
+    "IMAGE_PSYCHOSQUID",
+    "IMAGE_BILATERUS",
+    "IMAGE_MINISYLV",
+    "IMAGE_BOSS",
+    "IMAGE_SEYMOUR",
+    "IMAGE_SHRAPNEL",
+    "IMAGE_GUMBO",
+    "IMAGE_BLIP",
+    "IMAGE_RHUBARB",
+    "IMAGE_NIMBUS",
+    "IMAGE_AMP",
+    "IMAGE_GASH",
+    "IMAGE_ANGIE",
+    "IMAGE_BREEDER",
+    "IMAGE_ULTRA",
 ];
 
 /// A sheet cels are cut from: the image, one cel's size and the grid

@@ -8,6 +8,7 @@ pub mod menus;
 pub mod render;
 pub mod saves;
 pub mod scene;
+pub mod screens;
 pub mod setup;
 pub mod song;
 pub mod text;
