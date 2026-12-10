@@ -155,14 +155,14 @@ Called by Update (rising past the top, or caught and off-screen) and by the Beet
 
 1. Pre-draw call `0x004d6ae0`.
 2. Cel = `+0x170` (animation counter, 0..9).
-3. Image from global pointer `[0x005e8e60]` (`IMAGE_BEETLE`).
-4. `DrawImage(g, image, 0, 0, cel, 5)`: 5 columns per row, so cels 0..4 are row 0, cels 5..9 are row 1.
+3. Image from global pointer `[0x005e8e60]`, which the loader (`0x0050a4b4`) fills from `"IMAGE_MONEY"` (`0x0059cbdc`), not a beetle sheet.
+4. `DrawCel(g, image, 0, 0, col = cel, row = 5)`: column = the counter (0..9), row 5 of the 10 × 6 money sheet, the beetle row.
 
-The widget is 72 x 72. The sprite sheet has 5 columns and 2 rows (10 cels total, matching the 0..9 counter).
+The widget is 72 x 72.
 
 **Never mirrored.** Direction is not shown (the Larva rises vertically).
 
-`static` (Draw bytecode at `0x004d7ea0` decoded; image pointer, cel index, and the 5-column argument verified).
+`confirmed` by the frame diff `tank34_economy_02` (frames 0–5: the Larva matches pixel for pixel). The image global's resource name was read with CE. An earlier reading called it `IMAGE_BEETLE`, 5 × 2, which doesn't exist in `resources.xml` and drew nothing.
 
 ## Sync (slot 80 @ `0x004d7df0`)
 

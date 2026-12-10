@@ -257,3 +257,5 @@ Fields (raw):
 **First tick:** the dead fish is added to the end of the widget list during the guppies' updates, so it gets its first Update in the same tick. Confirmed in `tank1-2_full_01` (tick 179377: life 124, vy −4.45 = −2.5 − 2 + 0.05).
 
 Z order: dead fish draw just above shadows (`RebuildZOrder`: shadows, dead fish, dead aliens, …).
+
+**Its shadow** keeps drawing as a type-0 shadow under the dead fish, with alpha = `clamp(darkness · scale, 0, 150)` and the scale following the fade (darkness from the dead fish's iy, so ≈ 165 on the floor). `confirmed` by `tank34_economy_02`: the captured shadows' scales equal the dead fishes' alphas (0.78, 0.48, 0.08), and the frame matches once we draw them.

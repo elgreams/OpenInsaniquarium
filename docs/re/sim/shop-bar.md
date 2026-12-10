@@ -366,7 +366,7 @@ Drawn by `Board::Draw` @ `0x0053f5f0`, in board coordinates (640×480):
    - `+0x4b2` set: `IMAGE_HELPARROW` at (40, 70), plus "Click here to" at (65, 95) and "buy fish!" at (83, 107).
    - Else `+0x4d8` set: the arrow at (460, 70), plus "Click here to" at (485, 95) and "buy egg piece!" at (480, 107).
    - Font `FONT_JUNGLEFEVER10OUTLINE`, colour (110,250,110).
-4. The "Tank %d-%d" label at (15, 470) and other overlays (not shop).
+4. The "Tank %d-%d" label at (15, 470) and other overlays (not shop). Its colour (`0x0053faac`) is picked by the backdrop `+0x3e8`, not the tank: 2 → (220, 150, 150), 3 → (125, 200, 215), 4 → (60, 180, 80), else (165, 140, 80). So tank 3 (backdrop 4) prints green. `confirmed` by `tank34_economy_02`; the code was read with CE.
 
 **Money counter** = a `Sexy::MyLabelWidget` at `board+0x438`, created in the Board ctor (`0x00542d06`) and added to the WidgetManager in InitLevel:
 - Rect (535, 40, 80, font height); right-aligned (`+0xb4 = 2`).

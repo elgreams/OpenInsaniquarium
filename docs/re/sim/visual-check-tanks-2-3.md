@@ -4,7 +4,8 @@ Status: per object below. The method is the frame diff (`framework/frame-capture
 state + screenshot frames from the original (`tools/frame_capture.lua`, sets in
 `traces/frames/<name>/`, gitignored), our CPU render of the same captured state, a
 per-pixel compare (`crates/insaniquarium-app/tests/frames.rs`). A row is `confirmed` when a frame set with the
-object in it matches (all compared 32×32 regions under 5 % mismatch). It's `static` when no captured
+object in it matches (all compared 32×32 regions under 5 % mismatch). Each set is under test in
+`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`). It's `static` when no captured
 frame showed the object yet.
 
 ## How the sets were made
@@ -40,13 +41,18 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 
 | Object | Set | Result |
 |---|---|---|
-| Guppycruncher, its shadow and dead kind 9 | – | `static` |
-| Larva (`IMAGE_BEETLE` 5×2 at counter cel) | – | `static` |
-| Beetlemuncher (`IMAGE_GEKKO`, rows 0/1) | – | `static` |
+| Tank-3 backdrop `IMAGE_AQUARIUM4` (pagoda) and its cut-out | `tank34_economy_02` | `confirmed` after fix 3 |
+| "Tank 3-4" label colour (60, 180, 80) | `tank34_economy_02` | `confirmed` after fix 4 |
+| Tank-3 shop: Guppycruncher, Beetlemuncher, weapon and egg buttons | `tank34_economy_02` | `confirmed` |
+| Tank-3 shadow colour (15, 73, 58) | `tank34_economy_02` | `confirmed` |
+| Guppycruncher on the floor, its type-1 shadow | `tank34_economy_02` | `confirmed` |
+| Larva (`IMAGE_MONEY` row 5 at the counter column) | `tank34_economy_02` frames 0–5 | `confirmed` after fix 5 |
+| Dead guppies' shadows fading with them | `tank34_economy_02` frames 7–8 | `confirmed` after fix 6 |
+| Beetlemuncher (`IMAGE_GEKKO`, rows 0/1) | – | `static` (it starved before the burst) |
+| Guppycruncher dead kind 9 | – | `static` |
 | Alien kind 6, kind-1 missiles with glow | – | `static` |
 | Alien kind 7 rows 0–4 | – | `static` |
 | Coins kind 6/13 (chest), 7/14 (beetle king) | – | `static` |
-| Tank-3 shadow colour (15, 73, 58) | – | `static` (read from `0x00537d30`) |
 
 ## Fixes the diff found
 
@@ -57,13 +63,25 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 2. **Shadow colour was tank 1's on every tank.** `0x00537d30` picks it by the backdrop index
    `+0x3e8` − 1: (66, 48, 41), (154, 77, 111), (47, 39, 124), (15, 73, 58), (110, 83, 72),
    (50, 0, 59) for backdrops 1–6 (pushed as b, g, r; read with CE on the running game). Tanks map
-   to backdrops 1, 2, 4, 5, 6 (`board.rs`, Niko). On the Destructor frames the shadow under it
+   to backdrops 1, 2, 4, 5, 6 (`Board::backdrop`). On the Destructor frames the shadow under it
    was wrong in 4 regions (62 % at worst); with the tank-2 colour they match. Backdrop 3, colour
-   (47, 39, 124), belongs to no Adventure tank.
+   (47, 39, 124), belongs to no Adventure tank. Tank 3 (backdrop 4) matches in `tank34_economy_02`.
+3. **Tank 3 drew tank 1's backdrop.** The sheet was picked by tank number, and there was no
+   `AQUARIUM3` case for tank 3 → backdrop 4. `DrawBackdrop` uses `AQUARIUMn`/`TANKMASKn` with
+   n = backdrop. Tank 3 shows `AQUARIUM4`, the pagoda (79 % of pixels differed before the fix).
+4. **Tank label colour by tank number.** `Board::Draw` (`0x0053faac`) switches on the backdrop:
+   tank 3 prints (60, 180, 80), not (125, 200, 215).
+5. **Larva not drawn.** The spec named `IMAGE_BEETLE` 5 × 2, which isn't in `resources.xml`. The
+   image global `0x005e8e60` is loaded from `"IMAGE_MONEY"` (`0x0050a4b4`), and Draw passes
+   (col = counter, row = 5): the beetle row of the coin sheet.
+6. **Dead fish had no shadow.** A dead fish inherits its fish's shadow, faded by `+0x168` (=
+   the dead fish's alpha). We drew none; on the floor it showed as a 35 % region in frame 8.
 
 ## Masks
 
 `confirmed`. In `tank24_star_01` two regions are masked: Niko's pearl bubbles and a bubble pair
 over a guppy (frame 4). Both come from the global-stream bubbles, which we don't model. The egg
 button in the same set shows the hover art: autoplay's last click left the pointer there, so the
-test renders with the cursor at (465, 33).
+test renders with the cursor at (465, 33). `tank34_economy_02` likewise: the guppy button is
+hovered in frames 0–3 and the egg button from frame 4. One bubble pair over a guppy at (480, 96)
+in frame 5 is masked.

@@ -39,6 +39,9 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_AQUARIUM1",
     "IMAGE_AQUARIUM2",
     "IMAGE_AQUARIUM3",
+    "IMAGE_AQUARIUM4",
+    "IMAGE_AQUARIUM5",
+    "IMAGE_AQUARIUM6",
     "IMAGE_SMALLSWIM",
     "IMAGE_SMALLTURN",
     "IMAGE_SMALLEAT",
@@ -94,7 +97,6 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_STARCATCHER",
     "IMAGE_GRUBBER",
     "IMAGE_GEKKO",
-    "IMAGE_BEETLE",
     "IMAGE_GUS",
     "IMAGE_DESTRUCTOR",
     "IMAGE_KIND6",
@@ -123,6 +125,9 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_TANKMASK1",
     "IMAGE_TANKMASK2",
     "IMAGE_TANKMASK3",
+    "IMAGE_TANKMASK4",
+    "IMAGE_TANKMASK5",
+    "IMAGE_TANKMASK6",
     "IMAGE_SMALLDIE",
     "IMAGE_PEARL",
     "IMAGE_SCL_OSCAR",
@@ -197,13 +202,12 @@ pub fn sheets(images: &GameImages, manifest: &Manifest) -> Sheets {
                 | "IMAGE_MONEY"
         );
         // Sheets whose grid the manifest omits: 17 warp frames, 20 smoke,
-        // Larva (IMAGE_BEETLE 5×2).
+        // 10 explosion, 5 chomp.
         let (cols, rows) = match id {
             "IMAGE_WARPHOLE" | "IMAGE_WARPGLOW" => (17, 1),
             "IMAGE_SMOKETINY" | "IMAGE_SMOKESMALL" | "IMAGE_SMOKEMISSILE" => (20, 1),
             "IMAGE_EXPLOSION" | "IMAGE_EXPLOSIONSMALL" | "IMAGE_EXPLOSIONTINY" => (10, 1),
             "IMAGE_CHOMP" => (5, 1),
-            "IMAGE_BEETLE" => (5, 2),
             _ => (cols, rows),
         };
         let (cel, grid) = if ten_across {
@@ -610,10 +614,11 @@ impl Fonts {
             }
         }
         // "Tank %d-%d" (`Board::Draw` @ `0x0053fcd8`): FONT_CONTINUUMBOLD12,
-        // baseline (15, 470), colour by backdrop (tank 1: (165, 140, 80)).
+        // baseline (15, 470), colour by backdrop `+0x3e8` (1, 5, 6:
+        // (165, 140, 80)).
         // TODO(spec): bonus rounds and other modes print other labels.
         if let (Some((_, img)), Some(f)) = (&self.tank_label, &self.font) {
-            let colour = match b.tank {
+            let colour = match b.backdrop() {
                 2 => [220, 150, 150],
                 3 => [125, 200, 215],
                 4 => [60, 180, 80],
@@ -1068,24 +1073,27 @@ fn arrows(b: &Board) -> Vec<Arrow> {
 }
 
 /// Floor shadows (board.md#shadows), in the backdrop's shadow colour
-/// (`0x00537d30`, by `+0x3e8`: tank 1 → 1, 2 → 2, 3 → 4, 4 → 5, 5 → 6).
+/// (`0x00537d30`, by `+0x3e8`, see `Board::backdrop`).
 fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
-    let tint: [u8; 3] = match b.tank {
+    let tint: [u8; 3] = match b.backdrop() {
         2 => [154, 77, 111],
-        3 => [15, 73, 58],
-        4 => [110, 83, 72],
-        5 => [50, 0, 59],
+        3 => [47, 39, 124],
+        4 => [15, 73, 58],
+        5 => [110, 83, 72],
+        6 => [50, 0, 59],
         _ => [66, 48, 41],
     };
     // Types 0 (fish) and 2 (alien) follow the owner's height and stretch.
-    let mut moving = |ix: i32, iy: i32, kind2: bool| {
-        let dark = (iy - 50) / 2;
+    // `scale` is the shadow's `+0x168`: 1.0, except under a dead fish,
+    // where it follows the fade (fish-guppy.md#dead-fish).
+    let mut moving = |ix: i32, iy: i32, kind2: bool, scale: f64| {
+        let dark = f64::from((iy - 50) / 2) * scale;
         let x = ix + if kind2 { 40 } else { 0 };
         let y = 415 - ((370 - iy).max(0) * 30) / 370;
         let alpha = if kind2 {
-            (2 * dark).clamp(0, 255)
+            ((2.0 * dark) as i32).clamp(0, 255)
         } else {
-            dark.clamp(0, 150)
+            (dark as i32).clamp(0, 150)
         };
         let mut f = ((y - iy) as f32 / 100.0).clamp(0.9, 1.3);
         if kind2 {
@@ -1107,11 +1115,16 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         .chain(&b.fish_pets)
         .chain(&b.beetlemunchers)
     {
-        moving(f.widget_x, f.widget_y, false);
+        moving(f.widget_x, f.widget_y, false, 1.0);
+    }
+    // Dead fish keep the fish's shadow. Kinds 8/9 (type-1 shadows) aren't
+    // drawn yet.
+    for d in b.dead_fish.iter().filter(|d| d.kind < 8) {
+        moving(d.widget_x, d.widget_y, false, d.alpha);
     }
     for a in &b.aliens {
         if a.warp < 10 {
-            moving(a.widget_x, a.widget_y, true);
+            moving(a.widget_x, a.widget_y, true, 1.0);
         }
     }
     drop(moving); // release borrow on cels
@@ -1775,21 +1788,26 @@ fn hud_z(offset: f32) -> f32 {
 /// `NewDialog` places board dialogs at (143, 142).
 const DIALOG_POS: (f32, f32) = (143.0, 142.0);
 
-/// The aquarium background image for the tank number (1–4).
-fn aquarium_sheet(tank: i32) -> &'static str {
-    match tank {
+/// The aquarium background image for the backdrop (`board.md#backdrop`).
+fn aquarium_sheet(backdrop: i32) -> &'static str {
+    match backdrop {
         2 => "IMAGE_AQUARIUM2",
         3 => "IMAGE_AQUARIUM3",
-        // Tank 4 uses IMAGE_AQUARIUM4 when added; fall back to 1.
+        4 => "IMAGE_AQUARIUM4",
+        5 => "IMAGE_AQUARIUM5",
+        6 => "IMAGE_AQUARIUM6",
         _ => "IMAGE_AQUARIUM1",
     }
 }
 
-/// The foreground cut-out mask for the tank number (1–4).
-fn tankmask_sheet(tank: i32) -> &'static str {
-    match tank {
+/// The foreground cut-out for the backdrop.
+fn tankmask_sheet(backdrop: i32) -> &'static str {
+    match backdrop {
         2 => "IMAGE_TANKMASK2",
         3 => "IMAGE_TANKMASK3",
+        4 => "IMAGE_TANKMASK4",
+        5 => "IMAGE_TANKMASK5",
+        6 => "IMAGE_TANKMASK6",
         _ => "IMAGE_TANKMASK1",
     }
 }
@@ -1797,7 +1815,7 @@ fn tankmask_sheet(tank: i32) -> &'static str {
 /// `Board::DrawBackdrop` (`board.md#backdrop`): the tank image, the wave
 /// strip, the three light bands and the foreground cut-out over them.
 fn backdrop_cels(b: &Board, cels: &mut Vec<Cel>) {
-    cels.push(Cel::new(aquarium_sheet(b.tank), 0, 0, 0, 0, 0.0));
+    cels.push(Cel::new(aquarium_sheet(b.backdrop()), 0, 0, 0, 0, 0.0));
     // Wave strip at y = 88, additive: side, two centres, mirrored side.
     // The cel comes from IMAGE_WAVE's animation (rows 12, ping-pong,
     // framedelay 4, begindelay 6) at the level tick.
@@ -1839,7 +1857,7 @@ fn backdrop_cels(b: &Board, cels: &mut Vec<Cel>) {
             );
         }
     }
-    cels.push(Cel::new(tankmask_sheet(b.tank), 0, 0, 0, 365, 0.03));
+    cels.push(Cel::new(tankmask_sheet(b.backdrop()), 0, 0, 0, 365, 0.03));
 }
 
 /// The tank: back to front as in `Board::RebuildZOrder` (board.md).
@@ -1980,13 +1998,12 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             );
         }
     }
-    // Larvae (`+0xc8`, after carnivores; larva.md#drawing): IMAGE_BEETLE,
-    // 5 cols × 2 rows, cel = counter % 10 → (cel%5, cel/5). Never mirrored.
-    // `static`.
+    // Larvae (`+0xc8`, after carnivores; larva.md#drawing): IMAGE_MONEY
+    // row 5 (the beetle row), column = counter. Never mirrored.
     for (i, l) in b.larvae.iter().enumerate() {
         let (col, row) = l.cel();
         cels.push(Cel::new(
-            "IMAGE_BEETLE",
+            "IMAGE_MONEY",
             col,
             row,
             l.widget_x,

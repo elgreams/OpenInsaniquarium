@@ -114,6 +114,9 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
         ("pets_01", 2) => Some((67, 87)),
         // Autoplay's last click was on the egg button: it shows hovered.
         ("tank24_star_01", _) => Some((465, 33)),
+        // Autoplay's clicks: the guppy button, then (frame 4 on) the egg.
+        ("tank34_economy_02", 0..=3) => Some((47, 33)),
+        ("tank34_economy_02", _) => Some((465, 33)),
         _ => None,
     }
 }
@@ -174,6 +177,9 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         // bubble pair over a guppy at (416, 96) in frame 4: global-stream
         // bubbles, not modelled.
         "tank24_star_01" => vec![(160, 96, 32, 256), (416, 96, 32, 64)],
+        // Frame 5: a bubble pair over a guppy near the pagoda (global
+        // stream).
+        "tank34_economy_02" => vec![(480, 96, 64, 64)],
         _ => Vec::new(),
     }
 }
@@ -344,5 +350,13 @@ fn tank_2_4_star_frames_match_original() {
 #[test]
 fn tank_2_4_destructor_frames_match_original() {
     let failures = check("tank24_destructor_02");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 3-4: a Guppycruncher on the floor, a Larva (frames 0-5), the tank-3
+/// shop and shadow colour, dead guppies, Niko and Stinky.
+#[test]
+fn tank_3_4_economy_frames_match_original() {
+    let failures = check("tank34_economy_02");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

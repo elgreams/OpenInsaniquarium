@@ -223,7 +223,7 @@ None of these feed back into gameplay. Gameplay sites on the global stream are o
 `Board::DrawBackdrop` @ `0x00538e50`, called first by `Board::Draw` @ `0x0053f5f0`. Normal game, 3D renderer on (`[app+0x36c]+0x38`, which is the case in our captures). `confirmed`: a model built from these rules matches a screenshot of the original within 2 levels per channel on average.
 
 1. **Screen shake:** while `+0x2b4` is in 1..19 and the board isn't paused, the whole backdrop is drawn offset by `(rand() % 5 − 2, rand() % 5 − 2)` using the C `rand()` (not MTRand), over a black fill. TODO: what sets `+0x2b4`.
-2. `IMAGE_AQUARIUMn` (n = tank background `+0x3e8`) at (0, 0).
+2. `IMAGE_AQUARIUMn` (n = tank background `+0x3e8`, not the tank number: tank 3 is backdrop 4, so `AQUARIUM4`, the pagoda; `confirmed` by `tank34_economy_02`) at (0, 0). The cut-out in step 5 uses the same n.
 3. **Wave strip** (`0x00500c90`, drawn at y = 88, additive): cel `c` = `IMAGE_WAVE`'s animation (rows 12, ping-pong, framedelay 4, begindelay 6) at `t = +0x444`, the level tick. In order:
    - `IMAGE_WAVESIDE` row `c` at x 0;
    - `IMAGE_WAVE` row `c` at x 160 and at x 320;

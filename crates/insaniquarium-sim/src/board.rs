@@ -294,6 +294,18 @@ pub struct Board {
 }
 
 impl Board {
+    /// The backdrop `+0x3e8` SetupShop picks per tank (`0x00541200`): it
+    /// selects `IMAGE_AQUARIUMn`, the shadow colour and Niko's spot.
+    /// Backdrop 3 belongs to no Adventure tank.
+    pub fn backdrop(&self) -> i32 {
+        match self.tank {
+            3 => 4,
+            4 => 5,
+            5 => 6,
+            t => t,
+        }
+    }
+
     pub fn new(rng: MtRand, global_rng: MtRand) -> Self {
         Self {
             rules: Rules::default(),
@@ -546,14 +558,8 @@ impl Board {
             STINKY | NIKO | crate::pet::CLYDE | crate::pet::RUFUS | crate::pet::RHUBARB
         ) {
             let mut p = match id {
-                // The backdrop `+0x3e8` SetupShop picks per tank (`0x00541200`).
                 NIKO => {
-                    let backdrop = match self.tank {
-                        3 => 4,
-                        4 => 5,
-                        5 => 6,
-                        t => t,
-                    };
+                    let backdrop = self.backdrop();
                     Pet::niko(a, _b, backdrop, &mut self.rng)
                 }
                 crate::pet::CLYDE => Pet::clyde(a, _b, &mut self.rng),
