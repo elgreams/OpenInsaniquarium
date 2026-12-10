@@ -70,7 +70,7 @@ So from the player's view, the click on the third egg piece instantly replaces t
 
 Ids 20–23 (BRINKLEY, NOSTRADAMUS, STANLEY, WALTER) also have hatch-screen text, but they are unlocked elsewhere (`0x005172e0`), not by egg pieces.
 
-Rows 1-1 (Stinky) and 1-2 (Niko): `confirmed`. Row 5-1 (Presto, +5000 shells): `traced` (`tank_5_1_completion`: Presto owned and shells 804 → 5804 on the hatch screen). Row 4-5 (999): `traced` (`tank_4_5`). Other rows: `static`.
+Rows 1-1 (Stinky) and 1-2 (Niko): `confirmed`. Row 5-1 (Presto, +5000 shells): pet 19 on the hatch screen `traced` (`tank_5_1_completion`); Presto owned and 5804 shells afterwards `confirmed`; the unlock and the +5000 themselves `static` (the profile already owned Presto, and the pre-level shells weren't captured; the test derives them as 5804 − 5000). Row 4-5 (999): `traced` (`tank_4_5`). Other rows: `static`.
 
 ### Level advance
 

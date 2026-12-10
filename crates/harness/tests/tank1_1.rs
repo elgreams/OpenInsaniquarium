@@ -1421,9 +1421,10 @@ fn tank_5_1_boss_loss() {
 }
 
 /// Level 5-1 won (`tank5-1_win_01`): the boss fight to the boss's death,
-/// then the $0 egg click and the hatch screen (boss.md#12). The profile
-/// went in as 5-1 with all 24 pets owned, 804 shells, 21 lost fights and
-/// the game never beaten.
+/// then the $0 egg click and the hatch screen (boss.md#12). The recording
+/// profile went in as 5-1 with all 24 pets owned, 21 lost fights and the
+/// game never beaten; its pre-level shells were not captured (see
+/// check_5_1_completion).
 #[test]
 fn tank_5_1_completion() {
     if captured("tank5-1_win_01") {
@@ -1481,21 +1482,31 @@ fn check_5_1_completion(name: &str) {
     assert!(board.level_complete, "one click on the $0 egg ends 5-1");
     assert_eq!(board.money, money, "the egg is free");
 
-    // The profile going in: 5-1, every pet owned, 804 shells (the recording
-    // profile's save, re/backup/userdata-record), never beaten, and the
-    // lost-fight count the board read from it.
+    // The profile going in: 5-1, never beaten, and the lost-fight count the
+    // board read from it. Two parts are stated inputs, not read from the
+    // capture (its board snapshots carry no profile shells or pet flags):
+    // - Presto starts NOT owned, so the test shows finish_level unlocking
+    //   him. The recording profile already owned all 24 pets, so the
+    //   original's unlock itself was not observed, only presto=1 after.
+    // - 804 shells is derived as the hatch screen's shells minus 5000, so
+    //   the +5000 is a consistency check, not an independent trace.
+    let mut pets = [true; PET_COUNT];
+    pets[PRESTO as usize] = false;
     let mut prof = Profile {
         tank: 5,
         level: 1,
-        pets: [true; PET_COUNT],
-        shells: 804,
+        pets,
+        shells: int(&hatch.state["pres"]["prof"]["shells"]) - 5000,
         times_beaten: int(&b["beaten"]),
         completed: int(&b["completed"]) != 0,
         vt_emptied: int(&b["boss_losses"]),
         has_progress: true,
         ..Profile::default()
     };
+    let shells_in = prof.shells;
     assert_eq!(prof.finish_level(board.tank, board.level), PRESTO);
+    assert!(prof.pets[PRESTO as usize], "finish_level unlocks Presto");
+    assert_eq!(prof.shells, shells_in + 5000);
     let p = &hatch.state["pres"]["prof"];
     let owned = prof.pets.iter().filter(|&&o| o).count() as i32;
     assert_eq!(
