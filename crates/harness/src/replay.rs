@@ -2584,6 +2584,35 @@ fn mini_choice(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Option<
     })
 }
 
+/// The Bilaterus prey index that a head must prefer on a distance tie to
+/// reproduce the capture's lead-head velocity, when the sim's own pick
+/// doesn't (`ArtifactPlan::worm_choice`).
+fn worm_choice(board: &Board, inputs: &[Input], t: &Trace, tick: u32) -> Option<usize> {
+    let target = t.snapshots.iter().find(|s| s.tick == tick)?;
+    let lead = |v: &Value| {
+        v.as_array()
+            .map(|w| {
+                w.iter()
+                    .map(|w| (w["lead"]["vx"].clone(), w["lead"]["vy"].clone()))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    let want = lead(target.state.get("bilaterus")?);
+    let fits = |b: &Board| snapshot(b).state.get("bilaterus").map(lead) == Some(want.clone());
+    let mut b = board.clone();
+    b.step(inputs);
+    if fits(&b) {
+        return None;
+    }
+    (0..board.bilaterus_prey_len()).find(|&c| {
+        let mut b = board.clone();
+        b.artifacts.worm_choice = Some(c);
+        b.step(inputs);
+        fits(&b)
+    })
+}
+
 /// Should a volley's distance ties go to the later fish this tick?
 /// (Replay-only; see `ArtifactPlan::volley_ties_last`.) The capture's
 /// missile/fish links are pointers, so both choices are run ahead with the
@@ -2979,6 +3008,10 @@ fn replay_resync_impl(
         if !dirty.contains(&next) && !board.minis.is_empty() {
             board.artifacts.mini_choice = mini_choice(&board, step_inputs, t, next);
         }
+        // And for a Bilaterus head's prey search (alien-kind8.md#5).
+        if !dirty.contains(&next) && !board.bilaterus.is_empty() {
+            board.artifacts.worm_choice = worm_choice(&board, step_inputs, t, next);
+        }
         // A boss summon whose kind the recorder patched (`orig_mem.py
         // summon=K`): the capture's wave kind after the tick is the kind
         // summoned (or the first snapshot after it, when the tick has none;
@@ -3107,6 +3140,11 @@ fn replay_resync_impl(
             board.step(step_inputs);
         }
         board.artifacts = Default::default();
+        // The Breeders as the sim stepped them, before the resync below
+        // overwrites them with the capture's: a replay can compare these to
+        // check one Breeder update per tick (`breeders_stepped`).
+        let stepped = (!app.is_empty() && !board.breeders.is_empty())
+            .then(|| Value::Array(board.breeders.iter().map(breeder_json).collect()));
         if let Some(g) = global.get(&board.tick) {
             board.global_rng = g.clone();
         }
@@ -3493,8 +3531,10 @@ fn replay_resync_impl(
             }
         }
         // An Ultravore's hunger pushed down by the recorder (`orig_mem.py
-        // ultra_hunger=N`, to make it starve for Angie): hunger only counts
-        // down by one, so a drop of more than 100 in a tick is the write.
+        // ultra_hunger=N`, to make it starve for Angie) or up (to keep it
+        // alive into a wave, `tank4-2_gumbo_01`): hunger only counts down by
+        // one, so a gap of more than 100 is the write. (An eat adds 900, but
+        // the sim makes the same eat; a mistimed eat shows in the Oscars.)
         if let Some(Value::Array(us)) = t
             .snapshots
             .iter()
@@ -3503,7 +3543,7 @@ fn replay_resync_impl(
         {
             for (f, u) in board.ultravores.iter_mut().zip(us) {
                 if let Some(h) = u.get("hunger").and_then(Value::as_i64)
-                    && i64::from(f.hunger) - h > 100
+                    && (i64::from(f.hunger) - h).abs() > 100
                 {
                     f.hunger = h as i32;
                 }
@@ -3585,7 +3625,11 @@ fn replay_resync_impl(
                 }
             }
         }
-        snapshots.push(snapshot(&board));
+        let mut snap = snapshot(&board);
+        if let Some(v) = stepped {
+            snap.state.insert("breeders_stepped".into(), v);
+        }
+        snapshots.push(snap);
     }
     let mut header = Header::new("sim", &t.header.build, t.header.start_tick);
     header.rng = t.header.rng.clone();

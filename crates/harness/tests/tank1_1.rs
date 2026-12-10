@@ -1393,6 +1393,18 @@ fn tank_4_pets() {
     }
 }
 
+/// Tank 4-2 with Gumbo alone (`tank4-2_gumbo_01`): four Breeders, an
+/// Oscar and an Ultravore bought, then a Bilaterus wave with the Ultravore
+/// still alive (8821..8961) and the Breeders off their speed caps. The
+/// worm eats the Ultravore, the Breeders and the guppies (game over).
+/// Ultravores aren't lured; the Breeders' lure steps (pet-gumbo.md).
+#[test]
+fn tank_4_gumbo_lure() {
+    if captured("tank4-2_gumbo_01") {
+        replay_level_tank("tank4-2_gumbo_01", 4, 2);
+    }
+}
+
 /// Level 5-1 (`tank5-1_boss_01`): all 18 pets, no fish. The boss arrives
 /// at clock 300; autoplay shoots the minis, the summoned aliens and the
 /// boss until it dies (clock 3346), then buys the $0 egg (boss.md).
@@ -1559,6 +1571,7 @@ fn needs_global(name: &str) -> bool {
         // also draw on it.
         || name.contains("bilaterus")
         || name.starts_with("tank4-2_pets")
+        || name.starts_with("tank4-2_gumbo")
 }
 
 /// Captures whose replay needs per-tick app-stream re-sync (unmodelled
@@ -1895,7 +1908,34 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             mask(s);
         }
         let mut e = expected;
+        let mut prev_breeders = 0;
         for s in &mut e.snapshots {
+            // The Gumbo capture checks each tick's Breeder update (the lure
+            // steps, pet-gumbo.md#effect-on-guppies): the sim's Breeders
+            // after the step, before the replay re-takes the capture's. Only
+            // while the Bilaterus is in (the lure runs instead of the swim
+            // modes, which stay `static` in breeder.md), and not on a tick
+            // the worm ate a Breeder: its bite takes the first prey in the
+            // box in address order (alien-kind8.md#8), the sim walks guppies
+            // first.
+            let worm_in = s
+                .state
+                .get("bilaterus")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|w| !w.is_empty());
+            let breeders = s.state.get("breeders").cloned();
+            let n = breeders
+                .as_ref()
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len);
+            if name.starts_with("tank4-2_gumbo")
+                && worm_in
+                && n >= prev_breeders
+                && let Some(b) = breeders
+            {
+                s.state.insert("breeders_stepped".into(), b);
+            }
+            prev_breeders = n;
             mask(s);
         }
         e

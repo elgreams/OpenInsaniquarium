@@ -1096,6 +1096,10 @@ pub struct ArtifactPlan {
     /// The same tie break for the boss's minis (boss.md#8): an index into
     /// the board's pet prey (pets, then fish pets).
     pub mini_choice: Option<usize>,
+    /// The same tie break for a Bilaterus head's nearest-prey search
+    /// (alien-kind8.md#5): on an exact distance tie, prefer this index into
+    /// the board's Bilaterus prey list.
+    pub worm_choice: Option<usize>,
     /// Walter's glove hitting several objects in one tick walks them in
     /// heap-address order in the original (`pet-walter.md#deviations`); the
     /// sim walks guppies, carnivores, then fish pets. A replay can reverse

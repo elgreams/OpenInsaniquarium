@@ -328,7 +328,7 @@ impl Fish {
             FishKind::Wadsworth => self.update_wadsworth(ctx, rng),
             FishKind::Seymour => self.update_seymour(rng),
             FishKind::Shrapnel => self.update_shrapnel(ctx.calm(), rng),
-            FishKind::Gumbo => self.update_gumbo(ctx.aliens, rng),
+            FishKind::Gumbo => self.update_gumbo(ctx.aliens, ctx.worms, rng),
             FishKind::Blip => self.update_blip(ctx, rng),
             FishKind::Nimbus => self.update_nimbus(ctx, rng),
             FishKind::Gash => self.update_gash(ctx, rng),
@@ -670,14 +670,19 @@ impl Fish {
         out
     }
 
-    /// Gumbo (pet-gumbo.md): with an alien in he flees to the far corner
-    /// (steering every 5th tick, no swim modes); calm, he swims.
-    fn update_gumbo(&mut self, aliens: &[Alien], rng: &mut MtRand) -> PetFishOut {
+    /// Gumbo (pet-gumbo.md): with an alien or a Bilaterus in he flees to
+    /// the far corner (steering every 5th tick, no swim modes); calm, he swims.
+    fn update_gumbo(
+        &mut self,
+        aliens: &[Alien],
+        worms: &[(i32, i32)],
+        rng: &mut MtRand,
+    ) -> PetFishOut {
         self.pre_update();
-        if aliens.is_empty() {
+        if aliens.is_empty() && worms.is_empty() {
             self.swim_modes_calm();
         } else {
-            self.flee(aliens);
+            self.flee(aliens, worms);
         }
         self.mode_timer += 1;
         self.reroll_timer += 1;
@@ -1499,29 +1504,30 @@ impl Fish {
         }
     }
 
-    /// Gumbo's chase (`0x004e02d0`, id 12): steer by the nearest alien's
-    /// centre toward the opposite corner, every 5th tick.
-    fn flee(&mut self, aliens: &[Alien]) {
+    /// Gumbo's chase (`0x004e02d0`, id 12): steer by the nearest centre of a
+    /// Bilaterus (half-size 40, walked first) or an alien (80) toward the
+    /// opposite corner, every 5th tick.
+    fn flee(&mut self, aliens: &[Alien], worms: &[(i32, i32)]) {
         let mut best = 10_000;
         let mut target = None;
-        for (i, a) in aliens.iter().enumerate() {
-            let dx = ((self.x + 40.0) - (f64::from(a.widget_x) + 80.0)) as i32;
-            let dy = ((self.y + 40.0) - (f64::from(a.widget_y) + 80.0)) as i32;
+        let candidates = worms
+            .iter()
+            .map(|&(x, y)| (x, y, 40))
+            .chain(aliens.iter().map(|a| (a.widget_x, a.widget_y, 80)));
+        for (wx, wy, h) in candidates {
+            let dx = ((self.x + 40.0) - f64::from(wx + h)) as i32;
+            let dy = ((self.y + 40.0) - f64::from(wy + h)) as i32;
             let d = (dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy)) as f32).sqrt() as i32;
             if d < best {
                 best = d;
-                target = Some(i);
+                target = Some((wx.wrapping_add(h), wy.wrapping_add(h)));
             }
         }
-        let Some(t) = target else { return };
+        let Some((acx, acy)) = target else { return };
         if self.mode_timer < 5 {
             return;
         }
         self.mode_timer = 0;
-        let (acx, acy) = (
-            aliens[t].widget_x.wrapping_add(80),
-            aliens[t].widget_y.wrapping_add(80),
-        );
         if acy >= 261 && self.vy > -8.0 {
             self.vy -= 2.0;
         } else if acy < 300 && self.vy < 8.0 {
@@ -1704,6 +1710,8 @@ pub struct PetFishOut {
 #[derive(Clone, Copy)]
 pub struct PetCtx<'a> {
     pub aliens: &'a [Alien],
+    /// The Bilaterus widgets (x, y), for Gumbo's gate and flee.
+    pub worms: &'a [(i32, i32)],
     /// Some guppy (or breeder) has hunger below 300 (Zorf's check).
     pub hungry: bool,
     pub guppies: &'a [Fish],

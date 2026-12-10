@@ -2200,6 +2200,12 @@ impl Board {
         prey
     }
 
+    /// How many candidates a Bilaterus prey search walks (replays use it to
+    /// try each one as the tie break, `ArtifactPlan::worm_choice`).
+    pub fn bilaterus_prey_len(&self) -> usize {
+        self.bilaterus_prey().len()
+    }
+
     /// A Bilaterus part eats prey `p` (alien-kind8.md#8): the eat hook
     /// (chomp, gore at the victim), then the victim's eaten hook (removed,
     /// no corpse).
@@ -4296,8 +4302,17 @@ impl Board {
             // Tank 5: the gates that would see aliens, guppies, food or
             // corpses aren't called (boss.md#pets-on-tank-5).
             let t5 = self.tank == 5;
+            let worms: Vec<(i32, i32)> = if t5 {
+                Vec::new()
+            } else {
+                self.bilaterus
+                    .iter()
+                    .map(|w| (w.widget_x, w.widget_y))
+                    .collect()
+            };
             let ctx = crate::itchy::PetCtx {
                 aliens: if t5 { &[] } else { &self.aliens },
+                worms: &worms,
                 hungry,
                 guppies: if t5 { &[] } else { &self.guppies },
                 coins: &self.coins,
@@ -4609,11 +4624,14 @@ impl crate::bilaterus::Tank for WormTank<'_> {
     fn nearest(&mut self, cx: i32, cy: i32) -> Option<(i32, i32)> {
         let mut best = 100_000_000;
         let mut found = None;
-        for (_, _, x, y, hw, hh) in self.b.bilaterus_prey() {
+        // Replay-only: the original's address-order tie break
+        // (`ArtifactPlan::worm_choice`); `None` in play.
+        let prefer = self.b.artifacts.worm_choice;
+        for (k, (_, _, x, y, hw, hh)) in self.b.bilaterus_prey().into_iter().enumerate() {
             let dx = cx - (x + hw);
             let dy = cy - (y + hh);
             let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
-            if d < best {
+            if d < best || (d == best && prefer == Some(k)) {
                 best = d;
                 found = Some((x, y));
             }

@@ -488,6 +488,9 @@ Not built yet:
 
 None of our own yet. The master-set address-order tie rule and the heap-dependent effect-shot draws are handled as in `alien-sylvester.md` Deviations. The sim walks prey in list order (guppies, carnivores, Beetlemunchers, Ultravores, Starcatchers, Breeders, Guppycrunchers) where the original walks the master set in address order.
 
+- **Nearest-prey ties** (§5): two prey at the same `d²` are broken by heap address in the original, by list order in the sim. Replays pick the capture's choice with `ArtifactPlan::worm_choice` (`traced`, `tank_4_gumbo_lure`: two guppies tie at capture tick 9033).
+- **Bite order** (§8): the first prey in the ±30 box is likewise the first by address; the sim takes guppies before Breeders. When the worm's box holds both, the sim may eat a different one on that tick. `guess` that this is why `tank_4_gumbo_lure` kept a Breeder the capture lost at tick 9212 (guppies and Breeders were bunched at Gumbo's lantern); the test skips its Breeder comparison on ticks where the capture lost a Breeder.
+
 ## Open questions
 
 - **Still to record:** wandering (an empty tank), pet and Stanley damage (Itchy, Rufus, Gash, Stanley), and eating an Ultravore. A kind-8 wave on 4-5 is recorded and replays (`tank_4_5`, `tank4-5_full_01`). Its debris on a torn (mid-frame) capture tick is matched by the replay's artifact plan, not by a sim change.

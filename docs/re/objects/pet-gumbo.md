@@ -10,7 +10,7 @@ Same class, update and fields as Itchy (`pet-itchy.md`); only the id-12 differen
 - Guppy side: `Fish::Update` @ `0x004f6970`, lure branch `0x004f6b72`..`0x004f6fbb`, reading the pet counter **`board+0x174`** (`board+0x144 + 4·12`)
 - Animation (slot 89) @ `0x004dfc50`, id-12 branch; draw body `0x004f8610` case 12 → `0x004df470`
 
-Confidence per section. `zoo_c_seymour_shrapnel_gumbo` (`tank1_1.rs`) replays 1-2 with Seymour, Shrapnel and Gumbo from the game's own demo (`zoo_c_01`, about 3,000 ticks: one wave of luring) and compares the pets, guppies, coins, corpses, sounds and the app RNG every tick. `tank_3_gumbo_nonfish` replays 3-2 with Gumbo, two Beetlemunchers, a Guppycruncher and a Gus wave (7000+ ticks): confirms Gekkos (`+0x229 = 0`) and Grubbers (not Fish) are **not** lured. Drawing, the Virtual Tank and other non-guppy fish (Ultravores, Pentas, Breeders) stay `static`.
+Confidence per section. `zoo_c_seymour_shrapnel_gumbo` (`tank1_1.rs`) replays 1-2 with Seymour, Shrapnel and Gumbo from the game's own demo (`zoo_c_01`, about 3,000 ticks: one wave of luring) and compares the pets, guppies, coins, corpses, sounds and the app RNG every tick. `tank_3_gumbo_nonfish` replays 3-2 with Gumbo, two Beetlemunchers, a Guppycruncher and a Gus wave (7000+ ticks): confirms Gekkos (`+0x229 = 0`) and Grubbers (not Fish) are **not** lured. `tank_4_gumbo_lure` replays 4-2 with Gumbo alone (`tank4-2_gumbo_01`): four Breeders and an Ultravore in a Bilaterus wave; it traces that Ultravores are not lured, the Breeders' lure steps and Gumbo fleeing a Bilaterus. Drawing, the Virtual Tank and Pentas stay `static`.
 
 ## Fields used by id 12
 
@@ -48,7 +48,7 @@ RNG: the re-roll draws only (`r % 10`, then `r % 9 + 1` on 0, every 21 ticks, al
 
 The rest of the update (drift by vx bucket, clamps, edge steer, `x += vx/div`) moves him as usual. No RNG, no sound.
 
-`traced` (`zoo_c_seymour_shrapnel_gumbo`).
+`traced` (`zoo_c_seymour_shrapnel_gumbo`). Fleeing a **Bilaterus** (gate and target, `h` = 40): `traced` (`tank_4_gumbo_lure`), indirectly: the replay takes Gumbo from the capture each captured tick, but across the capture's gap ticks 9050/9051 Gumbo steers (vy −0.1 → −2.1 at clock 6939) and the Breeders steer toward his new position at tick 9052. Without the Bilaterus in the gate, the Breeders' vy diverges there.
 
 ## Effect on guppies (`Fish::Update` `0x004f6970`, at `0x004f6b72`)
 
@@ -70,9 +70,9 @@ The lure runs every tick, has **no RNG** and skips mode 123's draws (the swim mo
 
 `traced` (`zoo_c_seymour_shrapnel_gumbo`, `tank_3_gumbo_nonfish`).
 
-**Ultravores** are **not** lured: `Ultra::Init` writes `+0x229 = 0` (`0x004d9f07`), so the lure branch in `Fish::Update` is skipped. `static`: no capture has an Ultravore alive during a wave with Gumbo in the tank (in `tank4-2_pets_01` the Ultravore is gone before the Bilaterus wave).
+**Ultravores** are **not** lured: `Ultra::Init` writes `+0x229 = 0` (`0x004d9f07`), so the lure branch in `Fish::Update` is skipped. `traced` (`tank_4_gumbo_lure`: the Ultravore is alive for the first ~140 ticks of the Bilaterus wave, until the worm eats it; a sim that lures it diverges at replay tick 8816, the first tick the Bilaterus is in, on its animation step).
 
-**Breeders** are lured by their own copy of the rule in the Breeder update (`0x004f4376`..`0x004f47b6`, `breeder.md#interactions`): same aim point, bands, steps and caps, gated on an alien or Bilaterus being in and `board+0x174 ≠ 0`. The gate (the Bilaterus counts as an alien) is `traced` (`tank_4_pets`, Bilaterus wave, keyed ticks 9049/9056); the steering steps are `static` (the Breeders sat at the speed caps there).
+**Breeders** are lured by their own copy of the rule in the Breeder update (`0x004f4376`..`0x004f47b6`, `breeder.md#interactions`): same aim point, bands, steps and caps, gated on an alien or Bilaterus being in and `board+0x174 ≠ 0`. The gate (the Bilaterus counts as an alien) is `traced` (`tank_4_pets`, Bilaterus wave, keyed ticks 9049/9056). The steering steps are `traced` (`tank_4_gumbo_lure`): the Breeders are below the caps there (vy changes in lure-sized steps, e.g. 3.3 → 4.6), and the replay compares the sim's Breeders after each tick's update, before it re-takes the capture's (`breeders_stepped`); changing the `−1.0` step to `−0.9` diverges at tick 8816.
 
 **Bilaterus only:** with a Bilaterus in and the alien list `+0xb8` empty, guppies and Breeders don't chase food (the "first alien is Gus" test treats an empty list as Gus; `food.md`), so a hungry guppy is lured instead of feeding. `traced` (`tank_4_pets`, tick 9061).
 
@@ -109,5 +109,5 @@ Then, **while an alien (`+0xb8`) or Bilaterus (`+0xf4`) exists**, the same cel a
 ## Open questions
 
 - Other readers of `board+0x174`: only the files already decompiled were searched (Fish::Update, the alien prey routines). Breeders, Oscars or other alien kinds (`0x004e95f0`, `0x004e9470`, `0x004e8df0`) might read it too.
-- ~~Which `Fish::Update` users besides guppies keep `+0x229` set?~~ Gekkos have `+0x229 = 0` (`traced`, `tank_3_gumbo_nonfish`); Grubbers are not Fish. Ultravores have `+0x229 = 0` (`static`, see above); Breeders have their own lure branch (gate `traced`, `tank_4_pets`). Pentas remain `static`.
+- ~~Which `Fish::Update` users besides guppies keep `+0x229` set?~~ Gekkos have `+0x229 = 0` (`traced`, `tank_3_gumbo_nonfish`); Grubbers are not Fish. Ultravores have `+0x229 = 0` (`traced`, `tank_4_gumbo_lure`); Breeders have their own lure branch (gate `traced`, `tank_4_pets`; steps `traced`, `tank_4_gumbo_lure`). Pentas remain `static`.
 - The flee rules use the alien's absolute position, not Gumbo's: confirm against a capture (any wave with Gumbo).
