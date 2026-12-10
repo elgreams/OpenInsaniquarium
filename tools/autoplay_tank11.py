@@ -114,6 +114,10 @@ POTION_CLICK = "--potion-click" in sys.argv
 # once revealed and affordable.
 MAX_GRUBBER = int(sys.argv[sys.argv.index("--grubber") + 1]) if "--grubber" in sys.argv else 0
 GRUBBER_BTN = (BTN_X[3] + 29, 33)
+# ... and N Beetlemunchers (`--gekko N`: slot 8, position 4, $2000) once
+# revealed (by the Guppycruncher buy on 3-2+) and affordable.
+MAX_GEKKO = int(sys.argv[sys.argv.index("--gekko") + 1]) if "--gekko" in sys.argv else 0
+GEKKO_BTN = (BTN_X[4] + 29, 33)
 # Tank 4 (`--breeders N`): keep N Breeders (slot 1, position 0, $200) and
 # feed them like guppies.
 KEEP_BREEDERS = int(sys.argv[sys.argv.index("--breeders") + 1]) if "--breeders" in sys.argv else 0
@@ -227,6 +231,7 @@ def main():
     bought_quality = False
     bought_carnivore = False
     bought_grubber = 0
+    bought_gekko = 0
     bought_ultravore = 0
     bought_weapon = 0
     bought_quantity = 0
@@ -496,6 +501,11 @@ def main():
             click(win, *GRUBBER_BTN)
             bought_grubber += 1
             print(f"grubber bought ({bought_grubber})", flush=True)
+        elif (MAX_GEKKO and bought_gekko < MAX_GEKKO and st["revealed"][8]
+              and st["money"] >= 2050):
+            click(win, *GEKKO_BTN)
+            bought_gekko += 1
+            print(f"gekko bought ({bought_gekko})", flush=True)
         elif (KEEP_GUPPIES and st["rev_guppy"] and len(st["guppies"]) < KEEP_GUPPIES
               and st["money"] >= 120):
             # Replace guppies lost to aliens.

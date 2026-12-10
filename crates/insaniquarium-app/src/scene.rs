@@ -920,6 +920,16 @@ fn guppy_cel_as(f: &Fish, hungry: bool) -> (&'static str, i32, i32, bool) {
     (sheet, f.cel, row, mirror)
 }
 
+/// Beetlemuncher sheet row (beetlemuncher.md#drawing): the fish row picker
+/// `0x004d7320` gives turn 1, eat 2, swim 0, or 4, 6, 3 when hungry.
+fn gekko_row(f: &Fish, hungry: bool) -> i32 {
+    match (f.turn_timer != 0, f.eat_timer > 0 || f.timer_108 > 100) {
+        (true, _) => 1 + 3 * i32::from(hungry),
+        (false, true) => 2 + 4 * i32::from(hungry),
+        (false, false) => 3 * i32::from(hungry),
+    }
+}
+
 /// Shop buttons, help arrows and money flash (shop-bar.md#button-art).
 fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<Cel>) {
     // Button art by state (ButtonWidget::Draw): pressed (held on it) →
@@ -2012,23 +2022,35 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         ));
     }
     // Beetlemunchers (`+0xcc`, after Larvae; beetlemuncher.md#drawing):
-    // IMAGE_GEKKO, never mirrored, direction shows in cel order only
-    // (like Starcatcher). Row 0 normal, row 1 hungry. `static`.
+    // IMAGE_GEKKO, mirrored like a guppy (Fish::Draw passes the flag to
+    // the body draw). Rows by the fish row picker: swim 0, turn 1, eat 2;
+    // hungry 3, 4, 6. The fade overlay uses the hungry row.
     for (i, f) in b.beetlemunchers.iter().enumerate() {
-        let hungry = f.hunger < 301 && f.fade == 0;
         let z = 2.1 + i as f32 * 0.001;
-        cels.push(Cel::new(
-            "IMAGE_GEKKO",
-            f.cel,
-            i32::from(hungry),
-            f.widget_x,
-            f.widget_y,
-            z,
-        ));
+        let mirror = guppy_cel_as(f, false).3;
+        cels.push(
+            Cel::new(
+                "IMAGE_GEKKO",
+                f.cel,
+                gekko_row(f, f.looks_hungry()),
+                f.widget_x,
+                f.widget_y,
+                z,
+            )
+            .mirror(mirror),
+        );
         if f.fade > 0 {
             cels.push(
-                Cel::new("IMAGE_GEKKO", f.cel, 1, f.widget_x, f.widget_y, z + 0.0005)
-                    .alpha(f.fade.clamp(0, 5) * 255 / 5),
+                Cel::new(
+                    "IMAGE_GEKKO",
+                    f.cel,
+                    gekko_row(f, true),
+                    f.widget_x,
+                    f.widget_y,
+                    z + 0.0005,
+                )
+                .mirror(mirror)
+                .alpha(f.fade.clamp(0, 5) * 255 / 5),
             );
         }
     }

@@ -374,3 +374,11 @@ fn tank_3_5_kind6_frames_match_original() {
     let failures = check("tank35_kind6_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Tank 3-3: a Beetlemuncher (`IMAGE_GEKKO`) swimming with a
+/// Guppycruncher, guppies, coins.
+#[test]
+fn tank_3_3_gekko_frames_match_original() {
+    let failures = check("tank33_gekko_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
