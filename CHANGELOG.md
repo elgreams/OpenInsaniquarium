@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Shop button icons for Starcatcher, Guppycruncher, and Beetlemuncher.
 - Pet selection screen icons for pets 5–9 (Clyde through Wadsworth).
 - Tank-specific backdrops and masks for tanks 2 and 3.
+- Larvae now wriggle through their ten animation frames instead of showing a still picture.
 - **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch screen, the bonus screen, a bonus purchase, and LEAVE), in `openinsaniquarium/userdata/` in your config folder. The main menu welcomes you by name; the first start asks for a name (NEW USER), and "If this is not you, click here." switches players or makes a new one (WHO ARE YOU?).
 - **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
 - **Instructions and Help:** Adventure shows the Instructions page before levels 1-1 to 1-3, and Continue starts the level. The menu's Help button and the in-game Menu → Help open the eight Help pages. Their text comes from your copy of the game.

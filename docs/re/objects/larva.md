@@ -126,6 +126,8 @@ Entered when the player clicks the Larva (see **Mouse-down** below). The Larva d
 8. **Widget position**: truncate x and y to ints, call slot 41 (widget SetPosition).
 9. **Animation**: `+0x170 = (+0x170 + 1) % 10` (via `0x004d7e80`).
 
+**Implementation status:** the sim (`Larva::anim_counter`, `Larva::update`) has only step 9 so far, run after the carnivores and before the Beetlemunchers; the app draws `Larva::cel()`. A Larva dropped this tick by a Guppycruncher updates in the same tick (the original also updates objects on their creation tick, `board.md#update-order`), so its first drawn cel is 1. Ordering among types does not matter here: the step has no RNG and reads nothing else. Rising, the clamp, removal and the caught state are still TODO. `static` (no capture compares the counter).
+
 `static` (Update bytecode at `0x004f2930` fully decoded; constants 320.0, 64.0, 530.0, 550.0, 30.0, 7.0 all read from the PE `.rdata` section at their referenced addresses; the rise-speed 1.0 from `+0x168`, removal threshold at y < 64.0, x clamp at 530.0, caught-state formulas, and the $150/$7 money path all verified).
 
 ## Mouse-down (slot 54 @ `0x004d7ed0`)

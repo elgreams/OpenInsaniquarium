@@ -4085,7 +4085,12 @@ impl Board {
             self.guppies[i].dead = true;
             self.guppies[i].eaten = true;
         }
-        // Beetlemunchers (`+0xcc`) after carnivores. They read the Larva
+        // Larvae (`+0xc8`) after carnivores, before Beetlemunchers. Only the
+        // animation step so far (larva.md#post-update-both-states); no RNG.
+        for l in &mut self.larvae {
+            l.update();
+        }
+        // Beetlemunchers (`+0xcc`) after Larvae. They read the Larva
         // list for prey (beetlemuncher.md#per-tick-update).
         {
             let mut larvae_eaten = Vec::new();

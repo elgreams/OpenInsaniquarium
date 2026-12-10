@@ -1970,12 +1970,13 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
     }
     // Larvae (`+0xc8`, after carnivores; larva.md#drawing): IMAGE_BEETLE,
     // 5 cols × 2 rows, cel = counter % 10 → (cel%5, cel/5). Never mirrored.
-    // The sim's Larva has no anim counter yet: draw cel 0. `static`.
+    // `static`.
     for (i, l) in b.larvae.iter().enumerate() {
+        let (col, row) = l.cel();
         cels.push(Cel::new(
             "IMAGE_BEETLE",
-            0,
-            0,
+            col,
+            row,
             l.widget_x,
             l.widget_y,
             2.05 + i as f32 * 0.001,
