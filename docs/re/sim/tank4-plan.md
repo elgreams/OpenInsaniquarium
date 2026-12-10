@@ -220,9 +220,15 @@ After steps 2–7, remaining `static` claims from the pet specs that mention tan
   - The Ultravore is `traced` (`tank_4_pets`, tick 8063): `0x00544fe0`, touch box centre `+80`, r 60.
   - The Breeder is `confirmed` (capture: dies 7580, back 7596) via `0x00547270` → 4-arg ctor `0x004ee5c0`. It is not under test, because the Breeders are resynced from the capture.
 - **Seymour's slow-fall on Ultravore coins** (`pet-seymour.md`): it applies; kind-7 coins fall 0.8/tick and rest 200. `traced` (`tank_4_pets` compares the kind-7 coins; the other coins stay masked, and torn coin reads are skipped via `replay::torn_coins`).
-- **Blip reticle for kind 8** (`pet-blip.md`): alien health bars and spawn-y pin for Bilaterus segments.
-- **Shrapnel bombs vs Breeders** (`pet-shrapnel.md`): bomb kill list includes `+0xc0` Breeders (`0x004f2890(1)`). Path identified but not traced.
-- **Walter punches Ultravores** (`pet-walter.md`): Ultravores (type 6) are in the punch target list but not traced with an Ultravore present.
+
+**Recorded** (2026-12-10): `tank4-2_shrapnel_01` (4-2 with Shrapnel, Blip and Walter; four Breeders and an Ultravore; Shrapnel's bomb clock pushed while he was above a Breeder) and `tank4-2_walter_01` (4-2 with Blip and Walter; Walter moved onto the Ultravore before each click; then a Bilaterus wave). **Tests:** `tank_4_shrapnel_breeder` and `tank_4_walter_ultra` replay them. They settled the next three claims:
+
+- **Blip reticle for kind 8** (`pet-blip.md`): the A.y pin to 280 applies to a Bilaterus wave. `traced` (`tank_4_walter_ultra`: A.y rolled 286, pinned at countdown 225, the worm spawns at y 280; dropping the pin for kind 8 fails at tick 51829). The health bars are drawing only (`static`).
+- **Shrapnel bombs vs Breeders** (`pet-shrapnel.md`): the bomb's victim lists end with the Breeders `+0xc0` (`0x004dd5d0(1)`, die with a corpse). `traced` (`tank_4_shrapnel_breeder`, a Breeder killed at tick 5231; the replay compares the Breeder count after each step, and dropping the Breeder from the victim lists fails at tick 5230). The recording also traced the Ultravore's own prey-chase steering and its turn zeroing the eat timer (`ultravore.md`).
+- **Walter punches Ultravores** (`pet-walter.md`): the glove hits an Ultravore by its centre, widget + 80; push timer 50, ±15/±10 push, coin clock = interval − 5. `traced` (`tank_4_walter_ultra`, seven hits; centring it at widget + 40 fails at the first punch, tick 48364).
+
+Still open:
+
 - **Bilaterus movement and eating** (`alien-kind8.md` §5–§8): decoded statically on 2026-12-07; there is no BoxingGlove, the worm eats fish. Needs a trace to confirm the chase and wander numbers and the bone bite box.
 - **Bilaterus click knockback and per-head HP** (`alien-kind8.md` §10–§12): ±3.5/±4.0 knockback and 2·laser+2 damage per click are `static`. Confirm both against a capture.
 

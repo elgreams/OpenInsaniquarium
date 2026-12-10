@@ -160,6 +160,8 @@ The hits happen inside Walter's update (the `+0xb4` pass, `sim/board.md#tick-ord
 
 `traced` by `walter_punches` (`walter_01`) for the 5-tick wait, reach, hit window, the 15/10 push from the global stream, guppy coin clocks, and the Presto revert on the 10th tick (the reverting pet's update returns at step 7, before it moves). The `+0x28` age check on Presto-flagged pets is `traced` by `presto_walter_nostradamus` (`presto_walter_nostradamus_01`): a newly-reverted Presto (age < 30) is not hit by the still-active glove. Pets other than Itchy/Presto in reach are `static`.
 
+**Ultravores** (type `0x06`): `traced` by `tank_4_walter_ultra` (`tank4-2_walter_01`, 4-2 with Blip and Walter; the recorder moved Walter onto the Ultravore before each click, seven hits). The hit test uses the Ultravore's own centre, widget + 80 (half its 160-px size), and on a hit the coin clock goes to interval − 5, the push timer to 50 and the push to ±15/±10 from the global stream, as for a guppy. The Ultravore runs the push step in its own update (`x += push`, `push *= 0.9`): the replay compares its x, push and coin clock every tick. A sim that centres it at widget + 40 fails at the first punch (tick 48364, `coin_t`).
+
 ## Animation (`0x004dfc50`), id 23
 
 1. **Turn trigger:** as Itchy's (facing > 0 and vx < 0 → turn 20; facing < 0 and vx > 0 → turn −20), except that **while the glove exists** (`+0x24c` set) Walter doesn't turn: **vx is set to 0** instead.
@@ -205,12 +207,12 @@ Relative to Walter (left glove at `wx − 60`): the fist goes from `wx + 10` (d 
 
 - Everything is static. First to capture: the click gate and direction, the 5-tick wait, the hit window and reach, the 15/10 push from the global stream, the coin-clock jump on guppies, tiring after 5 punches (sink, ZZZ, clicks falling through), the Presto revert.
 - The raw `+0x28` age test (Presto pets younger than 30 updates can't be punched): `+0x28` is the base widget update counter; not checked whether anything else writes it.
-- Whether Ultra, Gekko and types `0x22`–`0x24` run the `+0x20c` push step in their own updates (the guppy and Oscar do, via `Fish::Update`); if not, a hit only changes their clock.
+- Whether Gekko and types `0x22`–`0x24` run the `+0x20c` push step in their own updates (the guppy, Oscar and Ultravore do; the Ultravore is traced by `tank_4_walter_ultra`); if not, a hit only changes their clock.
 - Readers of the misc timer `+0x210` (set to 180 by a hit): maybe a dazed look or a block on eating; not followed.
 - The byte `+0xf4` gating hits, and the `+0x11c` / board `+0x90` queue removal (emotes).
 - Widget slot 38 call on tiring (`0x0046e370`) and whether `+0x7c` is the hand cursor.
 - The mouse-inset hit rect (left/right insets, and whether the widget manager uses `0x0046e840`).
-- Types `0x22`–`0x24` (the special fish) and Ultra/Gekko: what their `+0x220/+0x224` are, so what the `k = 5` clock change does to them.
+- Types `0x22`–`0x24` (the special fish) and Gekko (the Ultravore's is its coin clock, traced): what their `+0x220/+0x224` are, so what the `k = 5` clock change does to them.
 - The `+0x230 == 0 && id == 0x15 && +0x240 > 0` test in `0x004fb680` (near line 184 of Ghidra's output) belongs to **Amp's zap** (it picks unflagged Nostradamus noses), not to the glove.
 - Board pet counter `board+0x1a0` (id 23): readers not looked for.
 

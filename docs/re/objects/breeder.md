@@ -239,7 +239,7 @@ Types 5–10 are always prey (`alien-sylvester.md#31-nearest-prey-0x004e8b60`): 
 
 A Shrapnel bomb iterates `board+0xc0` (Breeders) and calls `0x004dd5d0(1)` on each in the bomb's box (`pet-shrapnel.md`, `alien-kind5.md`). This is the die-with-corpse routine above. The bomb box uses `wx + 10` to `wx + 70` and `wy + 10` to `wy + 70` (80×80 widget, `004f5050.c`).
 
-`static`.
+`traced` (`tank_4_shrapnel_breeder`, `tank4-2_shrapnel_01`): a bomb kills a Breeder at tick 5231; the replay compares the Breeder count after each sim step (dropping the Breeder from the bomb's victim lists fails at tick 5230). The corpse appears in the capture in the same tick (`confirmed`; the replay masks corpses on this capture).
 
 ### Killed by a missile
 

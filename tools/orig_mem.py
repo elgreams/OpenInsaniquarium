@@ -79,7 +79,7 @@ for a in args:
         print("summon kind", k or "random")
 if not b and not any(a.startswith("capture=") for a in args):
     sys.exit(0)
-if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre", "bos") for a in args):
+if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre", "bos", "wal") for a in args):
     sys.exit(0)
 for a in args:
     if a.startswith("money="):

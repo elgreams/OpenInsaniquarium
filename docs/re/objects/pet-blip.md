@@ -61,13 +61,15 @@ All gated on `board+0x178 ≠ 0`; none draws RNG.
    - for wave kinds 9..12 also draws one at (B.x + 40, B.y + 40), cel `(board+0x444 / 4 + 2) % 5`; for **kind 11 only** it first sets **B.y `+0x2d8` = 280**;
    - when the countdown is exactly 225, plays `SONAR` (`0x13c`, gap 3).
 
+   **Kind 8 (Bilaterus)** gets the same A.y pin: `traced` by `tank_4_walter_ultra` (`tank4-2_walter_01`: A.y rolled 286 at countdown 275, pinned to 280 at 225; the worm's parts spawn at y 280, and a sim without the pin for kind 8 fails at the spawn tick 51829). Its health bar (item 4) is drawing-only and not compared.
+
    A.x/B.x are untouched, so the reticle shows the true spawn column; the y write makes the alien appear at y 280 instead of the y rolled at the warning (`alien-sylvester.md`). Because this lives in the draw, the sim must apply it itself: once per tick while the countdown is in 1..225 is enough (225 ticks, many frames). The rolled y is still drawn from the RNG at the warning, so the RNG is unchanged.
 3. **Hunger markers** (drawing only): `0x004d6980(t)` is true when the fish's hunger `+0x9c < t`, Blip is present, and (`+0x148 < 3` or `board+0x4ff`). The body draws then add `IMAGE_MISCITEMS` (global `0x005e8bc4`, name `0x0059cbb0`; 3 cels) **cel 2** at (0, −5). Threshold 500 for guppies (`Fish::DrawBody` `0x004dea00`), carnivores (`Oscar` `0x004e2480`), Ultravores (`0x004e3a10`), `BallFish` (`0x004db3b0`), `SylvesterFish` (`0x004e3420`) and the draws at `0x004dd280`, `0x004e15e0`, `0x004e2e30`; **900** in `0x004e19f0`. (`carnivore.md` and `fish-guppy.md` already describe the marker.) Hunger 500 is ~200 ticks before the hungry look at 301.
 4. **Alien health bars** (drawing only): the alien draw (`0x004dae20`) adds a bar at (10, widget h − 3) for kind 0x15 always, and for every other kind while Blip is present (not on tank 5): `IMAGE_HEALTHBAR` (`0x005e8e3c`) cropped to width `trunc(barW · health / maxHealth)` (`+0x1f0 / +0x1f8`), clamped to 0..barW, then `IMAGE_HEALTHBARTUBE` (`0x005e8eb8`) over it. The Bilaterus head (`0x004e50b0`, only when its byte `+0x15e` is set) draws the same at (−20, h − 3) with width `trunc(barW · health / 100)`, mirrored (`barW − width`) when one of its state fields equals 4 (Ghidra `BilaterusHead_data.offset_0xc`; raw offset not resolved).
 
 Fish, coins and food are otherwise unaffected.
 
-`traced` (`zoo_d_blip_rhubarb_nimbus`).
+`traced` (`zoo_d_blip_rhubarb_nimbus`; the kind-8 spawn pin by `tank_4_walter_ultra`). The health bars and hunger markers are drawing only: `static` (`tank4-2_walter_01`'s frames are not compared).
 
 ## Drawing (`0x004dfbb0`)
 

@@ -322,7 +322,9 @@ def main():
                     # Move Walter onto the Ultravore (orig_mem.py walter_ultra),
                     # then click where he now is.
                     out = subprocess.run(["sudo", "python3", "tools/orig_mem.py", str(WALTER_PID),
-                                          "walter_ultra", "quiet"], capture_output=True, text=True).stdout
+                                          "walter_ultra", "ultra_hunger=1200", "quiet"],
+                                         capture_output=True, text=True).stdout.splitlines()[-1:]
+                    out = out[0] if out else ""
                     if out.startswith("walter "):
                         wx, wy = map(int, out.split()[1:3])
                         near = True

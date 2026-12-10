@@ -275,7 +275,7 @@ Missiles (`004fc070.c`) walk `board+0xd4` (Ultravores) with the 160×160 hitbox 
 - **Rhubarb** (`pet-rhubarb.md`): walks `board+0xd4` after the guppies, carnivores and Breeders, centre `wx + 80` / `wy + 80`. Fling sets vy to −20 or −30 (1 app draw) and damp timer `+0x208` to 50. `traced` (`tank_4_pets`, fling at tick 6495).
 - **Shrapnel** (`pet-shrapnel.md`): bomb kill list includes `+0xd4` Ultravores.
 - **Angie** (`pet-angie.md`): revives via `0x00544fe0(wx, wy, facing)` → 3-param ctor at `0x004f0310`. Dead fish kind 6 → Ultravore. Angie steers to the corpse's `widget + 80` and touches it within 60 px of that point (`pet-angie.md`). `traced` (`tank_4_pets`, revival at tick 8063).
-- **Walter** (`pet-walter.md`): Ultravores (type `0x06`) are in the punch target list (pushed with timer 50, vy ±15/±10, coin clock reset).
+- **Walter** (`pet-walter.md`): Ultravores (type `0x06`) are in the punch target list: hit when their centre (widget + 80) is within 40 of the fist; push timer 50, push ±15/±10 on x from the global stream, coin clock = interval − 5. `traced` (`tank_4_walter_ultra`, seven hits in `tank4-2_walter_01`).
 - **Gumbo** (`pet-gumbo.md`): **not lured**. The `Fish::Update` lure branch needs the fish's `+0x229` byte, and `Ultra::Init` (`0x004d9f07`) writes it 0. `traced` (`tank_4_gumbo_lure`: the Ultravore is alive for ~140 ticks of a Bilaterus wave with Gumbo in; a lured Ultravore diverges on the wave's first tick).
 - **Seymour** (`pet-seymour.md`): his slow fall applies to the Ultravore's kind-7 coins (0.8 per tick, 200 ticks on the floor). `traced` (`tank_4_pets`).
 - **Wadsworth** (`pet-wadsworth.md`): shelter only protects stage 0/1 guppies, not Ultravores.

@@ -3535,6 +3535,8 @@ fn replay_resync_impl(
         // alive into a wave, `tank4-2_gumbo_01`): hunger only counts down by
         // one, so a gap of more than 100 is the write. (An eat adds 900, but
         // the sim makes the same eat; a mistimed eat shows in the Oscars.)
+        // `tank4-2_walter_01` pushes 1200 with every Walter teleport, about
+        // 80 ticks apart: a rise to 1190+ is also the write.
         if let Some(Value::Array(us)) = t
             .snapshots
             .iter()
@@ -3543,7 +3545,8 @@ fn replay_resync_impl(
         {
             for (f, u) in board.ultravores.iter_mut().zip(us) {
                 if let Some(h) = u.get("hunger").and_then(Value::as_i64)
-                    && (i64::from(f.hunger) - h).abs() > 100
+                    && ((i64::from(f.hunger) - h).abs() > 100
+                        || (h >= 1190 && h > i64::from(f.hunger)))
                 {
                     f.hunger = h as i32;
                 }

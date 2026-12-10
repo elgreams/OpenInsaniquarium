@@ -1416,6 +1416,17 @@ fn tank_4_shrapnel_breeder() {
     }
 }
 
+/// Tank 4-2 with Blip and Walter (`tank4-2_walter_01`): Walter is moved
+/// onto the Ultravore before each click, so his glove punches it (seven
+/// hits, pet-walter.md#the-boxing-glove); then a Bilaterus wave with Blip's
+/// reticle pinning the spawn y to 280 (pet-blip.md#effects-on-other-objects).
+#[test]
+fn tank_4_walter_ultra() {
+    if captured("tank4-2_walter_01") {
+        replay_level_tank("tank4-2_walter_01", 4, 2);
+    }
+}
+
 /// Level 5-1 (`tank5-1_boss_01`): all 18 pets, no fish. The boss arrives
 /// at clock 300; autoplay shoots the minis, the summoned aliens and the
 /// boss until it dies (clock 3346), then buys the $0 egg (boss.md).
@@ -1583,6 +1594,8 @@ fn needs_global(name: &str) -> bool {
         || name.contains("bilaterus")
         || name.starts_with("tank4-2_pets")
         || name.starts_with("tank4-2_gumbo")
+        // Walter's glove hits draw from it (pet-walter.md#the-boxing-glove).
+        || name.starts_with("tank4-2_walter")
 }
 
 /// Captures whose replay needs per-tick app-stream re-sync (unmodelled
