@@ -854,8 +854,13 @@ pub fn frame(
             cels: Vec::new(),
             texts: fonts.bonus_text(&b.screen),
         },
-        // Drawn by the app from `menus` (whole-screen layers).
-        Screen::Menu(_) | Screen::PreviewEnd => Frame::default(),
+        // Drawn by the app from `menus` and `screens` (whole-screen layers).
+        Screen::Menu(_)
+        | Screen::PreviewEnd
+        | Screen::Title(_)
+        | Screen::Help(_)
+        | Screen::Story(_)
+        | Screen::Interlude(_) => Frame::default(),
     }
 }
 

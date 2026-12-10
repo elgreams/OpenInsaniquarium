@@ -39,7 +39,8 @@ use insaniquarium_sim::Board;
 use insaniquarium_sim::board::Input;
 use insaniquarium_sim::bonus::BonusInput;
 use insaniquarium_sim::game::{
-    Game, HatchInput, MenuButton, MenuInput, MenuOut, Options, OptionsInput, Screen,
+    Game, HatchInput, HelpInput, MenuButton, MenuInput, MenuOut, Options, OptionsInput, Screen,
+    StoryInput,
 };
 use insaniquarium_sim::pet_screen::{self, PetInput};
 use insaniquarium_sim::profile::Profile;
@@ -93,7 +94,13 @@ fn main() {
     let read =
         |path: &str| -> Option<Arc<[u8]>> { Some(std::fs::read(data.find(path)?).ok()?.into()) };
     let songs = Songs {
-        bytes: [None, read(ALIEN_SONG.0), None, None, read(TANK1_SONG.0)],
+        bytes: [
+            None,
+            read(ALIEN_SONG.0),
+            None,
+            read("music/Lullaby.mo3"),
+            read(TANK1_SONG.0),
+        ],
         lib,
         players: [None; 5],
     };
@@ -132,10 +139,10 @@ fn main() {
         );
         dir.import_original(&candidates, &mut global);
         let (profiles, profile) = Profiles::load(dir);
-        (profiles, Game::menu(profile.unwrap_or_default()))
+        (profiles, Game::title(profile.unwrap_or_default()))
     } else {
         eprintln!("no config directory: progress won't be saved");
-        (Profiles::session("Player"), Game::menu(Profile::default()))
+        (Profiles::session("Player"), Game::title(Profile::default()))
     };
     if args.iter().any(|a| a == "--finish") {
         // Dev shortcut: the last egg piece is up and affordable (buy it to
@@ -174,6 +181,9 @@ fn main() {
             menu_inputs: Vec::new(),
             options_inputs: Vec::new(),
             user_inputs: Vec::new(),
+            title_click: false,
+            help_inputs: Vec::new(),
+            story_inputs: Vec::new(),
             profiles,
             global,
         })
@@ -212,6 +222,11 @@ struct Sim {
     options_inputs: Vec<OptionsInput>,
     /// Input to the menu's profile dialogs.
     user_inputs: Vec<UserInput>,
+    /// The title screen's play link was clicked.
+    title_click: bool,
+    help_inputs: Vec<HelpInput>,
+    /// Story and ending screen buttons.
+    story_inputs: Vec<StoryInput>,
     /// Who's playing and the profile files (`saves.rs`).
     profiles: Profiles,
     /// The app's global stream; Adventure from the menu seeds a level's
@@ -365,6 +380,24 @@ fn step(mut sim: ResMut<Sim>, mut exit: MessageWriter<AppExit>) {
                 }
                 MenuOut::Stay => {}
             }
+        }
+        // Assets load before the window opens, so the bar fills at full
+        // speed (docs/re/screens/title-screen.md#deviations).
+        Screen::Title(_) => {
+            let play = std::mem::take(&mut sim.title_click);
+            sim.game.step_title(1.0, true, play);
+        }
+        Screen::Help(_) => {
+            let inputs = std::mem::take(&mut sim.help_inputs);
+            sim.game.step_help(&inputs);
+        }
+        Screen::Story(_) => {
+            let inputs = std::mem::take(&mut sim.story_inputs);
+            sim.game.step_story(&inputs);
+        }
+        Screen::Interlude(_) => {
+            let inputs = std::mem::take(&mut sim.story_inputs);
+            sim.game.step_interlude(&inputs);
         }
     }
     // The original saves the profile at these points

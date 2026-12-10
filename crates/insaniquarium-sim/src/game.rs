@@ -10,6 +10,9 @@ use crate::hatch::{Hatch, HatchOut};
 use crate::music::MusicState;
 use crate::pet_screen::{PetInput, PetOutcome, PetScreen};
 use crate::profile::Profile;
+use crate::screens::{
+    HelpScreen, INTERLUDE_END, InterludeScreen, LULLABY_AT, StoryScreen, TitleScreen,
+};
 
 #[derive(Debug, Clone)]
 pub enum Screen {
@@ -27,12 +30,21 @@ pub enum Screen {
     /// The v0.1.0 preview's end card, after the last built level's hatch
     /// screen (not in the original; any click returns to the menu).
     PreviewEnd,
+    /// The title / loading screen (`screens/title-screen.md`).
+    Title(TitleScreen),
+    /// Instructions or Help (`screens/help-screen.md`).
+    Help(Box<HelpScreen>),
+    /// A story page (`screens/story-screens.md#story-screen`).
+    Story(StoryScreen),
+    /// The ending after 5-1 (`screens/story-screens.md#interlude-the-ending`).
+    Interlude(Box<InterludeScreen>),
 }
 
 /// Main-menu buttons the preview acts on (`game-selector.md#buttons`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuButton {
     Adventure,
+    Help,
     Quit,
 }
 
@@ -69,6 +81,8 @@ pub enum OptionsInput {
     /// The tank's Menu button (id 0x7b).
     Open,
     Ok,
+    /// Help (id 1): the Help pages over the board.
+    Help,
     BackToMainMenu,
     Leave,
     Cancel,
@@ -82,6 +96,26 @@ pub enum MenuOut {
     /// ([`Game::start_adventure`]).
     StartAdventure,
     Quit,
+}
+
+/// Help-screen buttons (`help-screen.md#buttons`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelpInput {
+    /// "Click Here To Continue" (Instructions).
+    Continue,
+    /// "Menu", or "Back to Game" over a board.
+    Menu,
+    Next,
+    Previous,
+}
+
+/// Story-screen and ending buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoryInput {
+    /// Back to the main menu (story id 0, the ending's link).
+    Menu,
+    Previous,
+    Next,
 }
 
 #[derive(Debug, Clone)]
@@ -130,6 +164,11 @@ pub struct Game {
     /// (`docs/re/assets/save-format.md#when-the-profile-is-saved`); the
     /// app writes the file and clears this ([`Game::take_save_request`]).
     pub save_requested: bool,
+    /// The story page last viewed (global `0x5e9088`, written when the
+    /// story screen closes).
+    pub last_story_page: i32,
+    /// Pets lost on the last tank-5 board (`0x005e8fe0[]`), for the ending.
+    pub lost_pets: Vec<i32>,
 }
 
 impl Game {
@@ -151,16 +190,153 @@ impl Game {
             last_level: (3, 5),
             music: MusicState::default(),
             save_requested: false,
+            last_story_page: 0,
+            lost_pets: Vec::new(),
         };
         g.show_menu();
         g
     }
 
+    /// At the title screen (`title-screen.md#creation`): `WinFishApp::Init`
+    /// plays (2, 45) once and builds the screen.
+    pub fn title(profile: Profile) -> Self {
+        let mut g = Game::menu(profile);
+        g.music.stop_all();
+        g.music.play_now(2, 0x2d);
+        g.screen = Screen::Title(TitleScreen::default());
+        g
+    }
+
+    /// `ShowGameSelector`: the music restarts unless it's already on
+    /// (2, 0) (`game-selector.md#music`).
     fn show_menu(&mut self) {
         self.options = None;
         self.screen = Screen::Menu(MenuScreen::default());
-        self.music.stop_all();
-        self.music.play(2, 0, 1.0);
+        if self.music.requested != (2, 0) {
+            self.music.stop_all();
+            self.music.play(2, 0, 1.0);
+        }
+    }
+
+    /// One tick of the title screen. `progress` and `loaded` are the app's
+    /// loader (`title-screen.md#update`); `play` is a click on the play
+    /// link, which only exists once loading is done.
+    pub fn step_title(&mut self, progress: f64, loaded: bool, play: bool) {
+        let Screen::Title(t) = &mut self.screen else {
+            return;
+        };
+        if play && t.finished {
+            // `0x00552560`: the title is done; `ShowGameSelector`.
+            self.show_menu();
+            return;
+        }
+        t.update(progress, loaded, 640);
+        self.music.update();
+    }
+
+    /// One tick of Instructions / Help (`help-screen.md#update`).
+    pub fn step_help(&mut self, inputs: &[HelpInput]) {
+        let Screen::Help(h) = &mut self.screen else {
+            return;
+        };
+        for &i in inputs {
+            match i {
+                HelpInput::Next if !h.instructions => h.next(),
+                HelpInput::Previous if !h.instructions => h.previous(),
+                HelpInput::Continue if h.instructions => {
+                    // `0x0054cbf0`: the level starts, then help closes.
+                    let (rng, global_rng) = h.streams.take().expect("instructions streams");
+                    self.next_level(rng, global_rng);
+                    return;
+                }
+                HelpInput::Menu => {
+                    match h.behind.take() {
+                        // "Back to Game": the board is uncovered.
+                        Some(b) => self.screen = Screen::Tank(b),
+                        None => self.show_menu(),
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        h.counter += 1;
+        self.music.update();
+    }
+
+    /// Open the story screen (`UnlockStoryPage(tier)`, `0x00552e50`).
+    /// Tier 1..=4 unlocks a page of that tier; any other tier reopens the
+    /// last page viewed. Reached from the Challenge bonus screen and the
+    /// Virtual Tank, neither of which is built yet.
+    pub fn open_story(&mut self, tier: i32, global_rng: &mut MtRand) {
+        let u = crate::screens::unlock_story_page(&mut self.profile, tier, global_rng);
+        self.save_requested |= u.save;
+        self.options = None;
+        self.screen = Screen::Story(StoryScreen::new(
+            &self.profile,
+            u.page,
+            self.last_story_page,
+        ));
+        // The ctor's song (2, 5).
+        self.music.play_now(2, 5);
+    }
+
+    /// One tick of the story screen (`story-screens.md#story-screen`).
+    pub fn step_story(&mut self, inputs: &[StoryInput]) {
+        let Screen::Story(s) = &mut self.screen else {
+            return;
+        };
+        for &i in inputs {
+            match i {
+                StoryInput::Menu => {
+                    self.last_story_page = s.page;
+                    self.music.stop_all();
+                    self.show_menu();
+                    return;
+                }
+                StoryInput::Previous if StoryScreen::can_browse(&self.profile) => {
+                    s.step(&self.profile, -1);
+                }
+                StoryInput::Next if StoryScreen::can_browse(&self.profile) => {
+                    s.step(&self.profile, 1);
+                }
+                _ => {}
+            }
+        }
+        s.counter += 1;
+        self.music.update();
+    }
+
+    /// `0x0054bd80`: the ending, when the profile is at 5-2.
+    fn show_interlude(&mut self) {
+        self.options = None;
+        self.screen = Screen::Interlude(Box::new(InterludeScreen::new(self.lost_pets.clone())));
+    }
+
+    /// One tick of the ending (`InterludeScreen::Update`, `0x0051afd0`).
+    pub fn step_interlude(&mut self, inputs: &[StoryInput]) {
+        let Screen::Interlude(s) = &mut self.screen else {
+            return;
+        };
+        if inputs.contains(&StoryInput::Menu) {
+            self.music.stop_all();
+            self.show_menu();
+            return;
+        }
+        if s.counter == 1 {
+            self.music.stop_all();
+            self.music.play_now(2, 5);
+        }
+        if s.counter == LULLABY_AT {
+            self.music.fade_out(2, true, crate::music::FADE_OUT);
+            self.music
+                .play(crate::music::LULLABY, 0, crate::music::FADE_IN);
+        }
+        s.fade = (s.fade + 0.01).min(1.0);
+        if s.counter < INTERLUDE_END {
+            s.counter += 1;
+        }
+        self.music.update();
     }
 
     /// Adventure from the menu: the profile's level, through `NextLevel`.
@@ -171,6 +347,13 @@ impl Game {
             && !self.profile.is_bonus_round()
         {
             self.screen = Screen::PreviewEnd;
+            return;
+        }
+        // `0x00552380` from the menu: Instructions first on tank 1 levels
+        // 1–3 of a game not yet beaten (`help-screen.md#opening-and-closing`).
+        let p = &self.profile;
+        if p.tank == 1 && p.level <= 3 && !p.completed && !p.is_bonus_round() {
+            self.screen = Screen::Help(Box::new(HelpScreen::instructions(rng, global_rng)));
             return;
         }
         self.next_level(rng, global_rng);
@@ -193,6 +376,7 @@ impl Game {
     /// One tick of the main menu or the end card.
     pub fn step_menu(&mut self, inputs: &[MenuInput]) -> MenuOut {
         let mut out = MenuOut::Stay;
+        let mut help = false;
         match &mut self.screen {
             Screen::Menu(m) => {
                 for &i in inputs {
@@ -201,6 +385,7 @@ impl Game {
                             out = MenuOut::StartAdventure;
                         }
                         (false, MenuInput::Press(MenuButton::Quit)) => m.quit_confirm = true,
+                        (false, MenuInput::Press(MenuButton::Help)) => help = true,
                         (true, MenuInput::QuitYes) => out = MenuOut::Quit,
                         (true, MenuInput::QuitNo) => m.quit_confirm = false,
                         _ => {}
@@ -209,6 +394,11 @@ impl Game {
             }
             Screen::PreviewEnd if inputs.contains(&MenuInput::Click) => self.show_menu(),
             _ => {}
+        }
+        if help {
+            // Help (id 7): `0x0054c220(0)`, the menu's music keeps playing.
+            self.screen = Screen::Help(Box::new(HelpScreen::help(None)));
+            return MenuOut::Stay;
         }
         self.music.update();
         out
@@ -227,6 +417,16 @@ impl Game {
                 self.options = Some(Options::Open);
             }
             (Some(Options::Open), OptionsInput::Ok) => self.options = None,
+            (Some(Options::Open), OptionsInput::Help) => {
+                // `0x0054c220(0)`: Help over the board, which stays frozen
+                // until "Back to Game" (`options-dialog.md#buttons`).
+                self.options = None;
+                let Screen::Tank(b) = std::mem::replace(&mut self.screen, Screen::PreviewEnd)
+                else {
+                    unreachable!()
+                };
+                self.screen = Screen::Help(Box::new(HelpScreen::help(Some(b))));
+            }
             (Some(Options::Open), OptionsInput::BackToMainMenu) => {
                 if b.fed {
                     self.options = Some(Options::LeaveConfirm);
@@ -348,6 +548,10 @@ impl Game {
             BonusOutcome::Stay => {}
             BonusOutcome::NextLevel => {
                 let (rng, global_rng) = (b.rng.clone(), b.global_rng.clone());
+                if (self.profile.tank, self.profile.level) == (5, 2) {
+                    self.show_interlude();
+                    return;
+                }
                 let (t, l) = self.last_level;
                 if (self.profile.tank, self.profile.level) > (t, l) {
                     self.screen = Screen::PreviewEnd;
@@ -384,6 +588,9 @@ impl Game {
         self.music.cue(board.music, board.tank);
         self.music.update();
         if board.level_complete {
+            if board.tank == 5 {
+                self.lost_pets = board.lost_pets();
+            }
             let pet = self.profile.finish_level(board.tank, board.level);
             // `ShowHatchScreen` saves: "Your game has been saved."
             self.save_requested = true;
@@ -410,6 +617,11 @@ impl Game {
         } = &mut **h;
         if inputs.contains(&HatchInput::Continue) && hatch.can_continue() {
             let (rng, global_rng) = (rng.clone(), global_rng.clone());
+            // Beating 5-1 leads to the ending (`0x00517ce5`).
+            if (self.profile.tank, self.profile.level) == (5, 2) {
+                self.show_interlude();
+                return HatchOut::default();
+            }
             let (t, l) = self.last_level;
             // A bonus round (level 6) is part of the tank's content: show
             // the bonus screen before checking the preview endpoint.
@@ -495,6 +707,12 @@ mod tests {
             MenuOut::StartAdventure
         );
         g.start_adventure(MtRand::new(1), MtRand::new(2));
+        // 1-1: the Instructions page first; its Continue starts the level.
+        assert!(matches!(&g.screen, Screen::Help(h) if h.instructions && h.page == 0));
+        g.step_help(&[HelpInput::Next]);
+        g.step_help(&[]);
+        assert!(g.board().is_none());
+        g.step_help(&[HelpInput::Continue]);
         assert_eq!(g.board().map(|b| (b.tank, b.level)), Some((1, 1)));
         g.show_menu();
         g.step_menu(&[MenuInput::Press(MenuButton::Quit)]);
@@ -519,6 +737,7 @@ mod tests {
         assert_eq!(g.options, None);
         // Once fed, it asks; Cancel returns to Options, Leave to the menu.
         g.start_adventure(MtRand::new(1), MtRand::new(2));
+        g.step_help(&[HelpInput::Continue]);
         feed_until_fed(&mut g);
         g.options_input(OptionsInput::Open);
         g.options_input(OptionsInput::BackToMainMenu);
@@ -590,6 +809,7 @@ mod tests {
         g.step_menu(&[MenuInput::Click]);
         g.profile.restart_adventure();
         g.start_adventure(MtRand::new(3), MtRand::new(4));
+        g.step_help(&[HelpInput::Continue]);
         // Back at 1-1 with five pets: the pet screen first.
         assert!(matches!(g.screen, Screen::Pets(_)));
         assert_eq!((g.profile.tank, g.profile.level), (1, 1));
@@ -735,5 +955,73 @@ mod tests {
         g.start_adventure(MtRand::new(1), MtRand::new(2));
         assert!(matches!(g.screen, Screen::Bonus(_)));
         assert!(g.take_save_request(), "the bonus screen saves");
+    }
+    #[test]
+    fn instructions_only_on_tank_1_levels_1_to_3_of_an_unbeaten_game() {
+        let at = |tank, level, completed| {
+            let mut p = Profile::default();
+            (p.tank, p.level, p.completed) = (tank, level, completed);
+            let mut g = Game::menu(p);
+            g.last_level = (5, 5);
+            g.start_adventure(MtRand::new(1), MtRand::new(2));
+            matches!(g.screen, Screen::Help(_))
+        };
+        assert!(at(1, 1, false));
+        assert!(at(1, 3, false));
+        assert!(!at(1, 4, false));
+        assert!(!at(2, 1, false));
+        assert!(!at(1, 1, true));
+    }
+
+    #[test]
+    fn help_from_the_menu_and_from_options() {
+        let mut g = Game::menu(Profile::default());
+        g.step_menu(&[MenuInput::Press(MenuButton::Help)]);
+        assert!(matches!(&g.screen, Screen::Help(h) if !h.instructions && h.page == 1));
+        g.step_help(&[HelpInput::Continue]);
+        assert!(matches!(g.screen, Screen::Help(_)), "no Continue on Help");
+        g.step_help(&[HelpInput::Menu]);
+        assert!(matches!(g.screen, Screen::Menu(_)));
+
+        let mut g = Game::new(Profile::default(), MtRand::new(1), MtRand::new(2));
+        g.step_tank(&[]);
+        let tick = g.board().unwrap().tick;
+        g.options_input(OptionsInput::Open);
+        g.options_input(OptionsInput::Help);
+        assert!(matches!(&g.screen, Screen::Help(h) if h.behind.is_some()));
+        g.step_help(&[HelpInput::Next]);
+        g.step_help(&[HelpInput::Menu]);
+        assert_eq!(g.options, None);
+        assert_eq!(g.board().unwrap().tick, tick, "back to the same board");
+    }
+
+    #[test]
+    fn beating_5_1_shows_the_ending_and_its_music() {
+        let mut p = Profile::default();
+        (p.tank, p.level) = (5, 1);
+        p.pets = [true; crate::profile::PET_COUNT];
+        let mut g = Game::new(p, MtRand::new(1), MtRand::new(2));
+        g.last_level = (5, 5);
+        let Screen::Tank(b) = &mut g.screen else {
+            panic!("expected 5-1")
+        };
+        b.pets.retain(|p| p.id != 0);
+        b.level_complete = true;
+        g.step_tank(&[]);
+        assert!(g.lost_pets.contains(&0));
+        while !matches!(&g.screen, Screen::Hatch(h) if h.hatch.can_continue()) {
+            g.step_hatch(&[]);
+        }
+        g.step_hatch(&[HatchInput::Continue]);
+        let Screen::Interlude(s) = &g.screen else {
+            panic!("expected the ending")
+        };
+        assert!(s.lost.contains(&0));
+        for _ in 0..=LULLABY_AT {
+            g.step_interlude(&[]);
+        }
+        assert!(g.music.tracks[crate::music::LULLABY as usize].playing);
+        g.step_interlude(&[StoryInput::Menu]);
+        assert!(matches!(g.screen, Screen::Menu(_)));
     }
 }

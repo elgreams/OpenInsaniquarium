@@ -613,6 +613,18 @@ impl Board {
         self.rng.next_range(5);
     }
 
+    /// The pets lost on this board: ids 0..18 not present
+    /// (`Board::BuyEggPiece` on tank 5, `hatch-screen.md`; `static`).
+    /// The ending lists them (`story-screens.md#interlude-the-ending`).
+    pub fn lost_pets(&self) -> Vec<i32> {
+        (0..18)
+            .filter(|&id| {
+                !self.pets.iter().any(|p| p.id == id)
+                    && !self.fish_pets.iter().any(|f| Self::fish_pet_id(f) == id)
+            })
+            .collect()
+    }
+
     /// The pet id of fish pet `f` (`+0x234`).
     fn fish_pet_id(f: &Fish) -> i32 {
         use crate::fish::FishKind as K;
