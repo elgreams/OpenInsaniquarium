@@ -191,15 +191,19 @@ This is a snapshot of the whole sim, not progress. The importer **does not need 
 
 ## When the profile is saved
 
-The game writes `user<N>.dat` at these points. `static` (read from the callers of `ProfileMgr::SaveProfile`), not yet observed by watching the file change:
+The game writes `user<N>.dat` at these points. The callers of `ProfileMgr::SaveProfile` give the list (`static`). Every point below is `confirmed`: on 2026-12-11 the original's `userdata/` mtimes were watched while each one was played (Steam build, profile 1):
 
-- **Hatch screen** (`ShowHatchScreen`): after the level is recorded and the profile advanced. This is why the hatch screen says "Your game has been saved."
-- **Bonus screen** (`ShowBonusScreen`): the profile is already advanced past the tank when it opens.
-- **A bonus-screen purchase** (an extra pet slot or the shells spent).
-- **LEAVE** in Leave Game? (`0x00552230`): the level's board save (`adv<N>.dat`) and the profile.
-- Creating a profile (NEW USER) and switching to another one also write `users.dat`.
+- **Hatch screen** (`ShowHatchScreen`): `user1.dat` and `highscores.dat` are written when the hatch screen appears, after the level is recorded and the profile advanced. This is why the hatch screen says "Your game has been saved." `confirmed`. The hatch screen's Menu button writes nothing. `confirmed`.
+- **Bonus screen** (`ShowBonusScreen`): `user1.dat` is written when the bonus round ends and the screen opens. The profile is already advanced past the tank by then. `confirmed`.
+- **A bonus-screen purchase** (an extra pet slot or the shells spent): the first Buy click only opens "Confirm Purchase" and writes nothing. `user1.dat` is written on that dialog's BUY click. `confirmed`.
+- **The bonus screen's Menu**: writes `user1.dat`. `confirmed`.
+- **LEAVE** in Leave Game? (`0x00552230`): `user1.dat` and the board save `adv1.dat` are written within 2 ms of the click. `confirmed`.
+- **Back to Main Menu with no level in progress** (nothing fed yet, so no Leave Game?): writes `user1.dat` and no `adv1.dat`. `confirmed`.
+- **Quit from the main menu**: writes `user1.dat`. `confirmed`.
+- **NEW USER** (creating a profile) writes only `users.dat`; no `user<N>.dat` until a later save point. Switching profile with WHO ARE YOU?'s OK writes nothing. `confirmed`. The new profile's `user<N>.dat` comes from its first save.
+- **Continue Game? → Continue** (resuming a left level) deletes `adv1.dat` and writes no profile. `confirmed`.
 
-Our engine asks for a save at the same four game points (`Game::take_save_request`, `insaniquarium-sim/src/game.rs`), and the app writes the file. `static` for the original's list; the sim side is covered by the unit test `save_requested_at_hatch_bonus_and_leave`.
+Our engine asks for a save at the same game points (`Game::take_save_request`, `insaniquarium-sim/src/game.rs`): the hatch screen, the bonus screen, a bonus buy, the bonus screen's Menu, LEAVE, and Back to Main Menu with no level in progress. The app writes the file, and also saves on Quit from the menu. The sim side is covered by the unit test `save_requested_at_hatch_bonus_and_leave` (`confirmed` by that test). Our bonus buy has no Confirm Purchase step, so it saves on the one Buy click. Our NEW USER writes `users.txt` and the new profile's file at once, and a switch saves the old profile and `users.txt` (`save_profiles_new_user_and_switch`). The original writes only `users.dat` on NEW USER and nothing on a switch. Both are differences in when, not what: no progress is lost either way.
 
 ## Our format
 

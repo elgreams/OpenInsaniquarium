@@ -393,6 +393,9 @@ fn step(mut sim: ResMut<Sim>, mut exit: MessageWriter<AppExit>) {
                     sim.game.start_adventure(rng, global);
                 }
                 MenuOut::Quit => {
+                    // Seen in the original: quitting from the menu saves.
+                    let s = &mut *sim;
+                    s.profiles.save(&s.game.profile);
                     exit.write(AppExit::Success);
                 }
                 MenuOut::Stay => {}

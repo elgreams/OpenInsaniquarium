@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
 - **Instructions and Help:** Adventure shows the Instructions page before levels 1-1 to 1-3, and Continue starts the level. The menu's Help button and the in-game Menu → Help open the eight Help pages. Their text comes from your copy of the game.
 - **The ending** after the boss fight, and the story pages, are in the engine but can't be reached in play yet (the preview stops at 3-5, and the story pages need Challenge or Virtual Tank).
+- The profile dialogs (NEW USER, WHO ARE YOU? with its Rename and Delete buttons, the name notices) and the menu's welcome bubble now look and sit exactly as in the original. An empty name gets "Enter Your Name", as in the original. Progress is now also saved on Back to Main Menu before a level has started, on the bonus screen's Menu, and on Quit, as the original does.
 - **Import from the original:** on the first start, profiles, progress and high scores are imported from the original's `userdata/` folder (or the folder given with `--import`). The original's files are left untouched.
 
 ## [0.1.0] - 2026-10-29

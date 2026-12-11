@@ -431,6 +431,9 @@ impl Game {
                 if b.fed {
                     self.options = Some(Options::LeaveConfirm);
                 } else {
+                    // Seen in the original: user<N>.dat is written here too
+                    // (`save-format.md#when-the-profile-is-saved`).
+                    self.save_requested = true;
                     self.show_menu();
                 }
             }
@@ -559,7 +562,11 @@ impl Game {
                 }
                 self.next_level(rng, global_rng);
             }
-            BonusOutcome::Menu => self.show_menu(),
+            BonusOutcome::Menu => {
+                // Seen in the original: the bonus screen's Menu saves.
+                self.save_requested = true;
+                self.show_menu();
+            }
         }
     }
 
@@ -955,6 +962,18 @@ mod tests {
         g.start_adventure(MtRand::new(1), MtRand::new(2));
         assert!(matches!(g.screen, Screen::Bonus(_)));
         assert!(g.take_save_request(), "the bonus screen saves");
+        g.step_bonus(&[BonusInput::Menu]);
+        assert!(matches!(g.screen, Screen::Menu(_)));
+        assert!(g.take_save_request(), "the bonus screen's Menu saves");
+
+        let mut g = Game::new(Profile::default(), MtRand::new(1), MtRand::new(2));
+        g.options_input(OptionsInput::Open);
+        g.options_input(OptionsInput::BackToMainMenu);
+        assert!(matches!(g.screen, Screen::Menu(_)));
+        assert!(
+            g.take_save_request(),
+            "Back to Main Menu before feeding saves"
+        );
     }
     #[test]
     fn instructions_only_on_tank_1_levels_1_to_3_of_an_unbeaten_game() {

@@ -206,8 +206,9 @@ fn renders_profile_dialogs() {
 /// The profile dialogs against the original's screenshots
 /// (`traces/frames/profiles_01/`, taken 2026-12-11; local and gitignored):
 /// every opaque pixel of each dialog layer, at its screen position, within
-/// the frame-diff tolerance. The list rows hold JOEY (and ANN), as in the
-/// screenshots. Skips without data or screenshots.
+/// the frame-diff tolerance, and the welcome bubble of the menu. The
+/// profiles are Joey (and Ann), as in the screenshots. Skips without data
+/// or screenshots.
 #[test]
 fn profile_dialogs_match_original() {
     use insaniquarium_app::framediff::{PIXEL_TOLERANCE, load_png};
@@ -240,8 +241,8 @@ fn profile_dialogs_match_original() {
     // one pixel: an edge pixel of the J blends at ~62 % ink in ours and
     // ~43 % in the original.
     let cases = [
-        ("01_who.png", who(&["JOEY"], 1, 0), None),
-        ("12_who2_sel.png", who(&["ANN", "JOEY"], 2, 2), None),
+        ("01_who.png", who(&["Joey"], 1, 0), None),
+        ("12_who2_sel.png", who(&["Ann", "Joey"], 2, 2), None),
         (
             "03_newuser.png",
             Layer::NewUser {
@@ -291,4 +292,46 @@ fn profile_dialogs_match_original() {
         let allowed = usize::from(*png == "07_typed.png");
         assert!(bad <= allowed, "{png}: {bad} pixels differ");
     }
+
+    // The welcome bubble in the menu (00_menu.png): JOEY, WELCOME BACK.
+    use insaniquarium_app::menus::Welcome;
+    let menu = Layer::Menu {
+        hot: None,
+        who: Some(Welcome {
+            name: "Joey".into(),
+            back: true,
+            adventure: "Start Adventure",
+            new_player: false,
+            link_over: false,
+        }),
+    };
+    let orig = load_png(&dir.join("00_menu.png")).unwrap();
+    let (img, _) = art.layer(&images, &menu).unwrap();
+    if std::env::var_os("RENDER_OUT").is_some() {
+        let out = format!(
+            "{}/../../target/profile-welcome.png",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        image::save_buffer(
+            out,
+            img.as_bytes(),
+            img.width,
+            img.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .unwrap();
+    }
+    let mut bad = 0;
+    for y in 15..140u32 {
+        for x in 40..300u32 {
+            let (a, b) = (
+                img.pixels[(y * img.width + x) as usize],
+                orig.pixels[(y * orig.width + x) as usize],
+            );
+            if (0..3).any(|k| (i32::from(a[k]) - i32::from(b[k])).abs() > PIXEL_TOLERANCE) {
+                bad += 1;
+            }
+        }
+    }
+    assert_eq!(bad, 0, "welcome bubble: {bad} pixels differ");
 }

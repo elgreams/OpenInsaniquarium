@@ -480,7 +480,9 @@ impl MenuArt {
             );
         }
         if let Some(f) = &self.name {
-            let n = w.name.as_bytes();
+            // The name ends in "!" (seen in the original).
+            let n = format!("{}!", w.name);
+            let n = n.as_bytes();
             f.draw(out, n, centre(f.width(n)), 0x4d, [0, 0, 100]);
         }
         if let (Some(f), Some(r)) = (&self.tiny, self.link_rect()) {
@@ -491,7 +493,11 @@ impl MenuArt {
             };
             let base = r.1 + f.ascent();
             f.draw(out, LINK_TEXT.as_bytes(), r.0, base, colour);
-            fill(out, (r.0, base + 1, r.2, 1), colour);
+            // Underlined only under the mouse (no underline in the
+            // original's frame without hover).
+            if w.link_over {
+                fill(out, (r.0, base + 1, r.2, 1), colour);
+            }
         }
     }
 
