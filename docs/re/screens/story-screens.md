@@ -144,9 +144,22 @@ It is called when the profile is at **tank 5, level 2**, i.e. right after beatin
 6. On the tick listed for each cast portrait (table `0x5e9040`, 15 entries), play `SOUND_HEAL` (`0x5e8bf8`). This only happens after the first Draw has filled the table.
 7. Once `0x5e9084` is set and the counter reaches it, bubble params `(3, 3)`, else `(0, 0)`.
 
-**Seen on the original** (`confirmed`, `ending_01`; all 24 pets owned, autoplay win, number of pets lost not read): the screen is the story screen's fill (25, 105, 195) with black bars y 0–39 and 440–479 and bubbles; "Back To Main Menu" grey at x 474–618, y 455–463, as on the story screen. At t ≈ 0 s it's empty; "Congratulations!" (215, 255, 255) comes up from the bottom, the other lines are (150, 250, 250), all centred and 35 px apart. Between b_t05 and b_t10 the text moves up 188 px in 5.28 s, i.e. about 35.6 px/s (about **0.36 px per tick** at 100 Hz, not 1). By b_t40 the scroll has stopped and stays: "Thanks for playing!" / "We'll see you next game!" at glyph tops y 346 and 381, with the last cast row partly off the top bar and the Angie/Presto row in the middle (b_t40 = b_t50 = b_t60 = b_t75 apart from bubbles). The cast is shown as rows of sprites about 120 px apart, with no names visible in the frames taken (b_t30); the pets lost comment ("Many a pet gave their lives…", "Angie purposefully sat out…") was on screen at b_t20 with pet sprites below it (a yellow angelfish, a blue fish, an oyster).
+**Seen on the original** (`confirmed`, `ending_01`; all 24 pets owned, autoplay win, number of pets lost not read): the screen is the story screen's fill (25, 105, 195) with black bars y 0–39 and 440–479 and bubbles; "Back To Main Menu" grey at x 474–618, y 455–463, as on the story screen. At t ≈ 0 s it's empty; "Congratulations!" (215, 255, 255) comes up from the bottom, the other lines are (150, 250, 250), all centred and 35 px apart. Between b_t05 and b_t10 the text moves up 188 px in 5.28 s, i.e. about 35.6 px/s. At the game's real 28 ms tick (`framework/timing.md`) that is **1 px per tick**, as the Draw below says (an earlier reading of "0.36 px/tick" assumed 100 Hz). By b_t40 the scroll has stopped and stays: "Thanks for playing!" / "We'll see you next game!" at glyph tops y 346 and 381, with the last cast row partly off the top bar and the Angie/Presto row in the middle (b_t40 = b_t50 = b_t60 = b_t75 apart from bubbles). The cast is shown as rows of sprites about 120 px apart, with no names visible in the frames taken (b_t30); the pets lost comment ("Many a pet gave their lives…", "Angie purposefully sat out…") was on screen at b_t20 with pet sprites below it (a yellow angelfish, a blue fish, an oyster).
 
-**Draw** (`0x00525a60`). The text scrolls up: everything is translated by an offset derived from the counter. Lines are drawn by `0x0051bf60`, which advances the line y (`+0xa8`) by the spacing.
+**Scroll** (`static`, Ghidra 2026-12-11; the rate `confirmed` by `ending_01`, see above). After the fill and the back bubbles, Draw translates the graphics by **(0, −counter)**: 1 px per tick, stopping when the counter stops at 7645. Every Draw resets the line cursor: y `+0xac` = 540, x `+0xa8` = 0.
+
+**Line drawer** `0x0051bf60(g, str, adv, font, just)` (`static`): first y += 35·adv, then draws `str` at the cursor. Font 0 = `FONT_LIDDIE18` in (215, 255, 255); font 1 = `FONT_LIDDIE15` in (150, 250, 250) (both colours `confirmed` by `ending_01`). Justify 0: x = (650 − w)/2; 1: x = (395 − w)/2 (left column, centre ≈ 197); 2: x = (885 − w)/2 (right column, centre ≈ 442); anything else keeps the last x.
+
+**Layout** (`static`; (adv, font, just) per line):
+- "Congratulations!" (0, 0, 0); the nine intro lines font 1, just 0, adv 2, 2, 1, 2, 1, 3, 1, 2, 1. Then y += 150; call this Y.
+- Dead-pet rows (lost > 0, > 5, > 10): Angie with her halo (`0x0051af10`) and the heading at y Y − 50 / Y + 100 / Y + 250. Portraits (`0x005187f0`, image id pet + 0xca) at y = Y − table `0x5e19ec`[i] (+150, +300 for rows 2 and 3); x from the tables `0x5e1a28` {480, 360, 240, 120, 0}, `0x5e1a3c` {10, 130, 250, 370, 490} and `0x5e1a50` (= the first). A portrait is drawn while its tick ≤ counter < 1700, alpha (counter − tick)·5 capped at 255.
+- The portrait ticks are built once (flag `0x5e1600`) from the x positions with the constants 3.0, 640.0 and 80.0 (`0x00525cec..0x00525e35`); the exact formula is not re-derived. No pet → −100.
+- The comment on the number lost, font 1, just 0, adv per line: 0 lost 1, 1, 1, 1, 3, 1, 3; 1 lost 5, 1, 1, 2, 1; 2–3: 5, 1, 2, 1; 4–5: 5, 1, 2; 6–10: 7, 1. Afterwards y is set to Y + 150, so the comment's length doesn't move what follows.
+- "Thanks for playing!" (adv 8), "We'll see you next game!" (1), "I N S A N I Q U A R I U M" (4, font 0), "Cast" (4, font 0).
+- The cast, two columns, font 1: the left name just 1 adv 4, the right name just 2 adv 0 (same line). Each sprite at x 160 (left) / 400 (right), y = line y − 75..180 depending on the sprite (≈ 90 typical). Bilaterus: 8 cels in row 2 at x 255..45. Amp additive, colourised, alpha from the fade, at (120, y − 75). Angie = `ANGIE` + additive `HALO` at (160, y − 100). Before each bonus pair y += 6·35; a bonus pet shows its name if owned, else "?" and `IMAGE_EGG<name>` at (150 / 390, y − 150).
+- `0x5e9084` = y after Walter: the credits start. "Credits" adv 7 font 0; roles adv 3 font 0; names adv 1 font 1; all just 0.
+
+The draw order below gives the content; the steps above give the positions.
 1. Fill with colour (25, 105, 195) and draw the bubbles.
 2. "Congratulations!" then nine fixed lines: the alien hordes are beaten, the aquarium owners can sleep, many pets died in the final battle, but Angie sat out and "has a few tricks up her sleeves". This sets up Presto, the Angie bonus.
 3. On the first draw it builds the portrait-sound tick table from three rows of portrait x positions (`0x5e1a28`, `0x5e1a3c`, `0x5e1a50`). Entries with no pet (−1) get tick −100, so they never play.
@@ -170,6 +183,10 @@ It is called when the profile is at **tank 5, level 2**, i.e. right after beatin
 7. The first time the credits position is reached, it is stored in `0x5e9084`. That switches the bubble params in Update.
 8. The credits: Game Design, Producer, Programming, Character Design, Music, PopCap Framework, Biz Dev, …, Special Thanks, "brought to you by: Flying Bear Entertainment … PopCap Games".
 
+**Overlay draw** (`0x00518910`, `static`; bars `confirmed` by `ending_01`): it forwards to the parent's vtable `+0xb0` = `0x00518730`, which draws the front BubbleMgr (`+0x98`), then black bars (0, 0, w, 40) and (0, h − 40, w, 40). So the bars and the front bubbles sit above the scrolling text.
+
+**Fade** `+0xb4` (`static`): starts at 0 (ctor `FLDZ`), += 0.01 per tick (`0x5a19f0`), capped at the f64 at `0x5c3d88` (read as 1.0 in the decompile; a raw f32 read of that address gives −1.0, which is the low half of a double, so the cap is 1.0 `guess`).
+
 **Button** (`0x005187d0`), Back To Main Menu: stop all music, close (`0x0054ad70`), show the main menu.
 
 ## RNG summary
@@ -188,14 +205,14 @@ None of this is inside a level. It only matters for a trace that spans the scree
 - The body texts, credits and cast names are read from the user's binary, or written in our own words. They are not copied into our repo, because they are game content.
 - **No BubbleMgrs** on either screen. Their global-RNG draws aren't made: the pre-warm, and one or two updates per tick. `UnlockStoryPage`'s random pick does draw from the global stream.
 - **The story screen can't be reached yet.** Its callers are the Challenge bonus screen and the Challenge tank select's Stories button, which we haven't built. `Game::open_story` is ready for them.
-- **The ending's scroll is ours** (`guess`): 1 px per tick from y 540, stopping when the last line is 200 px from the top. The cast rows are 120 px apart, with the name above the sprite and the sprite cel `counter / 2`. The dead-pet rows are 90 px apart, 110 px between portraits. The Interlude draw `0x00518910` and the scroll formula weren't read. Known wrong against `ending_01` (`confirmed`): the original scrolls about 0.36 px per tick, ends with "Thanks for playing!" at y ≈ 346 and the cast above it (so the cast comes before the thanks in screen order, or the scroll stops before the credits), and shows no cast names in the frames taken.
+- **The ending's layout is ours** (`guess`): 1 px per tick from y 540 (this rate matches the original), stopping when the last line is 200 px from the top (the original stops at counter 7645). The cast rows are 120 px apart, with the name above the sprite and the sprite cel `counter / 2`. The dead-pet rows are 90 px apart, 110 px between portraits. The original's layout is in "Scroll"/"Layout" above (`static`); the app does not follow it yet.
 - **The ending's portrait sounds** (`SOUND_HEAL` on the table's ticks) are not played.
 - **Story page layout**: the two-line title, the portrait at (320, 190), the body from x 50 / y 280 and the 40 px bars match `story_01` (`confirmed`). Our app differs in the buttons: it labels id 0 "Main Menu" (the original: "Back To Main Menu", grey link style), Previous (the original: "Back") and puts "%d of 33" in the bottom bar (the original: top bar, between Back and Next).
 - Our app reaches the ending only if the game goes past `last_level`. The preview build stops at 3-5, so the ending can't be reached in normal play yet.
 
 ## Open questions
 
-- The exact scroll formula (the frames give ≈ 0.36 px/tick) and where the cast names and the credits are drawn (not seen in `ending_01`; take frames at 1 s steps between 20 s and 40 s).
-- The Interlude overlay's draw `0x00518910` and the scroll offset formula were not read.
+- Check the static layout against `ending_01` line by line: with 1 px/tick and y 540 at the start, "Thanks for playing!" ends at y ≈ 346 only for one particular lost count; the count in `ending_01` was not read. Frames at 1 s steps between 20 s and 40 s would show the cast names.
+- The portrait-tick formula (constants 3.0, 640.0, 80.0) is not re-derived.
 - What the BonusScreen's `+0x2c` tier field holds in Challenge mode.
 - Why the dead-pet list shifts down by one when fewer than 4 pets died (`0x00518650`). It may centre a short row.

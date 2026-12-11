@@ -123,11 +123,21 @@ Draw `0x00521660`. Two intro lines, `FONT_JUNGLEFEVER10OUTLINE`, colour `0xffffa
 - "Drop food for your fish to make them grow, then defend them from evil aliens!"
 - "Collect coins to buy upgrades and Egg pieces.  Complete an Egg to level up!"
 
-Then four rows (`0x0051bd10`). As measured on `p1.png` (`confirmed`):
+Then four rows (`0x0051bd10`).
+
+**Row geometry and the row helper** (`static`, Ghidra; every rect below matches the `p1.png` measurements that follow):
+- Row rect `0x0051ae40(i)` = (10, 160 + 65·i, 620, 50). Icon rect `0x0051ae70(i, inset)` = (22, rowy + inset, 75, 50 − 2·inset); rows use inset 4, giving (22, 164 + 65·i, 75, 42). Icon centre: cx = 22 + 75/2 = 59, cy = 164 + 65·i + 21.
+- The frame step (`0x00523c80`, pages 1–7) draws the block: the union of the four row rects grown by half the 14 px gap (7) = (10, 153, 620, 259), black at alpha 30, outlined `0x88aaaa`; separators `FillRect(10, y, 620, 1)` at y 217, 282, 347 (row i's bottom + 7).
+- `0x0051bd10(g, i, line1, line2)`: fills the icon rect black at alpha `0x60` and outlines it `0x316584`. It then draws the row number `i + 1` ("%d", `CONTINUUMBOLD14OUTLINE` then `CONTINUUMBOLD14` in `0xffff88`, via `0x00500bf0`) at **x = −100**, y = rowy + 35: off screen. That is why no number shows on any page (answers the old open question). Then the two lines in `FONT_JUNGLEFEVER10OUTLINE` at (120, rowy + 20) and (120, rowy + 35) (baselines).
+- Row text colour `0x005184e0(y)`: t = (counter + y) % 200, folded (t > 100 → 200 − t); colour = HSL(0x9f, 0x77, 180 + t·70/100) on the 0..255 scale. A slow lilac shimmer that runs down the page; the measured (214, 221, 240) is one phase of it.
+- Intro lines `0x0051be90(g, l1, l2)`: `JUNGLEFEVER10OUTLINE`, `0xffffaa`, word-wrapped in rect (10, 110, 620, 0), the second at y + 15.
+- The title (y 60) and "Page %d of 8" (y 80) are both `CONTINUUMBOLD14` white over `CONTINUUMBOLD14OUTLINE` (`0x00500bf0`), centred at x 320.
+
+As measured on `p1.png` (`confirmed`):
 - The four rows form one block: a 1 px `0x88aaaa` outline at x 10 and x 630, with horizontal lines at y 153, 217, 282, 347 and 412 (neighbouring rows share a line; the pitch is 65, 64 on the first). Inside, the background is darkened by about 12 % (black at alpha ≈ 30). This is the frame step's "translucent black box with a `0x88aaaa` outline"; there is no box anywhere else on the page.
 - Each row has an icon square: a 1 px `0x316584` outline at x 22–97, y 164 + 65·i to 206 + 65·i, filled darker (black at alpha ≈ `0x60` on top of the block). The icon is drawn centred in it.
 - The two text lines are light lilac (≈ (214, 221, 240) at the glyph centres; outlined font), starting at x 120; their glyphs span y ≈ 171–195 on row 1.
-- **No row number is drawn.** No pixel of `0xffff88` is on any page, and nothing sits left of the icon squares. The static read of a "%d" in `0xffff88` (`0x0051bd10`) is wrong or that branch isn't taken (`static` read, not re-checked).
+- **No row number is drawn.** No pixel of `0xffff88` is on any page, and nothing sits left of the icon squares. The helper does draw it, but at x −100 (see above).
 
 | Row | Icon | Text |
 |---|---|---|
@@ -140,7 +150,7 @@ The icons in `p1.png`: a yellow guppy, a silver coin, the orange alien, the whol
 
 ## Pages 2–8
 
-Titles and draw functions `static`, from the strings (`0x005a37be..0x005a43d8`); the draw functions were not read. Layouts `confirmed` by `help_01/p2.png`–`p8.png`.
+Titles `static`, from the strings (`0x005a37be..0x005a43d8`). Draw functions `static`, read in Ghidra (2026-12-11; per-page tables below). Layouts `confirmed` by `help_01/p2.png`–`p8.png`; each icon's image and cel is `static`, but each agrees with what the screenshot shows in that square.
 
 | Page | Title | Draw | Topics in the strings |
 |---|---|---|---|
@@ -152,7 +162,7 @@ Titles and draw functions `static`, from the strings (`0x005a37be..0x005a43d8`);
 | 7 | CONFIGURING VIRTUAL TANK | `0x00523600` | the screensaver button, the Tank button |
 | 8 | CREDITS | `0x005239d0` | credits; no black box behind; different bubble params |
 
-**Pages 2–7** (`confirmed`) use page 1's layout exactly: the block outline and row lines at the same pixels (x 10/630, y 153/217/282/347/412), the same icon squares at x 22–97, two yellow intro lines at y ≈ 112–148, and two text lines per row at x 120. No row numbers. The icons (seen by eye; which image and cel each is was not identified):
+**Pages 2–7** (`confirmed`) use page 1's layout exactly: the block outline and row lines at the same pixels (x 10/630, y 153/217/282/347/412), the same icon squares at x 22–97, two yellow intro lines at y ≈ 112–148, and two text lines per row at x 120. No row numbers. The icons as seen by eye (`confirmed`):
 
 | Page | Row icons, top to bottom |
 |---|---|
@@ -162,6 +172,50 @@ Titles and draw functions `static`, from the strings (`0x005a37be..0x005a43d8`);
 | 5 | a store cart; a shell; a yellow fish; a ball |
 | 6 | a small guppy; a big guppy; a carnivore eating; a skull fish with "?" |
 | 7 | three fish; a heart; the tank button; a monitor |
+
+**Icon draws, pages 2–7** (`static`, Ghidra). `c` is the widget counter (`+0x28`, one per tick), `(cx, cy)` = (59, 185 + 65·i) the icon centre of row i, `iy` = 164 + 65·i its top. Integer divisions truncate toward zero. "Centred" means x = 22 + (75 − w)/2, y = iy + (42 − h)/2 for the cel's w×h, plus the listed y nudge. Every draw is a plain `DrawImageCel(img, x, y, col, row)` (`0x00456980`) or `(img, x, y, cel)` (`0x00456950`) unless noted. No RNG anywhere.
+
+Page 2, UPGRADES (`0x00521ad0`):
+
+| Row | Draw |
+|---|---|
+| 0 | `SMALLSWIM` (`0x5e8ab8`) col `(c/3)%10`, row 0, at (cx − 40, cy − 40) |
+| 1 | three `FOOD` (`0x5e8aa0`) pellets, rows 0, 1, 2 (the three food qualities), cols `(c/3)%10`, `(c/4)%10`, `(c/3)%10`, at x cx − 40, cx − 20, cx; y = cy − 20 + 3·sin(φ), φ = c·5·π/180 plus 0, 30.017 and 60.035 rad (f64 constants `0x5a37b8`, `0x5a37b0`) |
+| 2 | three `FOOD` row-0 pellets at the same x, the same bob; ψ = c·5·π/180 + 60.0 (`0x5967f0`); phases ψ, ψ + 0.0873 (`0x5a37a8`, 5°), 2ψ + 0.0873 (as decompiled; the first argument is read off the x87 stack, so treat these phases as `guess`); cols `(c/3)%10`, `(c/4 + 3)%10`, `(c/3 + 6)%10` |
+| 3 | `LASERUPGRADES` (`0x5e8a10`) cel `(c/9)%3` at (cx − 23, cy − 18) — the "1" seen on `p2.png` is part of the cel |
+
+Page 3, PETS (`0x005220a0`):
+
+| Row | Draw |
+|---|---|
+| 0 | `EGGPIECES` cel 2 (the whole egg) at (cx − 23, cy − 18) |
+| 1 | `SCL_ITCHY` cel `(c/4)%10` at (cx − 30, cy − 30) |
+| 2 | `SCL_STINKY` cel `(c/4)%10` at (cx − 30, cy − 30) |
+| 3 | `HELPPETCHOOSE` centred, +2 y |
+
+Page 4, GAME MODES (`0x00522460`): no images. Each square holds a word in `FONT_CONTINUUMBOLD12` (`0x5e8ce4`), centred in x (x = 22 + (75 − w)/2), baseline iy + 30: "Adventure", "Time Trial", "Challenge"; row 3 is "Virtual" at iy + 18 and "Tank" at iy + 37. Colour `0x00518120(y)`: the same fold as the row text but HSL(0x28, 200, 180 + t·70/100), a gold shimmer.
+
+Page 5, VIRTUAL TANK (`0x005228e0`):
+
+| Row | Draw |
+|---|---|
+| 0 | `TROPHYBUTTONS` cel 2 centred (the store cart) |
+| 1 | `HELPSHELL` centred |
+| 2 | a three-layer fish at (20, iy − 19), source (`(c/2)%10`·80, 0, 80, 80): `SIMSWIM1` normal, then `SIMSWIM2` additive colourised (50, 100, 200), then `SIMSWIM3` additive colourised (255, 245, 65) |
+| 3 | `BALLS` source (`(c/4)%10`·50, 0, 50, 50) at (34, iy − 4) |
+
+Page 6, VIRTUAL TANK FISH (`0x00522e40`). The three-layer fish here use colours (35, 85, 130) for layer 2 and (180, 245, 180) for layer 3, at (20, iy − 19), source (cel·80, 0, 80, 80). Images by id via `0x005016a0` (`0xb5..0xb7` = `SIMEAT1..3`, `0xb8..0xba` = `SIMSWIM1..3`).
+
+| Row | Draw |
+|---|---|
+| 0 | phase = `(c/2)%27`: phase < 10 → `SIMEAT1..3` cel phase; else `SIMSWIM1..3` cel `(phase + 3)%10` |
+| 1 | `SIMSWIM1..3` cel `(c/2)%10` |
+| 2 | `TROPHYBUTTONS` cel 1 centred, +2 y |
+| 3 | `SMALLDIE` source (720, 0, 80, 80) at (20, iy − 19); then "?" in `CONTINUUMBOLD14` `0xffff00` over `CONTINUUMBOLD14OUTLINE`, centred in x, baseline iy + 25 |
+
+Page 7, CONFIGURING VIRTUAL TANK (`0x00523600`): row 0 `TROPHYBUTTONS` cel 3 centred +3 y; row 1 cel 4 centred; row 2 cel 5 centred; row 3 `HELPSCREENSAVER` (`0x5e8a1c`) centred +2 y.
+
+**Page 8 draw** (`0x005239d0`, `static`): no block and no icon squares. 11 entries from y 150, 25 px apart; an entry with an empty role moves y up by 7 first. The role goes through `0x005181a0(g, str, 20, y, 100)`: `CONTINUUMBOLD14` over its outline font at x 20, coloured HSL(0x28, 200, 180 + t·70/100) with t = (c + 100) % 200 folded. The names are `JUNGLEFEVER10OUTLINE` in the row-text colour `0x005184e0(y)` at (300, y). When the app flag `0x00489a20` (3D acceleration) is on, each line is drawn through a wobble transform, x offset 3·sin(2y° + 3c°) (`0x00436bd0`/`0x00436c70`). The measured x 24 for the roles is the outline font's left bearing on x 20 (`guess`).
 
 **Page 8, Credits** (`confirmed`): no block, no icon squares. Two columns, ten rows: the role in a larger yellow font (≈ (176, 172, 111) at the glyph centre; larger than the row text), left edge x 24; the names in the lilac small-caps row font, left edge x 300. Role glyph tops at y ≈ 137, 160, 183, 209, 237, 264, 289, 313, 335, 359 (≈ 24–28 px apart, not even). Roles: Game Design, Producer, Programming, Technical Assistance, Art, Character Design, Music, PopCap Framework, Biz Dev, QA. The QA names take two lines (second at y ≈ 382). The names themselves are read from the exe, not repeated here.
 
@@ -182,7 +236,6 @@ What our build (`insaniquarium-sim/src/screens.rs`, `insaniquarium-app/src/scree
 
 ## Open questions
 
-- Read the draw functions of pages 2–8 for the icon images and cels, the credits font and the exact row positions.
-- Why `0x0051bd10`'s "%d" never shows.
+- Page 8's wobble axis: the transform helpers `0x00436bd0`/`0x00436c70` were not read closely; x vs y offset is a `guess`.
 - Where the menu Help and in-game Help callers are (to cite them).
 - Whether the Instructions screen's 500-update pre-warm shows up in a 1-1 trace (it should shift the RNG before the level starts).
