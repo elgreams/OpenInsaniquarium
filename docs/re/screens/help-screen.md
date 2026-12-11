@@ -5,7 +5,7 @@ One class does two screens:
 - **Instructions**: a single page shown before tank 1 levels 1–3 of Adventure. Its "Click Here To Continue" starts the level.
 - **Help**: eight pages ("Insaniquarium Help", Page N of 8), opened from the main menu, or from the in-game menu.
 
-Status: per section. The logic was read from code (`static`). The Instructions page is `confirmed` by screenshots of the original (`traces/frames/menus_01/04_instructions.png`, `12_after_adv.png`; 2026-10-28, local and gitignored). Help pages have no screenshot yet. There is no frame diff.
+Status: per section. The logic was read from code (`static`). The Instructions page is `confirmed` by screenshots of the original (`traces/frames/menus_01/04_instructions.png`, `12_after_adv.png`; 2026-10-28, local and gitignored). Help pages 1–8 are `confirmed` by screenshots of the original (`traces/frames/help_01/p1.png`–`p8.png`, 2026-12-11, local and gitignored), measured by pixel; see each section. There is no frame diff test.
 
 Class `Sexy::HelpScreen`. Ctor `0x00520950`, vtable `0x005a0a44`. Update `0x00518240`, Draw `0x00523c80`, ButtonDepress `0x005182a0`, AddedToManager `0x00517dd0`.
 
@@ -36,9 +36,9 @@ Callers:
 | `+0x94` | 0 | "Click Here To Continue" | `0x00506760` (colour 255, 240, 0) | (210, 415, 220, h) | Instructions only |
 | `+0x98` | 1 | "Menu", or "Back to Game" when a board exists (`app+0x730`) | `0x00506820`, `IMAGE_MAINBUTTON` | (525, 4, 80, h); "Back to Game": (480, 4, 125, h) | always |
 | `+0xa0` | 3 | "Previous" | | (190, 430, 120, h) | Help only |
-| `+0x9c` | 2 | "Next" | | placed right of Previous via `0x0046e880(0x8403, prev, 0x14, …)` (a 20 px gap: `guess`) | Help only |
+| `+0x9c` | 2 | "Next" | | placed right of Previous via `0x0046e880(0x8403, prev, 0x14, …)`: (330, 430, 120, h), a 20 px gap | Help only |
 
-`confirmed` for Instructions: Menu at the top right and "Click Here To Continue" at the bottom centre (`04_instructions.png`).
+`confirmed` for Instructions: Menu at the top right and "Click Here To Continue" at the bottom centre (`04_instructions.png`). `confirmed` for Help (`help_01`, all 8 pages): Previous covers x 190–309 and Next x 330–449, both y 430–458, so Next is (330, 430, 120, h).
 
 Other fields: `+0x8c` app, `+0x90` BubbleMgr, `+0xa4` page, `+0xa8` last page drawn (starts at −1).
 
@@ -117,16 +117,17 @@ The demos draw from the widget counter only. No RNG.
 
 ## Page 1: The Basics
 
-`static`.
+`static` for the draw calls; the layout below is `confirmed` by `help_01/p1.png` (pixel measurements), which corrects the static read where they differ.
 
 Draw `0x00521660`. Two intro lines, `FONT_JUNGLEFEVER10OUTLINE`, colour `0xffffaa`, in rect (10, 110, 620); the second line 15 px lower:
 - "Drop food for your fish to make them grow, then defend them from evil aliens!"
 - "Collect coins to buy upgrades and Egg pieces.  Complete an Egg to level up!"
 
-Then four numbered rows (`0x0051bd10`):
-- Row i (0-based) is in rect (10, 160 + 65·i, 620, 50) (`0x0051ae40`), filled with `0x60000000` and outlined in `0x316584`.
-- The number "%d" is in `0xffff88`, `FONT_CONTINUUMBOLD14`.
-- The icon is in rect (22, y, 75, h) (`0x0051ae70`). The two text lines are at x 120, y + 20 and y + 35.
+Then four rows (`0x0051bd10`). As measured on `p1.png` (`confirmed`):
+- The four rows form one block: a 1 px `0x88aaaa` outline at x 10 and x 630, with horizontal lines at y 153, 217, 282, 347 and 412 (neighbouring rows share a line; the pitch is 65, 64 on the first). Inside, the background is darkened by about 12 % (black at alpha ≈ 30). This is the frame step's "translucent black box with a `0x88aaaa` outline"; there is no box anywhere else on the page.
+- Each row has an icon square: a 1 px `0x316584` outline at x 22–97, y 164 + 65·i to 206 + 65·i, filled darker (black at alpha ≈ `0x60` on top of the block). The icon is drawn centred in it.
+- The two text lines are light lilac (≈ (214, 221, 240) at the glyph centres; outlined font), starting at x 120; their glyphs span y ≈ 171–195 on row 1.
+- **No row number is drawn.** No pixel of `0xffff88` is on any page, and nothing sits left of the icon squares. The static read of a "%d" in `0xffff88` (`0x0051bd10`) is wrong or that branch isn't taken (`static` read, not re-checked).
 
 | Row | Icon | Text |
 |---|---|---|
@@ -135,9 +136,11 @@ Then four numbered rows (`0x0051bd10`):
 | 3 | `HELPALIEN`, bobbing on sin/cos of the counter | "Aliens will attack your fish!  Click on them to shoot.  Clicking" / "on the right side of the alien will make it move left, and so on." |
 | 4 | `EGGPIECES` | "Click buttons at the top to buy new upgrades.  Buy 3 Egg" / "Pieces to finish the level and earn a new pet!" |
 
+The icons in `p1.png`: a yellow guppy, a silver coin, the orange alien, the whole egg (`confirmed`).
+
 ## Pages 2–8
 
-`static`, from the strings only (`0x005a37be..0x005a43d8`). The draw functions were not read.
+Titles and draw functions `static`, from the strings (`0x005a37be..0x005a43d8`); the draw functions were not read. Layouts `confirmed` by `help_01/p2.png`–`p8.png`.
 
 | Page | Title | Draw | Topics in the strings |
 |---|---|---|---|
@@ -149,7 +152,18 @@ Then four numbered rows (`0x0051bd10`):
 | 7 | CONFIGURING VIRTUAL TANK | `0x00523600` | the screensaver button, the Tank button |
 | 8 | CREDITS | `0x005239d0` | credits; no black box behind; different bubble params |
 
-Most pages are likely the same numbered-row layout as page 1 (`guess`).
+**Pages 2–7** (`confirmed`) use page 1's layout exactly: the block outline and row lines at the same pixels (x 10/630, y 153/217/282/347/412), the same icon squares at x 22–97, two yellow intro lines at y ≈ 112–148, and two text lines per row at x 120. No row numbers. The icons (seen by eye; which image and cel each is was not identified):
+
+| Page | Row icons, top to bottom |
+|---|---|
+| 2 | a yellow guppy; three food pellets of different kinds; three pellets of one kind; a red weapon icon with a small "1" |
+| 3 | an egg; Itchy; Stinky; a pet medallion |
+| 4 | no images: the words "Adventure", "Time Trial", "Challenge", "Virtual Tank" in yellow inside the squares |
+| 5 | a store cart; a shell; a yellow fish; a ball |
+| 6 | a small guppy; a big guppy; a carnivore eating; a skull fish with "?" |
+| 7 | three fish; a heart; the tank button; a monitor |
+
+**Page 8, Credits** (`confirmed`): no block, no icon squares. Two columns, ten rows: the role in a larger yellow font (≈ (176, 172, 111) at the glyph centre; larger than the row text), left edge x 24; the names in the lilac small-caps row font, left edge x 300. Role glyph tops at y ≈ 137, 160, 183, 209, 237, 264, 289, 313, 335, 359 (≈ 24–28 px apart, not even). Roles: Game Design, Producer, Programming, Technical Assistance, Art, Character Design, Music, PopCap Framework, Biz Dev, QA. The QA names take two lines (second at y ≈ 382). The names themselves are read from the exe, not repeated here.
 
 ## Resources
 
@@ -161,15 +175,14 @@ What our build (`insaniquarium-sim/src/screens.rs`, `insaniquarium-app/src/scree
 
 - **No BubbleMgr.** The bubbles and their global-RNG draws (the 500-update pre-warm, then one per tick) are not modelled. The Instructions screen keeps the level's two streams as they were when Adventure was pressed, and the level starts from them. A trace that spans the menu → Instructions → 1-1 would see the original's global stream shifted. Our level traces are seeded at the level start, so they aren't affected.
 - **The text is read from the user's exe** at the addresses this spec cites, which works on the reference build. With a different exe we draw our own shorter wording. None of the game's text is in our repo.
-- **Pages 2–8 are drawn in our own layout** (`guess`): the intro pair, then the strings grouped as page 1's numbered rows, with no icons. Page 8 lists the credit roles with their names; the pairing is ours. The page draw functions weren't read.
+- **Pages 1–8 don't match the original's frames yet** (known from `help_01`): our app draws a big translucent box at (5, 40, 630, 385), a row number in `0xffff88`, each row as its own `0x316584` box and white row text, and pages 2–7 without icons; page 8 is a centred one-column list. The original draws none of the numbers or the big box; see Page 1 and Pages 2–8 for the measured layout.
 - **Page 1, row 4's icon:** we draw the whole egg, cel 2 of the 3-cel `EGGPIECES` strip (`guess`).
 - **The alien's bob on page 1:** the amplitude (3 px) and speed are ours (`guess`).
-- **Next's rect** is (330, 430, 120, h), 20 px right of Previous (`guess`).
 - Our app opens Help from the main menu's Help button and from the in-game Options' Help, and opens Instructions before tank 1 levels 1–3 (`game-selector.md#buttons`).
 
 ## Open questions
 
-- Read the draw functions of pages 2–8, and take a screenshot of each Help page.
-- Next's exact rect (the `0x0046e880` layout flags `0x8403`).
+- Read the draw functions of pages 2–8 for the icon images and cels, the credits font and the exact row positions.
+- Why `0x0051bd10`'s "%d" never shows.
 - Where the menu Help and in-game Help callers are (to cite them).
 - Whether the Instructions screen's 500-update pre-warm shows up in a 1-1 trace (it should shift the RNG before the level starts).
