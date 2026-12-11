@@ -114,10 +114,12 @@ pub enum Layer {
     },
     /// A one-button notice over NEW USER.
     Notice { notice: Notice, hot: Btn },
-    /// WHO ARE YOU?: the rows, the highlighted one; hot = 0 OK, 1 CANCEL.
+    /// WHO ARE YOU?: the rows, the highlighted one, the one under the
+    /// mouse; hot = 0 OK, 1 CANCEL, 2 Rename, 3 Delete.
     WhoAreYou {
         rows: Vec<String>,
         selected: usize,
+        over: Option<usize>,
         hot: Option<(usize, Btn)>,
     },
 }
@@ -153,10 +155,20 @@ const LINK_POS: (i32, i32) = (0x61, 0x5a);
 
 /// The profile dialogs' width (`0x00534740`, `0x00536450`).
 const PROFILE_W: i32 = 400;
-/// NEW USER's edit box height (a guess; `IMAGE_EDITBOX` is a 9-grid).
-const EDIT_H: i32 = 30;
+/// NEW USER's height (`0x0054b6a0`; measured 400x209 at (120, 135)).
+const NEW_USER_H: i32 = 209;
+/// The edit box's text colour (measured).
+const EDIT_INK: [u8; 3] = [240, 240, 255];
+/// WHO ARE YOU? (`0x0054b5f0`): at (0, 17), not centred, 400x316.
+const WHO_POS: (i32, i32) = (0, 17);
+const WHO_H: i32 = 316;
+/// Its list box relative to the dialog (`0x00531f50`: screen (46, 86),
+/// 308x130 with its 1 px black border), 15 px rows from 4 px in.
+const WHO_LIST: Rect = (46, 69, 308, 130);
+const WHO_ROW_H: i32 = 15;
+const WHO_BASELINE: i32 = 14;
 /// WHO ARE YOU? shows at most this many rows (no scrolling).
-pub const WHO_ROWS_MAX: usize = 10;
+pub const WHO_ROWS_MAX: usize = 8;
 
 /// A profile dialog's layout: where it goes, its size, and its parts
 /// relative to it.
@@ -164,7 +176,8 @@ pub const WHO_ROWS_MAX: usize = 10;
 pub struct DialogGeom {
     pub pos: (i32, i32),
     pub size: (i32, i32),
-    /// OK then CANCEL (one button for a notice).
+    /// OK then CANCEL (one button for a notice); WHO ARE YOU? adds
+    /// Rename and Delete (2, 3), which do nothing.
     pub buttons: Vec<Rect>,
     pub edit: Option<Rect>,
     pub rows: Vec<Rect>,
@@ -253,17 +266,22 @@ impl MenuArt {
             }
             Layer::Notice { notice, hot } => {
                 let (header, body) = notice.text();
-                let h = (*hot != Btn::Up).then_some((0, *hot));
                 let g = self.profile_geom(img, ProfileDialog::Notice(*notice))?;
-                (self.one_button_dialog(img, header, body, "OK", h)?, g.pos)
+                let mut out = self.panel(img, g.size.0, g.size.1, header, body)?;
+                self.button(img, &mut out, g.buttons[0], "OK", *hot)?;
+                (out, g.pos)
             }
             Layer::WhoAreYou {
                 rows,
                 selected,
+                over,
                 hot,
             } => {
                 let g = self.profile_geom(img, ProfileDialog::WhoAreYou { rows: rows.len() })?;
-                (self.render_who(img, &g, rows, *selected, *hot)?, g.pos)
+                (
+                    self.render_who(img, &g, rows, (*selected, *over), *hot)?,
+                    g.pos,
+                )
             }
             Layer::QuitConfirm { hot } => {
                 let (im, _) = self.two_button_dialog(
@@ -488,15 +506,18 @@ impl MenuArt {
         ))
     }
 
-    /// Where a profile dialog goes and its parts: NEW USER and WHO ARE
-    /// YOU? are 400 wide and centred; a notice is a standard one-button
+    /// Where a profile dialog goes and its parts
+    /// (`game-selector.md#profiles`): NEW USER is 400 wide and centred,
+    /// WHO ARE YOU? 400 wide at the upper left; a notice is a one-button
     /// dialog.
     pub fn profile_geom(&self, img: &GameImages, d: ProfileDialog) -> Option<DialogGeom> {
-        let (left, top, right, bottom) = INSETS;
+        let (left, _, right, bottom) = INSETS;
         match d {
             ProfileDialog::Notice(n) => {
+                // 13 px taller than a one-button dialog's formula, like the
+                // two-button case (measured: 348x183 for a 3-line body).
                 let body = n.text().1;
-                let h = self.dialog_height(img, body, 0)?;
+                let h = self.dialog_height(img, body, 13)?;
                 Some(DialogGeom {
                     pos: (DIALOG_X, DIALOG_Y),
                     size: (348, h),
@@ -506,31 +527,30 @@ impl MenuArt {
                 })
             }
             ProfileDialog::NewUser => {
-                let h = self.dialog_height_w(img, PROFILE_W, NEW_USER_BODY, 13 + EDIT_H + 10)?;
-                let buttons = two_button_rects(PROFILE_W, h);
-                let ey = buttons[0].1 - 10 - EDIT_H;
-                Some(DialogGeom {
-                    pos: ((W as i32 - PROFILE_W) / 2, (H as i32 - h) / 2),
-                    size: (PROFILE_W, h),
-                    buttons: buttons.to_vec(),
-                    edit: Some((left + 20, ey, PROFILE_W - left - right - 40, EDIT_H)),
-                    rows: Vec::new(),
-                })
-            }
-            ProfileDialog::WhoAreYou { rows } => {
-                let (head, list) = (self.f15.as_ref()?, self.list.as_ref()?);
-                let lh = list.line_spacing() + 2;
-                let n = rows.min(WHO_ROWS_MAX) as i32;
-                let list_y = top + head.line_spacing() + 10;
-                let h = list_y + n * lh + 4 + 8 + 13 + BTN_H + bottom;
-                let inner = PROFILE_W - left - right;
+                let h = NEW_USER_H;
                 Some(DialogGeom {
                     pos: ((W as i32 - PROFILE_W) / 2, (H as i32 - h) / 2),
                     size: (PROFILE_W, h),
                     buttons: two_button_rects(PROFILE_W, h).to_vec(),
+                    // The edit widget (48, h - 110, w - 96, 24) with
+                    // IMAGE_EDITBOX drawn 8 / 4 px outside it.
+                    edit: Some((48 - 8, h - 110 - 4, PROFILE_W - 96 + 16, 24 + 8)),
+                    rows: Vec::new(),
+                })
+            }
+            ProfileDialog::WhoAreYou { rows } => {
+                let h = WHO_H;
+                let n = rows.min(WHO_ROWS_MAX) as i32;
+                let (lx, ly, lw, _) = WHO_LIST;
+                let [ok, cancel] = two_button_rects(PROFILE_W, h);
+                let up = |r: Rect| (r.0, r.1 - BTN_H, r.2, r.3);
+                Some(DialogGeom {
+                    pos: WHO_POS,
+                    size: (PROFILE_W, h),
+                    buttons: vec![ok, cancel, up(ok), up(cancel)],
                     edit: None,
                     rows: (0..n)
-                        .map(|i| (left + 2, list_y + 2 + i * lh, inner - 4, lh))
+                        .map(|i| (lx + 1, ly + 4 + i * WHO_ROW_H, lw - 2, WHO_ROW_H))
                         .collect(),
                 })
             }
@@ -550,20 +570,21 @@ impl MenuArt {
         if let Some(b) = img.get("IMAGE_EDITBOX") {
             out.draw_image_box(b, e);
         }
-        let f = self.f12.as_ref()?;
+        let f = self.list.as_ref()?;
         let t = text.as_bytes();
-        let x = e.0 + 8;
-        let base = e.1 + (e.3 + f.ascent()) / 2 - 2;
-        f.draw(&mut out, t, x, base, [255; 3]);
+        // FONT_LIDDIE12, placed to match the original's frames.
+        let (x, base) = (e.0 + 12, e.1 + 22);
+        f.draw(&mut out, t, x, base, EDIT_INK);
         // The caret after the text.
         fill(
             &mut out,
             (x + f.width(t) + 1, base - f.ascent() + 2, 2, f.ascent()),
-            [255; 3],
+            EDIT_INK,
         );
+        // NEW USER's OK / CANCEL labels are white (seen in the original).
         for (k, (r, label)) in g.buttons.iter().zip(["OK", "CANCEL"]).enumerate() {
             let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
-            self.button(img, &mut out, *r, label, s)?;
+            self.button_ink(img, &mut out, *r, label, s, [255; 3])?;
         }
         Some(out)
     }
@@ -573,33 +594,36 @@ impl MenuArt {
         img: &GameImages,
         g: &DialogGeom,
         rows: &[String],
-        selected: usize,
+        (selected, over): (usize, Option<usize>),
         hot: Option<(usize, Btn)>,
     ) -> Option<Rgba> {
         let (w, h) = g.size;
         let mut out = self.panel(img, w, h, "WHO ARE YOU?", "")?;
         let f = self.list.as_ref()?;
-        let (first, last) = (g.rows.first()?, g.rows.last()?);
-        let frame = (
-            first.0 - 2,
-            first.1 - 2,
-            first.2 + 4,
-            last.1 + last.3 - first.1 + 4,
-        );
-        fill(&mut out, frame, [0, 0, 0]);
+        let (lx, ly, lw, lh) = WHO_LIST;
+        fill(&mut out, WHO_LIST, [0, 0, 0]);
+        fill(&mut out, (lx + 1, ly + 1, lw - 2, lh - 2), [53, 43, 29]);
         for (i, (r, name)) in g.rows.iter().zip(rows).enumerate() {
-            let colour = if i == selected {
-                fill(&mut out, *r, [255, 255, 100]);
-                [0, 0, 0]
-            } else {
+            // The selection is a red bar; the row under the mouse is
+            // white, the rest yellow (seen in the original).
+            if i == selected {
+                fill(&mut out, *r, [188, 22, 22]);
+            }
+            let colour = if over == Some(i) {
                 [255, 255, 255]
+            } else {
+                [255, 225, 73]
             };
-            let base = r.1 + (r.3 + f.ascent()) / 2 - 1;
-            f.draw(&mut out, name.as_bytes(), r.0 + 4, base, colour);
+            let t = name.as_bytes();
+            let x = r.0 + (r.2 - f.width(t)) / 2;
+            f.draw(&mut out, t, x, r.1 + WHO_BASELINE, colour);
         }
-        for (k, (r, label)) in g.buttons.iter().zip(["OK", "CANCEL"]).enumerate() {
+        // Rename and Delete have white labels (seen in the original).
+        let labels = ["OK", "CANCEL", "Rename", "Delete"];
+        for (k, (r, label)) in g.buttons.iter().zip(labels).enumerate() {
             let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
-            self.button(img, &mut out, *r, label, s)?;
+            let ink = if k < 2 { [255, 255, 100] } else { [255; 3] };
+            self.button_ink(img, &mut out, *r, label, s, ink)?;
         }
         Some(out)
     }
@@ -677,6 +701,18 @@ impl MenuArt {
         label: &str,
         state: Btn,
     ) -> Option<()> {
+        self.button_ink(img, out, r, label, state, [255, 255, 100])
+    }
+
+    fn button_ink(
+        &self,
+        img: &GameImages,
+        out: &mut Rgba,
+        r: Rect,
+        label: &str,
+        state: Btn,
+        ink: [u8; 3],
+    ) -> Option<()> {
         let f12 = self.f12.as_ref()?;
         let b = img.get("IMAGE_DIALOGBUTTON")?;
         let cel = match state {
@@ -686,7 +722,7 @@ impl MenuArt {
         };
         out.draw_image_box(&b.crop(cel * b.width / 3, 0, b.width / 3, b.height), r);
         let (lx, ly) = label_origin(f12, label.as_bytes(), r);
-        f12.draw(out, label.as_bytes(), lx, ly, [255, 255, 100]);
+        f12.draw(out, label.as_bytes(), lx, ly, ink);
         Some(())
     }
 

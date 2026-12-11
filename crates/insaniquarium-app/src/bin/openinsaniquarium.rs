@@ -587,8 +587,8 @@ fn mouse(
             if released {
                 input = match g.button_at((x, y)) {
                     Some(0) => Some(UserInput::Ok),
-                    Some(_) => Some(UserInput::Cancel),
-                    None => input,
+                    Some(1) => Some(UserInput::Cancel),
+                    _ => input,
                 };
             }
             sim.user_inputs.extend(input);
@@ -939,6 +939,13 @@ fn menu_layers(
                     Dialog::WhoAreYou { selected } => Layer::WhoAreYou {
                         rows: sim.profiles.rows(),
                         selected: *selected,
+                        over: top
+                            .then(|| {
+                                let g =
+                                    menus.profile_geom(img, profile_dialog(d, &sim.profiles))?;
+                                g.row_at(c?)
+                            })
+                            .flatten(),
                         hot,
                     },
                 });

@@ -152,8 +152,8 @@ fn renders_profile_dialogs() {
         (
             "newuser",
             Layer::NewUser {
-                text: "Ann".into(),
-                hot: Some((0, Btn::Over)),
+                text: "JOEY".into(),
+                hot: None,
             },
         ),
         (
@@ -168,6 +168,7 @@ fn renders_profile_dialogs() {
             Layer::WhoAreYou {
                 rows: rows.clone(),
                 selected: 1,
+                over: Some(0),
                 hot: None,
             },
         ),
@@ -200,4 +201,94 @@ fn renders_profile_dialogs() {
     let ok = g.screen(g.buttons[0]);
     assert_eq!(g.button_at((ok.0 + 5, ok.1 + 5)), Some(0));
     assert!(art.link_rect().is_some());
+}
+
+/// The profile dialogs against the original's screenshots
+/// (`traces/frames/profiles_01/`, taken 2026-12-11; local and gitignored):
+/// every opaque pixel of each dialog layer, at its screen position, within
+/// the frame-diff tolerance. The list rows hold JOEY (and ANN), as in the
+/// screenshots. Skips without data or screenshots.
+#[test]
+fn profile_dialogs_match_original() {
+    use insaniquarium_app::framediff::{PIXEL_TOLERANCE, load_png};
+    use insaniquarium_app::menus::{Btn, Layer, MenuArt};
+    use insaniquarium_app::saves::{CREATE_ROW, Notice};
+    let Some(data) = test_data_dir() else { return };
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../traces/frames/profiles_01");
+    if !dir.join("01_who.png").exists() {
+        return;
+    }
+    let src = std::fs::read_to_string(data.join("properties/resources.xml")).unwrap();
+    let manifest = Manifest::parse(&src).unwrap();
+    let images = GameImages::load(&data, &manifest).unwrap();
+    let mut art = MenuArt::load(&data);
+    let rows = |names: &[&str]| -> Vec<String> {
+        std::iter::once(CREATE_ROW)
+            .chain(names.iter().copied())
+            .map(str::to_owned)
+            .collect()
+    };
+    let who = |names: &[&str], selected, over| Layer::WhoAreYou {
+        rows: rows(names),
+        selected,
+        over: Some(over),
+        hot: None,
+    };
+    // (screenshot, layer, rect relative to the layer to skip): 07_typed
+    // skips the caret, which blinks and is off in that frame, and allows
+    // one pixel: an edge pixel of the J blends at ~62 % ink in ours and
+    // ~43 % in the original.
+    let cases = [
+        ("01_who.png", who(&["JOEY"], 1, 0), None),
+        ("12_who2_sel.png", who(&["ANN", "JOEY"], 2, 2), None),
+        (
+            "03_newuser.png",
+            Layer::NewUser {
+                text: String::new(),
+                hot: None,
+            },
+            Some((40, 95, 40, 32)),
+        ),
+        (
+            "07_typed.png",
+            Layer::NewUser {
+                text: "JOEY".into(),
+                hot: None,
+            },
+            Some((90, 95, 6, 32)),
+        ),
+        (
+            "08_conflict.png",
+            Layer::Notice {
+                notice: Notice::NameConflict,
+                hot: Btn::Up,
+            },
+            None,
+        ),
+    ];
+    for (png, layer, skip) in &cases {
+        let orig = load_png(&dir.join(png)).unwrap();
+        let (img, (x0, y0)) = art.layer(&images, layer).expect(png);
+        let mut bad = 0;
+        for y in 0..img.height as i32 {
+            for x in 0..img.width as i32 {
+                if skip.is_some_and(|(sx, sy, sw, sh)| {
+                    (sx..sx + sw).contains(&x) && (sy..sy + sh).contains(&y)
+                }) {
+                    continue;
+                }
+                let a = img.pixels[(y as u32 * img.width + x as u32) as usize];
+                if a[3] != 255 {
+                    continue;
+                }
+                let b = orig.pixels[((y + y0) as u32 * orig.width + (x + x0) as u32) as usize];
+                if (0..3).any(|k| (i32::from(a[k]) - i32::from(b[k])).abs() > PIXEL_TOLERANCE) {
+                    bad += 1;
+                }
+            }
+        }
+        let allowed = usize::from(*png == "07_typed.png");
+        assert!(bad <= allowed, "{png}: {bad} pixels differ");
+    }
 }
