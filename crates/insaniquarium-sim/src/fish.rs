@@ -1140,12 +1140,12 @@ impl Fish {
         true
     }
 
-    /// Find prey (slot 85 @ `0x004ea3f0`): the nearest alive Larva.
+    /// Find prey (slot 85 @ `0x004ea3f0`): the nearest uncaught Larva.
     fn find_larva(&self, larvae: &[Larva]) -> Option<usize> {
         let mut best = 100_000_000;
         let mut found = None;
         for (i, l) in larvae.iter().enumerate() {
-            if l.dead {
+            if l.caught {
                 continue;
             }
             let dx = (f64::from(l.widget_x + 40) - (self.x + 40.0)) as i32;
@@ -1212,13 +1212,13 @@ impl Fish {
         }
     }
 
-    /// Bite check (slot 86 @ `0x004ea590`): eat the first alive Larva
+    /// Bite check (slot 86 @ `0x004ea590`): eat the first uncaught Larva
     /// whose box the Gekko's mouth is in. See beetlemuncher.md#bite-check.
     fn bite_larva(&mut self, w: &mut World<'_>) {
         let cx = self.x + 40.0;
         let cy = self.y + 45.0;
         for (i, l) in w.larvae.iter().enumerate() {
-            if l.dead {
+            if l.caught {
                 continue;
             }
             let (lx, ly) = (f64::from(l.widget_x), f64::from(l.widget_y));

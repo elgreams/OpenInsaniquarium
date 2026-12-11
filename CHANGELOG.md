@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Tank-specific backdrops and masks for tanks 2 and 3.
 - Beetlemunchers face the way they swim and show their turning and eating frames, as in the original.
 - Larvae now wriggle through their ten animation frames instead of showing a still picture.
+- Larvae rise out of the tank, and once they're above the lower part of the tank you can click them: they fly up to the money counter and pay $150. A Larva nobody catches or eats leaves at the top.
 - **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch screen, the bonus screen, a bonus purchase, and LEAVE), in `openinsaniquarium/userdata/` in your config folder. The main menu welcomes you by name; the first start asks for a name (NEW USER), and "If this is not you, click here." switches players or makes a new one (WHO ARE YOU?).
 - **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
 - **Instructions and Help:** Adventure shows the Instructions page before levels 1-1 to 1-3, and Continue starts the level. The menu's Help button and the in-game Menu → Help open the eight Help pages. Their text comes from your copy of the game.

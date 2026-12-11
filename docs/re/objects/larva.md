@@ -39,7 +39,7 @@ Compared with `GameObject` (vtable `0x00596844`, 81 slots):
 | `+0x38`, `+0x3c` | int | width, height | 72, 72 |
 | `+0x55` | byte | widget mouse-visible | 0 (invisible at spawn) |
 | `+0x7c` | byte | mouse-interaction flag | 0 |
-| `+0x88` | ptr | board pointer | set by `GameObject::GameObject` |
+| `+0x88` | ptr | app pointer (`[+0x88]+0x730` = Board, `+0x87c` = game mode) | set by `GameObject::GameObject` |
 | `+0x8c` | int | type | **`0x1d`** (29) |
 | `+0x158` | double | **x** | spawn x |
 | `+0x160` | double | **y** | spawn y |
@@ -105,28 +105,24 @@ Called from the Guppycruncher's Larva drop timer (`guppycruncher.md#larva-drop-t
 
 Entered when the player clicks the Larva (see **Mouse-down** below). The Larva drifts toward the upper-right corner and off-screen.
 
-4. **x toward 550.0** (constant at `0x00598f78`):
-   - If `x < 550`: `x = x + (550 - x) / 7.0` (lerp, converges from the left).
-   - If `x > 550`: `x = x - (550 - x) / 7.0 = x + (x - 550) / 7.0` (accelerates rightward past 550).
-   - If `x == 550`: no change.
-5. **y toward 30.0** (constant at `0x005966b0`) via `y = y + 7.0 / (30.0 - y)`:
-   - When `y > 30`: step is negative (moves up toward 30), magnitude grows near 30.
-   - When `y < 30`: step is positive (moves down), so this only applies momentarily after overshooting past 30.
-   - When `y == 30`: no change.
-6. If `widget_y < 40` (0x28): **remove** via `0x004d9570`, then:
-   - Increment `[board->+0x730]+0x4a8` by 1 (Larva-caught counter).
-   - Add money: **$150** in normal play, **$7** in Virtual Tank. The amount is returned by `0x004d7e60` (checks `board+0x87c == 5` for VT). Money is added via `0x0053c1e0`.
-   - Return.
-7. If `widget_y >= 40`: fall through to **post-update**.
+4. **x eases toward 550.0** (`0x00598f78`, divisor 7.0 at `0x00596750`): if `x < 550`, `x = x + (550 − x) / 7`; if `x > 550`, `x = x − (x − 550) / 7`; equal, no change. Both branches are `x += (550 − x) / 7`.
+5. **y eases toward 30.0** (`0x005966b0`) the same way: `y = y + (30 − y) / 7` below 30, `y = y − (y − 30) / 7` above.
+6. If **`widget_y`** `+0x34` `< 40` (0x28): **remove** via `0x004d9570`, then:
+   - Increment `[+0x88]+0x730]+0x4a8` by 1 (Larva-caught counter on the board).
+   - Add money: **$150** normally, **$7** in the Virtual Tank. The amount is returned by `0x004d7e60`: `([+0x88]+0x87c != 5) ? 150 : 7`, i.e. the game mode `app+0x87c` (`+0x88` is the app). Money goes through `0x0053c1e0` (`coin.md#collecting`: `+0x3f0` capped at 9,999,999, plus the earnings total `+0x460`).
+   - Return (no widget sync, no animation step).
+7. Otherwise fall through to **post-update**.
 
-`static`.
+The widget test reads `+0x34`, which the previous tick's post-update set, not this tick's new y. So the Larva banks on the update after its synced widget y first drops below 40.
+
+`static`. An earlier version of this section had `y = y + 7 / (30 − y)` and "x accelerates past 550". The disassembly (`0x004f2a38..0x004f2a84`: `(y − 30) / 7` subtracted, and the mirrored form below 30) says both axes ease by a seventh; the decompiler's `dVar5` there is the 7.0 loaded before the branch.
 
 ### Post-update (both states)
 
 8. **Widget position**: truncate x and y to ints, call slot 41 (widget SetPosition).
 9. **Animation**: `+0x170 = (+0x170 + 1) % 10` (via `0x004d7e80`).
 
-**Implementation status:** the sim (`Larva::anim_counter`, `Larva::update`) has only step 9 so far, run after the carnivores and before the Beetlemunchers; the app draws `Larva::cel()`. A Larva dropped this tick by a Guppycruncher updates in the same tick (the original also updates objects on their creation tick, `board.md#update-order`), so its first drawn cel is 1. Ordering among types does not matter here: the step has no RNG and reads nothing else. Rising, the clamp, removal and the caught state are still TODO. `static` (no capture compares the counter).
+**Implementation status:** the sim implements every step (`Larva::update`, returning keep / escaped / banked; the board removes the Larva and, when banked, bumps `Board::larvae_caught` and adds $150). It runs after the carnivores and before the Beetlemunchers; the app draws `Larva::cel()`. A Larva dropped this tick by a Guppycruncher updates in the same tick (the original also updates objects on their creation tick, `board.md#update-order`), so its first drawn cel is 1. The sim has no Virtual Tank yet, so it always banks $150. `static`: no capture compares Larva fields, and no recording of the original shows a Larva being clicked.
 
 `static` (Update bytecode at `0x004f2930` fully decoded; constants 320.0, 64.0, 530.0, 550.0, 30.0, 7.0 all read from the PE `.rdata` section at their referenced addresses; the rise-speed 1.0 from `+0x168`, removal threshold at y < 64.0, x clamp at 530.0, caught-state formulas, and the $150/$7 money path all verified).
 
@@ -134,11 +130,17 @@ Entered when the player clicks the Larva (see **Mouse-down** below). The Larva d
 
 The Larva starts mouse-invisible (`+0x55 = 0`). Once it rises above y 320 (the auto-reveal check in Update), it becomes clickable.
 
-On click (arg3 >= 0):
+On click (arg3 >= 0, a left click):
 1. Set `+0x174 = 1` (caught flag): triggers the caught-state branch in the next Update.
-2. Play sound: sample **`0x12c`** (300), gap 3 (via `0x005383d0`).
+2. Play the coin "points" sound through `0x005383d0`, the same helper a silver or gold coin uses (`coin.md#collecting`): if sample **`0x12c`** (300) is off its 3-tick cooldown (`0x005381f0(300, 3)`), **1 app draw** `r & 3` picks the variant.
 
-`static` (mouse-down bytecode at `0x004d7ed0` decoded; `+0x174 = 1` write and `0x005383d0` call verified).
+A right click (negative count) forwards `(wx + mx, wy + my)` to the board's right-click `0x0053bfb0`.
+
+Nothing clears `+0x55` after the catch, so a caught Larva still takes clicks: another click sets the flag again and replays the sound (one more draw if off cooldown). The alien-wave helper `0x00539ad0` sets `+0x55` on guppies, breeders and some pets only, not on Larvae, so Larvae stay clickable during an attack, and a click on one is not a shot (only coins re-dispatch to the board).
+
+Our sim (`Board::click_larva`) checks Larvae after shop, pets, pearls and coins (all in front), skips the point if a Breeder covers it (Breeders are in front), and checks them before potions and guppies (behind). With aliens present it checks them after the coins and before the shot.
+
+`static` (mouse-down at `0x004d7ed0` and `0x005383d0` read in Ghidra; the z-order from `board.md#rebuildzorder`).
 
 ## Remove (slot 75 @ `0x004ec5f0`)
 
@@ -180,7 +182,7 @@ Serialises, in order:
 ## Interactions
 
 - **Beetlemuncher**: chases and eats Larvae. The Beetlemuncher's FindPrey (slot 85, `beetlemuncher.md#find-prey`) iterates `board+0xc8` and only targets Larvae with `+0x174 == 0` (not caught). On a bite, the Larva is removed (slot 75). No money is awarded for a Beetlemuncher eating a Larva; the reward comes from the Beetlemuncher's coin drop.
-- **Player clicks**: set `+0x174 = 1` (caught), worth $150 on removal.
+- **Player clicks**: set `+0x174 = 1` (caught), worth $150 on removal. A caught Larva is no longer prey (the bite check `0x004ea590` also skips `+0x174 != 0`).
 - **Shrapnel**: bombs iterate `board+0xc8` but the Larva has no die function, so Shrapnel likely does not affect Larvae. `static`.
 - **Aliens**: Larvae are not prey (type `0x1d` is not in the 5-10 range for `NearestPrey`).
 
@@ -191,9 +193,10 @@ Serialises, in order:
 | When | Stream | Draws |
 |---|---|---|
 | Spawn (AddBeetle) | app | 1 phantom draw (ctor), result discarded |
-| Rising, caught, click, remove | - | none |
+| Click (mouse-down) | app | 1 draw `r & 3` if sample `0x12c` is off cooldown (coin sound) |
+| Rising, caught flight, remove | - | none |
 
-The Larva consumes exactly **1 app draw** on its creation tick and **none** thereafter. This is important for replay fidelity: adding or removing a Larva shifts the RNG by exactly 1.
+The Larva itself consumes **1 app draw** on its creation tick and **none** in its updates. Each click on it can cost one more draw through the coin sound.
 
 `static`.
 

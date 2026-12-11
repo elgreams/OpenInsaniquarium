@@ -899,9 +899,12 @@ pub fn larva_from_raw(b: &[u8]) -> insaniquarium_sim::larva::Larva {
     let mut l = insaniquarium_sim::larva::Larva::new(rd_i32(b, 0x30), rd_i32(b, 0x34));
     l.x = rd_f64(b, 0x158);
     l.y = rd_f64(b, 0x160);
-    if b.len() >= 0x175 {
+    l.clickable = b[0x55] != 0;
+    l.rise_speed = rd_f64(b, 0x168);
+    if b.len() >= 0x176 {
         l.anim_counter = rd_i32(b, 0x170);
-        l.dead = b[0x174] != 0;
+        l.caught = b[0x174] != 0;
+        l.no_reveal = b[0x175] != 0;
     }
     l
 }

@@ -9,6 +9,7 @@ use crate::alien::{Alien, AlienOut, DeadAlien, Shot, Warp};
 use crate::coin::{Coin, CoinStep};
 use crate::fish::{DeadFish, Fish, FishEnv, World};
 use crate::food::{Food, FoodStep};
+use crate::larva::{Larva, LarvaStep};
 use crate::message::{
     self, HINT_BATTLE_TIP, HINT_DANGER, HINT_FOURTEEN, HINT_NEW_BREED, HINTS, Message,
 };
@@ -227,8 +228,10 @@ pub struct Board {
     pub next_missile_id: u32,
     /// `board+0xc4`: Guppycrunchers (`Sexy::Grubber`, guppycruncher.md).
     pub guppycrunchers: Vec<crate::guppycruncher::Guppycruncher>,
-    /// `board+0xc8`: Larvæ/Beetles (`Sexy::Beetle`, type `0x1d`).
-    pub larvae: Vec<crate::larva::Larva>,
+    /// `board+0xc8`: Larvæ (`Sexy::Larva`, type `0x1d`).
+    pub larvae: Vec<Larva>,
+    /// `app+0x4a8`: Larvae caught by clicking (larva.md#caught-state).
+    pub larvae_caught: i32,
     /// `board+0xcc`: Beetlemunchers (`Sexy::Gekko`, beetlemuncher.md).
     pub beetlemunchers: Vec<Fish>,
     /// `board+0xd4`: Ultravores (`Sexy::Ultra`, ultravore.md).
@@ -383,6 +386,7 @@ impl Board {
             missiles: Vec::new(),
             guppycrunchers: Vec::new(),
             larvae: Vec::new(),
+            larvae_caught: 0,
             beetlemunchers: Vec::new(),
             ultravores: Vec::new(),
             breeders: Vec::new(),
@@ -903,6 +907,11 @@ impl Board {
                 }
                 return ClickResult::CoinCollected;
             }
+            // The alien wave doesn't make Larvae mouse-invisible
+            // (`0x00539ad0` skips `+0xc8`), and their mouse-down is no shot.
+            if self.click_larva(x, y) {
+                return ClickResult::CoinCollected;
+            }
             return self.shoot(x, y);
         }
         // Pearls are the front-most widgets (pet-niko.md#the-pearl).
@@ -933,6 +942,16 @@ impl Board {
                 let kind = c.kind;
                 self.play_collect_sound(kind);
             }
+            return ClickResult::CoinCollected;
+        }
+        // Larvae (`+0xc8`) are in front of food and guppies and behind the
+        // breeders (board.md#rebuildzorder): a breeder over the point takes
+        // the click below.
+        let on_breeder = self
+            .breeders
+            .iter()
+            .any(|b| (0..80).contains(&(x - b.widget_x)) && (0..80).contains(&(y - b.widget_y)));
+        if !on_breeder && self.click_larva(x, y) {
             return ClickResult::CoinCollected;
         }
         // A potion (food kind 2) is mouse-visible: in front of the board,
@@ -994,6 +1013,20 @@ impl Board {
             self.money -= self.food_price;
         }
         self.add_food_delay(x - 10, y - 10, 0)
+    }
+
+    /// Larva mouse-down (slot 54 @ `0x004d7ed0`, larva.md#mouse-down): the
+    /// front-most clickable Larva under the point is caught and plays the
+    /// coin sound (`0x005383d0`: one draw if sample 0x12c is off its
+    /// 3-tick cooldown). A caught Larva stays clickable; clicking it again
+    /// replays the sound.
+    fn click_larva(&mut self, x: i32, y: i32) -> bool {
+        let Some(i) = self.larvae.iter().rposition(|l| l.hit(x, y)) else {
+            return false;
+        };
+        self.larvae[i].catch();
+        self.play_collect_sound(1);
+        true
     }
 
     /// `Fish` mouse-down (slot 55 @ `0x004e4c10`, food.md#clicking-on-a-
@@ -1376,7 +1409,7 @@ impl Board {
             if let Some((lx, ly)) = out.drop_larva {
                 // Larva ctor: 1 phantom app draw (larva.md#spawn).
                 self.rng.next_u31();
-                self.larvae.push(crate::larva::Larva::new(lx, ly));
+                self.larvae.push(Larva::new(lx, ly));
             }
             if out.died {
                 let mut g = self.guppycrunchers.remove(i);
@@ -4113,10 +4146,22 @@ impl Board {
             self.guppies[i].dead = true;
             self.guppies[i].eaten = true;
         }
-        // Larvae (`+0xc8`) after carnivores, before Beetlemunchers. Only the
-        // animation step so far (larva.md#post-update-both-states); no RNG.
-        for l in &mut self.larvae {
-            l.update();
+        // Larvae (`+0xc8`) after carnivores, before Beetlemunchers
+        // (larva.md#per-tick-update); no RNG.
+        let mut i = 0;
+        while i < self.larvae.len() {
+            match self.larvae[i].update() {
+                LarvaStep::Keep => i += 1,
+                LarvaStep::Escaped => {
+                    self.larvae.remove(i);
+                }
+                LarvaStep::Banked => {
+                    self.larvae.remove(i);
+                    self.larvae_caught += 1;
+                    // `0x0053c1e0`, normal-game path (no Virtual Tank yet).
+                    self.money = (self.money + Larva::catch_value(false)).min(9_999_999);
+                }
+            }
         }
         // Beetlemunchers (`+0xcc`) after Larvae. They read the Larva
         // list for prey (beetlemuncher.md#per-tick-update).
@@ -4159,10 +4204,13 @@ impl Board {
             #[allow(clippy::drop_non_drop)]
             drop(beetle_world);
             // Mark eaten Larvæ.
-            for i in larvae_eaten {
-                self.larvae[i].dead = true;
+            // Indices ascend (one per Gekko, each the first match in list
+            // order); remove from the back so earlier ones stay valid.
+            larvae_eaten.sort_unstable();
+            larvae_eaten.dedup();
+            for i in larvae_eaten.into_iter().rev() {
+                self.larvae.remove(i);
             }
-            self.larvae.retain(|l| !l.dead);
         }
         // Dead beetlemunchers leave a kind-7 corpse (beetlemuncher.md#death).
         self.beetlemunchers.retain(|f| !f.dead);
@@ -4709,6 +4757,50 @@ mod tests {
         b.tutorial = true;
         b.add_random_guppy();
         b
+    }
+
+    #[test]
+    fn clicked_larva_banks_150_and_counts() {
+        let mut b = tank();
+        b.larvae.push(Larva::new(200, 330));
+        // Not clickable until it rises above y 320: the click drops food.
+        b.step(&[Input::Click { x: 230, y: 350 }]);
+        assert!(!b.larvae[0].caught);
+        while !b.larvae[0].clickable {
+            b.step(&[]);
+        }
+        let (lx, ly) = (b.larvae[0].widget_x, b.larvae[0].widget_y);
+        let before = b.rng.clone();
+        b.step(&[Input::Click {
+            x: lx + 30,
+            y: ly + 30,
+        }]);
+        assert!(b.larvae[0].caught);
+        // The coin sound drew once (sample 0x12c was off cooldown).
+        assert_ne!(b.rng, before);
+        let money = b.money;
+        for _ in 0..100 {
+            b.step(&[]);
+            if b.larvae.is_empty() {
+                break;
+            }
+        }
+        assert!(b.larvae.is_empty());
+        assert_eq!(b.larvae_caught, 1);
+        assert_eq!(b.money, money + 150);
+    }
+
+    #[test]
+    fn unclicked_larva_leaves_at_the_top() {
+        let mut b = tank();
+        b.larvae.push(Larva::new(600, 100));
+        b.step(&[]);
+        assert_eq!(b.larvae[0].x, 530.0);
+        for _ in 0..40 {
+            b.step(&[]);
+        }
+        assert!(b.larvae.is_empty());
+        assert_eq!(b.larvae_caught, 0);
     }
 
     /// A 5-1 board (boss.md#2).
