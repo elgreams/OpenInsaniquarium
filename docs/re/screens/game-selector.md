@@ -52,7 +52,7 @@ The blink and tail timers draw from the **app MTRand stream** (`app+0x7b0`): at 
 
 `GameSelector::ButtonDepress` (`0x0051f160`). `static`:
 
-- **1 Adventure:** game mode 0 (`app+0x87c`), `0x0054b360`, then `0x00552380(1, 1)` = start Adventure at the profile's level. Tank 1 levels 1–3 open the **Instructions** help screen first (`0x0054c220(1)`); its Continue starts the level. `confirmed`: the Instructions screen came up on 1-1 (`04_instructions.png`, `12_after_adv.png`).
+- **1 Adventure:** game mode 0 (`app+0x87c`), `0x0054b360`, then `0x00552380(1, 1)` = start Adventure at the profile's level. Tank 1 levels 1–3 open the **Instructions** help screen first (`0x0054c220(1)`); its Continue starts the level. `confirmed`: the Instructions screen came up on 1-1 (`04_instructions.png`, `12_after_adv.png`), on 1-2 and 1-3 (HelpScreen pointer `app+0x834` set before the board in `tank1-2_demo_01`, `tank1-3_eat_01`), and not on 1-4 (`tank1-4_full_01`/`_02`).
 - **2 Virtual Tank, 8 Time Trial, 9 Challenge:** other modes. Time Trial needs a tank completed (`profile+0x1c ≥ 2` or beaten) and Challenge needs the game beaten; otherwise a "Not Yet!" dialog (id `0x0e`, button "OK").
 - **3 Options:** the Options dialog (`0x0054c620(1)`, `screens/options-dialog.md`).
 - **4 Quit:** dialog `0x0b` "Quit" / "Stop the insanity?" with two buttons, QUIT and CANCEL. `confirmed` (`21_quit_confirm.png`). QUIT closes the game.

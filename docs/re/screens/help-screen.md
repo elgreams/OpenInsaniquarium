@@ -24,7 +24,7 @@ Notation: `app` = WinFishApp. One tick is one widget `Update` (`framework/timing
 `0x0054af10` closes it: it removes the widget and clears `app+0x834`.
 
 Callers:
-- Adventure on tank 1 levels 1–3 opens it with `instructions = true` (`game-selector.md#buttons`). `confirmed`: Instructions came up on 1-1 (`04_instructions.png`), and not on tank 2+ (`dynamic-analysis.md`).
+- Adventure on tank 1 levels 1–3 opens it with `instructions = true` (`game-selector.md#buttons`). `confirmed`: Instructions came up on 1-1 (`04_instructions.png`). The captures' HelpScreen pointer (`app+0x834`, `pres.screens` "help") is set before the board on 1-2 (`tank1-2_demo_01`, 422 ticks) and 1-3 (`tank1-3_eat_01`), and never on 1-4 (`tank1-4_full_01`/`_02`: selector, then the board) or tank 2+ (`dynamic-analysis.md`). The extra "hasn't completed the game" condition is `static`.
 - The main menu's Help button (id 7) and the in-game menu's Help open it with `instructions = false` (`static`).
 
 ## Widgets
