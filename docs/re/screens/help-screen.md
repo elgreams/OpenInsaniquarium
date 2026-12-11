@@ -129,7 +129,7 @@ Then four rows (`0x0051bd10`).
 - Row rect `0x0051ae40(i)` = (10, 160 + 65·i, 620, 50). Icon rect `0x0051ae70(i, inset)` = (22, rowy + inset, 75, 50 − 2·inset); rows use inset 4, giving (22, 164 + 65·i, 75, 42). Icon centre: cx = 22 + 75/2 = 59, cy = 164 + 65·i + 21.
 - The frame step (`0x00523c80`, pages 1–7) draws the block: the union of the four row rects grown by half the 14 px gap (7) = (10, 153, 620, 259), black at alpha 30, outlined `0x88aaaa`; separators `FillRect(10, y, 620, 1)` at y 217, 282, 347 (row i's bottom + 7).
 - `0x0051bd10(g, i, line1, line2)`: fills the icon rect black at alpha `0x60` and outlines it `0x316584`. It then draws the row number `i + 1` ("%d", `CONTINUUMBOLD14OUTLINE` then `CONTINUUMBOLD14` in `0xffff88`, via `0x00500bf0`) at **x = −100**, y = rowy + 35: off screen. That is why no number shows on any page (answers the old open question). Then the two lines in `FONT_JUNGLEFEVER10OUTLINE` at (120, rowy + 20) and (120, rowy + 35) (baselines).
-- Row text colour `0x005184e0(y)`: t = (counter + y) % 200, folded (t > 100 → 200 − t); colour = HSL(0x9f, 0x77, 180 + t·70/100) on the 0..255 scale. A slow lilac shimmer that runs down the page; the measured (214, 221, 240) is one phase of it.
+- Row text colour `0x005184e0(y)`: t = (counter + y) % 200, folded (t > 100 → 200 − t); colour = HSL(0x9f, 0x77, 180 + t·70/100) on the 0..255 scale. A slow lilac shimmer that runs down the page; the measured (214, 221, 240) is one phase of it. `confirmed`: with the counter at 73, 156, 11, 59, 113, 172, 21 and 73 for `help_01/p1`–`p8`, every page's row colours match (test `help_pages_match_original`).
 - Intro lines `0x0051be90(g, l1, l2)`: `JUNGLEFEVER10OUTLINE`, `0xffffaa`, word-wrapped in rect (10, 110, 620, 0), the second at y + 15.
 - The title (y 60) and "Page %d of 8" (y 80) are both `CONTINUUMBOLD14` white over `CONTINUUMBOLD14OUTLINE` (`0x00500bf0`), centred at x 320.
 
@@ -141,12 +141,12 @@ As measured on `p1.png` (`confirmed`):
 
 | Row | Icon | Text |
 |---|---|---|
-| 1 | `HUNGRYSWIM`, cel `(c / 3) % 10` | "Fish turn green when hungry!  Click on the tank to drop food." / "Well fed fish grow larger, but unfed fish may starve!" |
-| 2 | `MONEY`, cel `(c / 2) % 10` | "Fish will drop coins for you.  Click on the coins to earn" / "money!  Bigger fish will drop more valuable coins." |
-| 3 | `HELPALIEN`, bobbing on sin/cos of the counter | "Aliens will attack your fish!  Click on them to shoot.  Clicking" / "on the right side of the alien will make it move left, and so on." |
-| 4 | `EGGPIECES` | "Click buttons at the top to buy new upgrades.  Buy 3 Egg" / "Pieces to finish the level and earn a new pet!" |
+| 1 | `HUNGRYSWIM`, cel `(c / 3) % 10`, at (cx − 40, cy − 40) | "Fish turn green when hungry!  Click on the tank to drop food." / "Well fed fish grow larger, but unfed fish may starve!" |
+| 2 | `MONEY` col `(c / 2) % 10`, **row 1** (the silver coin), at (cx − 36, cy − 36) | "Fish will drop coins for you.  Click on the coins to earn" / "money!  Bigger fish will drop more valuable coins." |
+| 3 | `HELPALIEN`, centred, bobbing (`0x00521660`): x + 2.0·cos(2c°), y + 3.0·sin(4c°), f32 then truncated (constants `0x5c3cc8` = 2.0, `0x5965a0` = 3.0; the cos is `0x005667f0`, and the sign of the x term is read off an `FSUBRP`, so `guess`) | "Aliens will attack your fish!  Click on them to shoot.  Clicking" / "on the right side of the alien will make it move left, and so on." |
+| 4 | `EGGPIECES` cel `(c / 9) % 3` at (cx − 23, cy − 18) | "Click buttons at the top to buy new upgrades.  Buy 3 Egg" / "Pieces to finish the level and earn a new pet!" |
 
-The icons in `p1.png`: a yellow guppy, a silver coin, the orange alien, the whole egg (`confirmed`).
+Icon positions `static` (Ghidra). The icons in `p1.png`: a yellow guppy, a silver coin, the orange alien, the whole egg (`confirmed`); the app's page 1 matches `p1.png` with 2.2 % of pixels differing (test `help_pages_match_original`; the rest is the wave line and bubbles, see Deviations).
 
 ## Pages 2–8
 
@@ -215,13 +215,15 @@ Page 6, VIRTUAL TANK FISH (`0x00522e40`). The three-layer fish here use colours 
 
 Page 7, CONFIGURING VIRTUAL TANK (`0x00523600`): row 0 `TROPHYBUTTONS` cel 3 centred +3 y; row 1 cel 4 centred; row 2 cel 5 centred; row 3 `HELPSCREENSAVER` (`0x5e8a1c`) centred +2 y.
 
-**Page 8 draw** (`0x005239d0`, `static`): no block and no icon squares. 11 entries from y 150, 25 px apart; an entry with an empty role moves y up by 7 first. The role goes through `0x005181a0(g, str, 20, y, 100)`: `CONTINUUMBOLD14` over its outline font at x 20, coloured HSL(0x28, 200, 180 + t·70/100) with t = (c + 100) % 200 folded. The names are `JUNGLEFEVER10OUTLINE` in the row-text colour `0x005184e0(y)` at (300, y). When the app flag `0x00489a20` (3D acceleration) is on, each line is drawn through a wobble transform, x offset 3·sin(2y° + 3c°) (`0x00436bd0`/`0x00436c70`). The measured x 24 for the roles is the outline font's left bearing on x 20 (`guess`).
+**Page 8 draw** (`0x005239d0`, `static`): no block and no icon squares. 11 entries from y 150, 25 px apart; an entry with an empty role moves y up by 7 first. The role goes through `0x005181a0` (thiscall; Ghidra shows the arguments shifted, the call is (str, x 20, y) with y also the shimmer input): `CONTINUUMBOLD14` over its outline font (the outline drawn black) at x 20, coloured HSL(0x28, 200, 180 + t·70/100) with t = (c + y) % 200 folded, the gold shimmer of page 4. The names are `JUNGLEFEVER10OUTLINE` in the row-text colour `0x005184e0(y)` at (300, y). When the app flag `0x00489a20` (3D acceleration) is on, each line is drawn through a wobble transform (`0x00436bd0`/`0x00436c70`), a **y** offset of 3·sin(2y° + 3c°). The measured x 24 for the roles is the outline font's left bearing on x 20 (`guess`).
+
+`confirmed` by `help_01/p8.png`: with c = 73, the role tops it predicts (y, the 25 px step, the −7 before the role-less entry and the y wobble) fit the measured tops within ≈ 4 px in total over the ten roles, which a flat 25 px step or an x wobble does not; the role colours match gold(c + y). The app draws page 8 this way (test `help_pages_match_original`, 3.8 % of pixels differ).
 
 **Page 8, Credits** (`confirmed`): no block, no icon squares. Two columns, ten rows: the role in a larger yellow font (≈ (176, 172, 111) at the glyph centre; larger than the row text), left edge x 24; the names in the lilac small-caps row font, left edge x 300. Role glyph tops at y ≈ 137, 160, 183, 209, 237, 264, 289, 313, 335, 359 (≈ 24–28 px apart, not even). Roles: Game Design, Producer, Programming, Technical Assistance, Art, Character Design, Music, PopCap Framework, Biz Dev, QA. The QA names take two lines (second at y ≈ 382). The names themselves are read from the exe, not repeated here.
 
 ## Resources
 
-`static`. Images: `SCREENBACK`, `SCREENTITLE`, `SCREENTITLEHOLE`, `MAINBUTTON`, `FISHBOX`, `HORZCREASE`, `VERTCREASE`, `BOLT`, `FOOD`, `SMALLSWIM`, `SMALLTURN`, `SMALLEAT`, `SYLV`, `EGGPIECES`, `HUNGRYSWIM`, `MONEY`, `HELPALIEN`, `CURSOR_POINTER`. Fonts: `CONTINUUMBOLD14` (`0x5e8b04`), `CONTINUUMBOLD14OUTLINE` (`0x5e8d1c`), `JUNGLEFEVER10OUTLINE`, `JUNGLEFEVER17OUTLINE`.
+`static`. Images: `SCREENBACK`, `SCREENTITLE`, `SCREENTITLEHOLE`, `MAINBUTTON`, `FISHBOX`, `HORZCREASE`, `VERTCREASE`, `BOLT`, `FOOD`, `SMALLSWIM`, `SMALLTURN`, `SMALLEAT`, `SYLV`, `EGGPIECES`, `HUNGRYSWIM`, `MONEY`, `HELPALIEN`, `CURSOR_POINTER`; pages 2–7 add `LASERUPGRADES`, `SCL_ITCHY`, `SCL_STINKY`, `HELPPETCHOOSE`, `TROPHYBUTTONS`, `HELPSHELL`, `SIMSWIM1..3`, `SIMEAT1..3`, `BALLS`, `SMALLDIE`, `HELPSCREENSAVER`. Fonts: `CONTINUUMBOLD14` (`0x5e8b04`), `CONTINUUMBOLD14OUTLINE` (`0x5e8d1c`), `CONTINUUMBOLD12` (`0x5e8ce4`, page 4), `JUNGLEFEVER10OUTLINE`, `JUNGLEFEVER17OUTLINE`.
 
 ## Deviations
 
@@ -229,13 +231,13 @@ What our build (`insaniquarium-sim/src/screens.rs`, `insaniquarium-app/src/scree
 
 - **No BubbleMgr.** The bubbles and their global-RNG draws (the 500-update pre-warm, then one per tick) are not modelled. The Instructions screen keeps the level's two streams as they were when Adventure was pressed, and the level starts from them. A trace that spans the menu → Instructions → 1-1 would see the original's global stream shifted. Our level traces are seeded at the level start, so they aren't affected.
 - **The text is read from the user's exe** at the addresses this spec cites, which works on the reference build. With a different exe we draw our own shorter wording. None of the game's text is in our repo.
-- **Pages 1–8 don't match the original's frames yet** (known from `help_01`): our app draws a big translucent box at (5, 40, 630, 385), a row number in `0xffff88`, each row as its own `0x316584` box and white row text, and pages 2–7 without icons; page 8 is a centred one-column list. The original draws none of the numbers or the big box; see Page 1 and Pages 2–8 for the measured layout.
-- **Page 1, row 4's icon:** we draw the whole egg, cel 2 of the 3-cel `EGGPIECES` strip (`guess`).
-- **The alien's bob on page 1:** the amplitude (3 px) and speed are ours (`guess`).
+- **Pages 1–8 are built from the draws above** and match `help_01` (test `help_pages_match_original`, 0.9–3.8 % of pixels differ per page). What is still missing: the wavy decoration line under the heading (`0x00500d40`, not read) and the bubbles. We always apply page 8's wobble, as if 3D acceleration is on (the screenshots show it).
+- **Page 2, row 2's pellet phases** follow the decompiled `guess` (see the table).
 - Our app opens Help from the main menu's Help button and from the in-game Options' Help, and opens Instructions before tank 1 levels 1–3 (`game-selector.md#buttons`).
 
 ## Open questions
 
-- Page 8's wobble axis: the transform helpers `0x00436bd0`/`0x00436c70` were not read closely; x vs y offset is a `guess`.
+- The wavy decoration line under the heading (`0x00500d40`).
+- The sign of the alien's x bob on page 1.
 - Where the menu Help and in-game Help callers are (to cite them).
 - Whether the Instructions screen's 500-update pre-warm shows up in a 1-1 trace (it should shift the RNG before the level starts).

@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **The ending** after the boss fight, and the story pages, are in the engine but can't be reached in play yet (the preview stops at 3-5, and the story pages need Challenge or Virtual Tank).
 - The profile dialogs (NEW USER, WHO ARE YOU? with its Rename and Delete buttons, the name notices) and the menu's welcome bubble now look and sit exactly as in the original. An empty name gets "Enter Your Name", as in the original. Progress is now also saved on Back to Main Menu before a level has started, on the bonus screen's Menu, and on Quit, as the original does.
 - WHO ARE YOU?'s **Rename** and **Delete** buttons work: Rename opens RENAME USER with the name filled in, Delete asks "Are You Sure?" and removes the player and their saved progress.
+- The eight Help pages now look as in the original: one framed block with an animated icon in each row's square, the shimmering row text, the game-mode words on page 4, and the two-column, gently waving credits on page 8.
 - **Import from the original:** on the first start, profiles, progress and high scores are imported from the original's `userdata/` folder (or the folder given with `--import`). The original's files are left untouched.
 
 ## [0.1.0] - 2026-10-29

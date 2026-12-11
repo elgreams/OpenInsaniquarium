@@ -88,3 +88,60 @@ fn renders_the_screens() {
     game.screen = Screen::PreviewEnd;
     assert!(screens::frame(&game, None, false, &mut art, &images, &sheets).is_none());
 }
+
+/// Help pages 1–8 against the original's screenshots
+/// (`traces/frames/help_01/p<N>.png`, `help-screen.md`). Bubbles, the
+/// shimmering text phase and the animated icons differ frame to frame, so
+/// the bubble/text areas are compared region by region with a budget, and
+/// the frame, squares and buttons must match. Skips without the frames.
+#[test]
+fn help_pages_match_original() {
+    use insaniquarium_app::framediff;
+    let Some(data) = test_data_dir() else { return };
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../traces/frames/help_01");
+    if !dir.join("p1.png").exists() {
+        eprintln!("skip: no help_01 frames");
+        return;
+    }
+    let src = std::fs::read_to_string(data.join("properties/resources.xml")).unwrap();
+    let manifest = Manifest::parse(&src).unwrap();
+    let images = GameImages::load(&data, &manifest).unwrap();
+    let sheets = scene::sheets(&images, &manifest);
+    let mut art = ScreenArt::load(&data);
+    let mut game = Game::title(Profile::default());
+    let mut help = HelpScreen::help(None);
+    let mut worst = Vec::new();
+    // The counter phase (mod 200) each screenshot's row-text shimmer fits
+    // (`help-screen.md#page-1-the-basics`); page 8's fits the wobble.
+    let phase = [73, 156, 11, 59, 113, 172, 21, 73];
+    for page in 1..=8 {
+        help.counter = phase[page - 1];
+        game.screen = Screen::Help(Box::new(help.clone()));
+        let frame = screens::frame(&game, None, false, &mut art, &images, &sheets).unwrap();
+        let ours = render(&frame, &sheets);
+        let orig = framediff::load_png(&dir.join(format!("p{page}.png"))).unwrap();
+        let report = framediff::compare(&ours, &orig, |_, _| false);
+        eprintln!("p{page}: {}", report.summary());
+        if std::env::var_os("RENDER_OUT").is_some() {
+            let out = format!(
+                "{}/../../target/help-p{page}-sheet.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            framediff::save_png(
+                &framediff::sheet(&ours, &orig, &report),
+                std::path::Path::new(&out),
+            )
+            .unwrap();
+        }
+        worst.push((page, report.bad));
+        help.next();
+    }
+    // Bubbles and the text shimmer's phase leave a few percent.
+    for (page, bad) in worst {
+        assert!(
+            bad < 0.05,
+            "help page {page}: {:.1}% pixels differ",
+            bad * 100.0
+        );
+    }
+}

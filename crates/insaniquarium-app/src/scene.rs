@@ -150,6 +150,17 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_ANGIE",
     "IMAGE_BREEDER",
     "IMAGE_ULTRA",
+    // Help pages 2–7's row icons (`help-screen.md#pages-28`).
+    "IMAGE_SIMSWIM1",
+    "IMAGE_SIMSWIM2",
+    "IMAGE_SIMSWIM3",
+    "IMAGE_SIMEAT1",
+    "IMAGE_SIMEAT2",
+    "IMAGE_SIMEAT3",
+    "IMAGE_TROPHYBUTTONS",
+    "IMAGE_HELPSHELL",
+    "IMAGE_HELPPETCHOOSE",
+    "IMAGE_HELPSCREENSAVER",
 ];
 
 /// A sheet cels are cut from: the image, one cel's size and the grid
@@ -201,6 +212,12 @@ pub fn sheets(images: &GameImages, manifest: &Manifest) -> Sheets {
                 | "IMAGE_SMALLDIE"
                 | "IMAGE_FOOD"
                 | "IMAGE_MONEY"
+                | "IMAGE_SIMSWIM1"
+                | "IMAGE_SIMSWIM2"
+                | "IMAGE_SIMSWIM3"
+                | "IMAGE_SIMEAT1"
+                | "IMAGE_SIMEAT2"
+                | "IMAGE_SIMEAT3"
         );
         // Sheets whose grid the manifest omits: 17 warp frames, 20 smoke,
         // 10 explosion, 5 chomp.

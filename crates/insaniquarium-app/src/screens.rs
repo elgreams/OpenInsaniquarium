@@ -193,19 +193,20 @@ const PAGES_OWN: [&str; 7] = [
     "Virtual Tank can be set up as your screensaver.",
 ];
 
-/// Help page 8: role, names. The binary stores them in reverse; the
-/// pairing is ours (`guess`).
-const CREDITS: [(u32, &[u32]); 10] = [
-    (0x5a46e8, &[0x5a46f4]),
-    (0x5a46dc, &[0x5a46bc]),
-    (0x5a46b0, &[0x5a4688]),
-    (0x5a4670, &[0x5a4660]),
-    (0x5a465c, &[0x5a4640]),
-    (0x5a462c, &[0x5a46f4]),
-    (0x5a4624, &[0x5a4608]),
-    (0x5a45f4, &[0x5a45d8]),
-    (0x5a45d0, &[0x5a45c4]),
-    (0x5a45c0, &[0x5a45a4, 0x5a4588]),
+/// Help page 8's 11 entries, role and names, in `0x005239d0`'s order.
+/// The last has no role: QA's second line of names.
+const CREDITS: [(u32, u32); 11] = [
+    (0x5a46e8, 0x5a46f4),
+    (0x5a46dc, 0x5a46bc),
+    (0x5a46b0, 0x5a4688),
+    (0x5a4670, 0x5a4660),
+    (0x5a465c, 0x5a4640),
+    (0x5a462c, 0x5a46f4),
+    (0x5a4624, 0x5a4608),
+    (0x5a45f4, 0x5a45d8),
+    (0x5a45d0, 0x5a45c4),
+    (0x5a45c0, 0x5a45a4),
+    (0, 0x5a4588),
 ];
 
 /// Pages 1–8 (`help-screen.md#draw-frame`).
@@ -333,6 +334,7 @@ pub struct ScreenArt {
     f17: Option<ImageFont>,
     c14: Option<ImageFont>,
     c14_outline: Option<ImageFont>,
+    c12: Option<ImageFont>,
     text: Option<ExeText>,
     images: HashMap<&'static str, Arc<Rgba>>,
     layers: HashMap<String, Arc<Rgba>>,
@@ -365,6 +367,7 @@ impl ScreenArt {
             f17: f("data/JungleFever17outline.txt"),
             c14: f("data/ContinuumBold14.txt"),
             c14_outline: f("data/ContinuumBold14outback.txt"),
+            c12: f("data/ContinuumBold12.txt"),
             text: ExeText::load(data),
             images: HashMap::new(),
             layers: HashMap::new(),
@@ -389,7 +392,8 @@ impl ScreenArt {
         Some(i)
     }
 
-    /// A white text image (font 0 = JF10, 1 = JF17, 2 = CB14) placed with
+    /// A white text image (font 0 = JF10, 1 = JF17, 2 = CB14, 3 = CB12,
+    /// 4 = CB14's outline) placed with
     /// its baseline at `y`, centred on `cx` (`None`: left edge at `x`).
     fn label(
         &mut self,
@@ -403,6 +407,8 @@ impl ScreenArt {
         let f = match font {
             0 => self.f10.as_ref(),
             1 => self.f17.as_ref(),
+            3 => self.c12.as_ref(),
+            4 => self.c14_outline.as_ref(),
             _ => self.c14.as_ref(),
         }?;
         let w = f.width(text.as_bytes());
@@ -700,51 +706,282 @@ fn help(
     match h.page {
         0 => instructions_demos(c, art, img, f),
         1 => {
-            // Row icons (`help-screen.md#page-1-the-basics`), centred in
-            // (22, y, 75, 50).
-            let row_y = |i: i32| 160 + 65 * i;
+            // Row icons (`help-screen.md#page-1-the-basics`, `0x00521660`);
+            // the icon centre is (59, 185 + 65i).
             f.cels.push(Cel::new(
                 "IMAGE_HUNGRYSWIM",
                 (c / 3) % 10,
                 0,
-                19,
-                row_y(0) - 15,
+                59 - 40,
+                185 - 40,
                 1.0,
             ));
             f.cels.push(Cel::new(
                 "IMAGE_MONEY",
                 (c / 2) % 10,
-                0,
-                23,
-                row_y(1) - 11,
+                1,
+                59 - 36,
+                250 - 36,
                 1.0,
             ));
-            // Bobbing: the amplitude and speed are ours (`guess`).
-            let t = c as f32 / 10.0;
+            // The alien bobs: x + 2·cos(2c°), y + 3·sin(4c°), centred in the
+            // icon square (f32 then truncated, as the original).
             if let Some(a) = art.image(img, "IMAGE_HELPALIEN") {
+                let rad = |d: i32| d as f32 * std::f32::consts::PI / 180.0;
+                let xb = (75 - a.width as i32) / 2 + 22;
+                let yb = (42 - a.height as i32) / 2 + 294;
                 f.texts.push(Text {
-                    x: 42.0 + 3.0 * t.sin(),
-                    y: (row_y(2) + 8) as f32 + 3.0 * t.cos(),
+                    x: (xb as f32 + 2.0 * rad(2 * c).cos()) as i32 as f32,
+                    y: (yb as f32 + 3.0 * rad(4 * c).sin()) as i32 as f32,
                     image: a,
                     z: 1.0,
                     colour: [255; 3],
                 });
             }
-            // EGGPIECES is a 3-cel strip; which cel the row shows wasn't
-            // read. We show the whole egg (`guess`).
-            if let Some(sh) = sheets.get("IMAGE_EGGPIECES") {
-                let (w, eh) = (sh.cel.0 as i32, sh.cel.1 as i32);
+            f.cels.push(Cel::new(
+                "IMAGE_EGGPIECES",
+                (c / 9) % 3,
+                0,
+                59 - 23,
+                380 - 18,
+                1.0,
+            ));
+            help_rows(h.page, c, art, f);
+        }
+        2..=7 => {
+            help_icons(h.page, c, sheets, f);
+            help_rows(h.page, c, art, f);
+        }
+        8 => help_credits(c, art, f),
+        _ => {}
+    }
+}
+
+/// `t = (c + y) % 200` folded at 100, as the Help text colours use it.
+fn shimmer(v: i32) -> i32 {
+    let t = v.rem_euclid(200);
+    if t > 100 { 200 - t } else { t }
+}
+
+/// The row text's colour `0x005184e0(y)` (`help-screen.md#page-1-the-basics`).
+fn row_colour(c: i32, y: i32) -> [u8; 3] {
+    hsl(0x9f, 0x77, (180 + shimmer(c + y) * 70 / 100) as u8)
+}
+
+/// The gold of page 4's words and page 8's roles (`0x00518120`, `0x005181a0`).
+fn gold(t: i32) -> [u8; 3] {
+    hsl(0x28, 200, (180 + shimmer(t) * 70 / 100) as u8)
+}
+
+/// Rows' two text lines (`0x0051bd10`): JF10OUTLINE at (120, row y + 20 / + 35)
+/// in the shimmering row colour. The row number goes to x −100, off screen,
+/// so it isn't drawn.
+fn help_rows(page: i32, c: i32, art: &mut ScreenArt, f: &mut Frame) {
+    if art.text.is_none() {
+        return;
+    }
+    let (_, rows) = PAGES[(page - 1) as usize];
+    for (i, row) in rows.iter().enumerate() {
+        for (k, &v) in row.iter().enumerate() {
+            let y = 160 + 65 * i as i32 + 20 + 15 * k as i32;
+            let s = art.s(v);
+            if let Some(mut t) = art.label(0, &s, 120, y, false, 1.0) {
+                t.colour = row_colour(c, y);
+                f.texts.push(t);
+            }
+        }
+    }
+    if page == 4 {
+        // The mode names in the icon squares, CONTINUUMBOLD12, centred.
+        let words: [(&str, i32, i32); 5] = [
+            ("Adventure", 0, 30),
+            ("Time Trial", 1, 30),
+            ("Challenge", 2, 30),
+            ("Virtual", 3, 18),
+            ("Tank", 3, 37),
+        ];
+        for (w, i, dy) in words {
+            let y = 164 + 65 * i + dy;
+            if let Some(mut t) = art.label(3, w, 22 + 75 / 2, y, true, 1.0) {
+                t.colour = gold(c + y);
+                f.texts.push(t);
+            }
+        }
+    }
+}
+
+/// Pages 2–7's icons (`help-screen.md#pages-28`, `static`).
+fn help_icons(page: i32, c: i32, sheets: &Sheets, f: &mut Frame) {
+    let cxy = |i: i32| (59, 185 + 65 * i);
+    let iy = |i: i32| 164 + 65 * i;
+    // Centred in the icon square, +`dy`.
+    let centred = |f: &mut Frame, sheet: &'static str, col: i32, i: i32, dy: i32| {
+        if let Some(sh) = sheets.get(sheet) {
+            let (w, h) = (sh.cel.0 as i32, sh.cel.1 as i32);
+            f.cels.push(Cel::new(
+                sheet,
+                col,
+                0,
+                22 + (75 - w) / 2,
+                iy(i) + (42 - h) / 2 + dy,
+                1.0,
+            ));
+        }
+    };
+    // A Virtual Tank fish: layer 1 normal, layers 2 and 3 additive and
+    // colourised, at (20, iy − 19).
+    let sim_fish = |f: &mut Frame, sheets: [&'static str; 3], col, row, i, tints: [[u8; 3]; 2]| {
+        let (x, y) = (20, iy(i) - 19);
+        f.cels.push(Cel::new(sheets[0], col, row, x, y, 1.0));
+        for (s, t) in sheets[1..].iter().zip(tints) {
+            f.cels
+                .push(Cel::new(s, col, row, x, y, 1.0).additive().tint(t));
+        }
+    };
+    const SWIM: [&str; 3] = ["IMAGE_SIMSWIM1", "IMAGE_SIMSWIM2", "IMAGE_SIMSWIM3"];
+    const EAT: [&str; 3] = ["IMAGE_SIMEAT1", "IMAGE_SIMEAT2", "IMAGE_SIMEAT3"];
+    match page {
+        2 => {
+            let (x0, y0) = cxy(0);
+            f.cels.push(Cel::new(
+                "IMAGE_SMALLSWIM",
+                (c / 3) % 10,
+                0,
+                x0 - 40,
+                y0 - 40,
+                1.0,
+            ));
+            // Pellets bob 3 px on a sine, 5° per tick (f32 as the original).
+            let deg = (c * 5) as f32 * std::f32::consts::PI / 180.0;
+            let bob = |a: f32| (3.0 * a.sin()) as i32;
+            let (x, y) = cxy(1);
+            let phases = [deg, deg + 30.017_454, deg + 60.034_91];
+            let cols = [(c / 3) % 10, (c / 4) % 10, (c / 3) % 10];
+            for k in 0..3 {
                 f.cels.push(Cel::new(
-                    "IMAGE_EGGPIECES",
-                    2,
-                    0,
-                    60 - w / 2,
-                    row_y(3) + 25 - eh / 2,
+                    "IMAGE_FOOD",
+                    cols[k],
+                    k as i32,
+                    x - 40 + 20 * k as i32,
+                    y - 20 + bob(phases[k]),
                     1.0,
                 ));
             }
+            let (x, y) = cxy(2);
+            let psi = deg + 60.0;
+            let phases = [psi, psi + 0.087_266, 2.0 * psi + 0.087_266];
+            let cols = [(c / 3) % 10, (c / 4 + 3) % 10, (c / 3 + 6) % 10];
+            for k in 0..3 {
+                f.cels.push(Cel::new(
+                    "IMAGE_FOOD",
+                    cols[k],
+                    0,
+                    x - 40 + 20 * k as i32,
+                    y - 20 + bob(phases[k]),
+                    1.0,
+                ));
+            }
+            let (x, y) = cxy(3);
+            f.cels.push(Cel::new(
+                "IMAGE_LASERUPGRADES",
+                (c / 9) % 3,
+                0,
+                x - 23,
+                y - 18,
+                1.0,
+            ));
+        }
+        3 => {
+            let (x, y) = cxy(0);
+            f.cels
+                .push(Cel::new("IMAGE_EGGPIECES", 2, 0, x - 23, y - 18, 1.0));
+            for (i, s) in [(1, "IMAGE_SCL_ITCHY"), (2, "IMAGE_SCL_STINKY")] {
+                let (x, y) = cxy(i);
+                f.cels
+                    .push(Cel::new(s, (c / 4) % 10, 0, x - 30, y - 30, 1.0));
+            }
+            centred(f, "IMAGE_HELPPETCHOOSE", 0, 3, 2);
+        }
+        5 => {
+            centred(f, "IMAGE_TROPHYBUTTONS", 2, 0, 0);
+            centred(f, "IMAGE_HELPSHELL", 0, 1, 0);
+            sim_fish(
+                f,
+                SWIM,
+                (c / 2) % 10,
+                0,
+                2,
+                [[50, 100, 200], [255, 245, 65]],
+            );
+            f.cels
+                .push(Cel::new("IMAGE_BALLS", (c / 4) % 10, 0, 34, iy(3) - 4, 1.0));
+        }
+        6 => {
+            let tints = [[35, 85, 130], [180, 245, 180]];
+            let phase = (c / 2) % 27;
+            if phase < 10 {
+                sim_fish(f, EAT, phase, 0, 0, tints);
+            } else {
+                sim_fish(f, SWIM, (phase + 3) % 10, 0, 0, tints);
+            }
+            sim_fish(f, SWIM, (c / 2) % 10, 1, 1, tints);
+            centred(f, "IMAGE_TROPHYBUTTONS", 1, 2, 2);
+            f.cels
+                .push(Cel::new("IMAGE_SMALLDIE", 9, 0, 20, iy(3) - 19, 1.0));
+        }
+        7 => {
+            centred(f, "IMAGE_TROPHYBUTTONS", 3, 0, 3);
+            centred(f, "IMAGE_TROPHYBUTTONS", 4, 1, 0);
+            centred(f, "IMAGE_TROPHYBUTTONS", 5, 2, 0);
+            centred(f, "IMAGE_HELPSCREENSAVER", 0, 3, 2);
         }
         _ => {}
+    }
+}
+
+/// Page 8, the credits (`0x005239d0`): 11 entries from y 150, 25 px apart
+/// (7 less before the entry with no role). Roles in CONTINUUMBOLD14 over its
+/// outline at x 20, gold; names in the row font and colour at x 300. With
+/// 3D acceleration on, each line wobbles 3·sin(2y° + 3c°) px in y; the
+/// screenshots show it, so we always draw it.
+fn help_credits(c: i32, art: &mut ScreenArt, f: &mut Frame) {
+    if art.text.is_none() {
+        if let Some(t) = art.label(
+            0,
+            "Credits are read from the game's exe.",
+            320,
+            140,
+            true,
+            1.0,
+        ) {
+            f.texts.push(t);
+        }
+        return;
+    }
+    let mut y = 150;
+    for (role, name) in CREDITS {
+        let wob = ((2 * y + 3 * c) as f32 * std::f32::consts::PI / 180.0).sin();
+        if role == 0 {
+            y -= 7;
+        }
+        let ly = y + (3.0 * wob) as i32;
+        if role != 0 {
+            let s = art.s(role);
+            if let Some(mut t) = art.label(4, &s, 20, ly, false, 1.0) {
+                t.colour = [0; 3];
+                f.texts.push(t);
+            }
+            if let Some(mut t) = art.label(2, &s, 20, ly, false, 1.1) {
+                t.colour = gold(c + y);
+                f.texts.push(t);
+            }
+        }
+        let s = art.s(name);
+        if let Some(mut t) = art.label(0, &s, 300, ly, false, 1.0) {
+            t.colour = row_colour(c, y);
+            f.texts.push(t);
+        }
+        y += 25;
     }
 }
 
@@ -830,25 +1067,17 @@ fn help_layer(
             let [r, g, b] = hsl(0x97, 0x8a, v);
             fill(&mut out, (0, row * 4, WIDTH as i32, 4), [r, g, b, 255]);
         }
-        if h.page != 8 {
-            // The box's rect is ours (`guess`).
-            fill(&mut out, (5, 40, 630, 385), [0, 0, 0, 30]);
-            outline(&mut out, (5, 40, 630, 385), [0x88, 0xaa, 0xaa]);
-        }
-        help_page(&mut out, h.page, art, f10, c14);
+        help_page(&mut out, h.page, art, f10);
         let title = PAGE_TITLES[(h.page - 1) as usize];
         if let Some(o) = &art.c14_outline {
             centred(&mut out, o, title, 320, 60, [0; 3]);
         }
         centred(&mut out, c14, title, 320, 60, [255; 3]);
-        centred(
-            &mut out,
-            f10,
-            &format!("Page {} of 8", h.page),
-            320,
-            80,
-            [255; 3],
-        );
+        let page = format!("Page {} of 8", h.page);
+        if let Some(o) = &art.c14_outline {
+            centred(&mut out, o, &page, 320, 80, [0; 3]);
+        }
+        centred(&mut out, c14, &page, 320, 80, [255; 3]);
     }
     let title = img.get("IMAGE_SCREENTITLE")?;
     out.draw_image_box(title, (20, 0, 600, title.height as i32));
@@ -863,7 +1092,16 @@ fn help_layer(
     } else {
         "Insaniquarium Help"
     };
-    centred(&mut out, f17, heading, 320, 25, [255, 200, 0]);
+    // Centred as (640 − w) / 2, one pixel left of 320 − w / 2 for odd widths
+    // (`help_01`).
+    let w = f17.width(heading.as_bytes());
+    f17.draw(
+        &mut out,
+        heading.as_bytes(),
+        (640 - w) / 2,
+        25,
+        [255, 200, 0],
+    );
     for (k, (_, label, r)) in buttons.iter().enumerate() {
         let state = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
         button(&mut out, img, f10, label, *r, state);
@@ -922,34 +1160,14 @@ fn instructions_panels(
     }
 }
 
-/// Pages 1–8. Page 1 is `static`; 2–7 use page 1's layout and 8 is a
-/// centred list (`guess`).
-fn help_page(out: &mut Rgba, page: i32, art: &ScreenArt, f10: &ImageFont, c14: &ImageFont) {
+/// The static part of pages 1–7 (`help-screen.md#page-1-the-basics`):
+/// the intro pair and the icon squares. The row text shimmers, so it is
+/// drawn per frame ([`help_rows`]); page 8 has nothing static.
+fn help_page(out: &mut Rgba, page: i32, art: &ScreenArt, f10: &ImageFont) {
     if page == 8 {
-        if art.text.is_none() {
-            centred(
-                out,
-                f10,
-                "Credits are read from the game's exe.",
-                320,
-                140,
-                [255; 3],
-            );
-            return;
-        }
-        let mut y = 110;
-        for (role, names) in CREDITS {
-            centred(out, f10, &art.s(role), 320, y, [255, 255, 136]);
-            y += 15;
-            for &n in names {
-                centred(out, f10, &art.s(n), 320, y, [255; 3]);
-                y += 15;
-            }
-            y += 9;
-        }
         return;
     }
-    let (intro, rows) = PAGES[(page - 1) as usize];
+    let (intro, _) = PAGES[(page - 1) as usize];
     if art.text.is_none() {
         centred(
             out,
@@ -966,33 +1184,23 @@ fn help_page(out: &mut Rgba, page: i32, art: &ScreenArt, f10: &ImageFont, c14: &
                 f10,
                 &art.s(v),
                 320,
-                120 + 15 * i as i32,
+                121 + 15 * i as i32,
                 [255, 255, 170],
             );
         }
     }
-    for (i, row) in rows.iter().enumerate() {
-        let y = 160 + 65 * i as i32;
-        fill(out, (10, y, 620, 50), [0, 0, 0, 0x60]);
-        outline(out, (10, y, 620, 50), [0x31, 0x65, 0x84]);
-        c14.draw(
-            out,
-            format!("{}", i + 1).as_bytes(),
-            16,
-            y + 22,
-            [255, 255, 136],
-        );
-        if art.text.is_some() {
-            for (k, &v) in row.iter().enumerate() {
-                f10.draw(
-                    out,
-                    art.s(v).as_bytes(),
-                    120,
-                    y + 20 + 15 * k as i32,
-                    [255; 3],
-                );
-            }
-        }
+    // The block: the four rows (10, 160 + 65i, 620, 50) grown by 7, black
+    // at alpha 30 with a 0x88aaaa outline, and a 1 px line between rows.
+    fill(out, (10, 153, 620, 259), [0, 0, 0, 30]);
+    // `DrawRect` covers w + 1 × h + 1 pixels: x 10..630, y 153..412.
+    outline(out, (10, 153, 621, 260), [0x88, 0xaa, 0xaa]);
+    for y in [217, 282, 347] {
+        fill(out, (10, y, 620, 1), [0x88, 0xaa, 0xaa, 255]);
+    }
+    for i in 0..4 {
+        let (x, y) = (22, 164 + 65 * i);
+        fill(out, (x, y, 75, 42), [0, 0, 0, 0x60]);
+        outline(out, (x, y, 76, 43), [0x31, 0x65, 0x84]);
     }
 }
 
@@ -1204,11 +1412,11 @@ fn ending_items(art: &ScreenArt, s: &InterludeScreen, p: &Profile) -> Vec<Item> 
     if known {
         y += LINE;
         line(&mut items, &mut y, art.s(0x5a49bc), yellow);
-        for (role, names) in CREDITS {
-            line(&mut items, &mut y, art.s(role), yellow);
-            for &n in names {
-                line(&mut items, &mut y, art.s(n), white);
+        for (role, name) in CREDITS {
+            if role != 0 {
+                line(&mut items, &mut y, art.s(role), yellow);
             }
+            line(&mut items, &mut y, art.s(name), white);
         }
         for (i, v) in ENDING_SPECIAL.into_iter().enumerate() {
             let c = if i == 0 || i == 3 { yellow } else { white };

@@ -155,7 +155,8 @@ impl ImageFont {
     pub fn render(&self, text: &[u8]) -> Rgba {
         let pad = 4;
         let w = (self.width(text) + 2 * pad).max(1) as u32;
-        let h = (self.height() + 2 * pad).max(1) as u32;
+        // Tall enough for descenders (`g`), which reach below the ascent.
+        let h = (self.height().max(self.glyph_height()) + 2 * pad).max(1) as u32;
         let mut out = Rgba::new_transparent(w, h);
         let mut pen = 0;
         let mut prev = None;
