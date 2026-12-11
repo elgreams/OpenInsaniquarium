@@ -5,7 +5,7 @@ Two screens tell the game's story:
 - **StoryScreen**: "The Story Of …", one of 33 character pages. A new page unlocks after each Challenge level ("Click for Story Time"). The Virtual Tank lets you browse the unlocked ones.
 - **InterludeScreen**: the ending after the boss (5-1). It scrolls "Congratulations!", a comment on how many pets died, the cast list and the credits.
 
-Status: per section. Everything here was read from code (`static`), except where noted. The ending coming up after the 5-1 hatch screen is `confirmed` (`dynamic-analysis.md`, recording notes for 5-1). There are no screenshots of these screens yet.
+Status: per section. Everything here was read from code (`static`), except where noted. The ending coming up after the 5-1 hatch screen is `confirmed` (`dynamic-analysis.md`, recording notes for 5-1). Screenshots of the original (2026-12-11, local and gitignored): story pages 1–3 in `traces/frames/story_01/` (s1, s2, s3, s2b) and the ending in `traces/frames/ending_01/` (`a_hatch` = the Presto hatch screen, `b_tNN` = NN seconds after its Continue). Layout claims marked `confirmed` below were measured on them by pixel.
 
 Notation: `app` = WinFishApp. `profile` = `[app+0x8b8]`. `mode` = `app+0x87c` (0 Adventure, 1 Time Trial, 4 Challenge, 5 Virtual Tank). One tick is one widget `Update` (`framework/timing.md`).
 
@@ -17,7 +17,7 @@ Notation: `app` = WinFishApp. `profile` = `[app+0x8b8]`. `mode` = `app+0x87c` (0
 
 Callers:
 - **BonusScreen** Continue (`0x0051e0e4`), in **Challenge** mode, with a board: `UnlockStoryPage(tier)`. The tier is the bonus screen's field `+0x2c` (the tank just finished; `guess`). That is the "Click for Story Time" button (`bonus-screen.md`).
-- **TankScreen** (Virtual Tank) button id 4 (`0x0051b70e`): `UnlockStoryPage(−1)`. An invalid tier unlocks nothing ([below](#page-choice)), so this just reopens the viewer.
+- **TankScreen** button id 4 (`0x0051b70e`): `UnlockStoryPage(−1)`. An invalid tier unlocks nothing ([below](#page-choice)), so this just reopens the viewer. TankScreen (ctor `0x0052cb40`, opened by `0x0054c130`) is the **Challenge** tank-select screen, not Virtual Tank: the main menu's id 9 sets mode `app+0x87c = 4` and opens it (`0x0051f38f`), and the ctor hides button 4 unless `profile+0x7c != 0` and mode is 4 (`0x0052ccf1`). `confirmed`: with story bits set, the Challenge screen shows a "Stories" button at about (318, 263) between the tank rows, and clicking it opens page 1 (`story_01/challenge_select.png`, `s1.png`). Virtual Tank (mode 5) shows no such button.
 
 ### Page choice
 
@@ -75,7 +75,7 @@ So the tier lists give each tier its five pets, its bonus pet, and two aliens.
 
 ## Story: screen
 
-`static`.
+`static`, except the layout and labels noted `confirmed` under Draw (`story_01`).
 
 Class `Sexy::StoryScreen`. Ctor `0x0052ee80`, vtable `0x005a1794`. Update `0x0051a400`, Draw `0x0052c530`, ButtonDepress `0x0052eaf0`. Size `0xa8`.
 
@@ -98,7 +98,7 @@ Class `Sexy::StoryScreen`. Ctor `0x0052ee80`, vtable `0x005a1794`. Update `0x005
 - id 0: stop all music, close (`0x0054adb0`), show the main menu.
 - id 1/2: step −1/+1.
 
-**Draw** (`0x0052c530`):
+**Draw** (`0x0052c530`). `static`, with the non-talkshow layout `confirmed` by `story_01/s1.png`–`s3.png`: the fill (25, 105, 195); black bars y 0–39 and 440–479; "The Story Of" in (215, 255, 255), glyphs y 56–84; the title in (150, 250, 250), glyphs y 96–114; the portrait centred near (320, 186) (Stinky's glyphs x 289–348, y 165–207); the body in white starting x 55, lines 27 px apart, glyph tops 285, 312, 339, 366 on page 1; bubbles drawn behind. The top bar holds "Back" (x 175–208, grey (117, 117, 117) when inactive or not hovered), "N of 33" (white, x 295–348), "Next" (x 430–464); "Back To Main Menu" is at x 474–618, y 455–463 (grey). So "%d of 33" is in the **top** bar between Back and Next, not the bottom bar, and the id-0 button is labelled "Back To Main Menu". Previous/Next are labelled "Back"/"Next".
 1. Background:
    - page 32 with the talkshow image loaded: the talkshow image at (0, 0). Then "The Story Of" in `FONT_JUNGLEFEVER17OUTLINE` (`0x5e8e40`), white, at y 80. Then the title, white, at y 110.
    - otherwise: fill with colour (25, 105, 195), draw the bubbles. Then "The Story Of", colour (215, 255, 255), at y 80. Then the title, colour (150, 250, 250), at y 110.
@@ -107,11 +107,11 @@ Class `Sexy::StoryScreen`. Ctor `0x0052ee80`, vtable `0x005a1794`. Update `0x005
    - Cyrax (`IMAGE_BOSS`) with the talkshow image: no portrait, and the text box moves down to y 330.
 3. The body text is word-wrapped in `FONT_CONTINUUMBOLD14`, white, in the box (50, 280, 540) (vslot 65).
 4. Black bars, 40 px tall, at the top and the bottom.
-5. "%d of 33" (page + 1), white, centred at x 320 on the bottom bar.
+5. "%d of 33" (page + 1), white, centred at x 320 (`static` said the bottom bar; the screenshots put it in the **top** bar, y 16–27: `confirmed`).
 
 ## Interlude: the ending
 
-`static`, except the entry after 5-1, which is `confirmed`.
+`static`, except the entry after 5-1 and the "Seen on the original" paragraph, which are `confirmed`.
 
 Class `Sexy::InterludeScreen`. Ghidra labels its ctor `0x005256e0` as `InterludeScreenOverlay`. Vtable `0x005a0de4`. Update `0x0051afd0`, Draw `0x00525a60`, ButtonDepress `0x005187d0`. An `InterludeScreenOverlay` child (vtable `0x005a0ca4`, draw `0x00518910`) covers the whole screen and takes no mouse input.
 
@@ -143,6 +143,8 @@ It is called when the profile is at **tank 5, level 2**, i.e. right after beatin
 5. While the counter < 7645: bubble emit rect (0, 200, 640, 240), `0x00504b00(1.0)`, counter + 1. After that: rect (0, 30, 640, 420), `0x00504b00(0)`, and the counter stops.
 6. On the tick listed for each cast portrait (table `0x5e9040`, 15 entries), play `SOUND_HEAL` (`0x5e8bf8`). This only happens after the first Draw has filled the table.
 7. Once `0x5e9084` is set and the counter reaches it, bubble params `(3, 3)`, else `(0, 0)`.
+
+**Seen on the original** (`confirmed`, `ending_01`; all 24 pets owned, autoplay win, number of pets lost not read): the screen is the story screen's fill (25, 105, 195) with black bars y 0–39 and 440–479 and bubbles; "Back To Main Menu" grey at x 474–618, y 455–463, as on the story screen. At t ≈ 0 s it's empty; "Congratulations!" (215, 255, 255) comes up from the bottom, the other lines are (150, 250, 250), all centred and 35 px apart. Between b_t05 and b_t10 the text moves up 188 px in 5.28 s, i.e. about 35.6 px/s (about **0.36 px per tick** at 100 Hz, not 1). By b_t40 the scroll has stopped and stays: "Thanks for playing!" / "We'll see you next game!" at glyph tops y 346 and 381, with the last cast row partly off the top bar and the Angie/Presto row in the middle (b_t40 = b_t50 = b_t60 = b_t75 apart from bubbles). The cast is shown as rows of sprites about 120 px apart, with no names visible in the frames taken (b_t30); the pets lost comment ("Many a pet gave their lives…", "Angie purposefully sat out…") was on screen at b_t20 with pet sprites below it (a yellow angelfish, a blue fish, an oyster).
 
 **Draw** (`0x00525a60`). The text scrolls up: everything is translated by an offset derived from the counter. Lines are drawn by `0x0051bf60`, which advances the line y (`+0xa8`) by the spacing.
 1. Fill with colour (25, 105, 195) and draw the bubbles.
@@ -185,16 +187,15 @@ None of this is inside a level. It only matters for a trace that spans the scree
 
 - The body texts, credits and cast names are read from the user's binary, or written in our own words. They are not copied into our repo, because they are game content.
 - **No BubbleMgrs** on either screen. Their global-RNG draws aren't made: the pre-warm, and one or two updates per tick. `UnlockStoryPage`'s random pick does draw from the global stream.
-- **The story screen can't be reached yet.** Its callers are the Challenge and Virtual Tank bonus screens, which we haven't built. `Game::open_story` is ready for them.
-- **The ending's scroll is ours** (`guess`): 1 px per tick from y 540, stopping when the last line is 200 px from the top. The cast rows are 120 px apart, with the name above the sprite and the sprite cel `counter / 2`. The dead-pet rows are 90 px apart, 110 px between portraits. The Interlude draw `0x00518910` and the scroll formula weren't read.
+- **The story screen can't be reached yet.** Its callers are the Challenge bonus screen and the Challenge tank select's Stories button, which we haven't built. `Game::open_story` is ready for them.
+- **The ending's scroll is ours** (`guess`): 1 px per tick from y 540, stopping when the last line is 200 px from the top. The cast rows are 120 px apart, with the name above the sprite and the sprite cel `counter / 2`. The dead-pet rows are 90 px apart, 110 px between portraits. The Interlude draw `0x00518910` and the scroll formula weren't read. Known wrong against `ending_01` (`confirmed`): the original scrolls about 0.36 px per tick, ends with "Thanks for playing!" at y ≈ 346 and the cast above it (so the cast comes before the thanks in screen order, or the scroll stops before the credits), and shows no cast names in the frames taken.
 - **The ending's portrait sounds** (`SOUND_HEAL` on the table's ticks) are not played.
-- **Story page layout** (`guess`): the title is two lines ("The Story Of" / the page title), the portrait is centred at (320, 190), and the body text is wrapped to 540 px from x 50, starting at y 280. There are black bars 40 px high at the top and bottom. Previous/Next sit in the top bar, "Main Menu" at the bottom right, and "%d of 33" at the bottom centre. The label of the id-0 button is not known.
+- **Story page layout**: the two-line title, the portrait at (320, 190), the body from x 50 / y 280 and the 40 px bars match `story_01` (`confirmed`). Our app differs in the buttons: it labels id 0 "Main Menu" (the original: "Back To Main Menu", grey link style), Previous (the original: "Back") and puts "%d of 33" in the bottom bar (the original: top bar, between Back and Next).
 - Our app reaches the ending only if the game goes past `last_level`. The preview build stops at 3-5, so the ending can't be reached in normal play yet.
 
 ## Open questions
 
-- Get screenshots of a story page and of the ending, to confirm colours and layout.
+- The exact scroll formula (the frames give ≈ 0.36 px/tick) and where the cast names and the credits are drawn (not seen in `ending_01`; take frames at 1 s steps between 20 s and 40 s).
 - The Interlude overlay's draw `0x00518910` and the scroll offset formula were not read.
 - What the BonusScreen's `+0x2c` tier field holds in Challenge mode.
-- The exact label of the StoryScreen's id-0 button.
 - Why the dead-pet list shifts down by one when fewer than 4 pets died (`0x00518650`). It may centre a short row.
