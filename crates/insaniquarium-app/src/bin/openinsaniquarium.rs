@@ -453,9 +453,10 @@ fn keyboard(mut keys: MessageReader<KeyboardInput>, mut sim: ResMut<Sim>) {
     }
 }
 
-fn profile_dialog(d: &Dialog, profiles: &Profiles) -> ProfileDialog {
+fn profile_dialog<'a>(d: &'a Dialog, profiles: &Profiles) -> ProfileDialog<'a> {
     match d {
-        Dialog::NewUser { .. } => ProfileDialog::NewUser,
+        Dialog::NewUser { .. } | Dialog::RenameUser { .. } => ProfileDialog::NewUser,
+        Dialog::ConfirmDelete { name, .. } => ProfileDialog::ConfirmDelete(name),
         Dialog::Notice(n) => ProfileDialog::Notice(*n),
         Dialog::WhoAreYou { .. } => ProfileDialog::WhoAreYou {
             rows: profiles.rows().len(),
@@ -591,6 +592,8 @@ fn mouse(
                 input = match g.button_at((x, y)) {
                     Some(0) => Some(UserInput::Ok),
                     Some(1) => Some(UserInput::Cancel),
+                    Some(2) => Some(UserInput::Rename),
+                    Some(3) => Some(UserInput::Delete),
                     _ => input,
                 };
             }
@@ -933,6 +936,14 @@ fn menu_layers(
                 layers.push(match d {
                     Dialog::NewUser { text } => Layer::NewUser {
                         text: text.clone(),
+                        hot,
+                    },
+                    Dialog::RenameUser { text, .. } => Layer::RenameUser {
+                        text: text.clone(),
+                        hot,
+                    },
+                    Dialog::ConfirmDelete { name, .. } => Layer::ConfirmDelete {
+                        name: name.clone(),
                         hot,
                     },
                     Dialog::Notice(n) => Layer::Notice {

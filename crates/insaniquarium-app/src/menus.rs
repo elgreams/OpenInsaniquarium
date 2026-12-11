@@ -10,7 +10,7 @@ use sexy_core::data_dir::DataDir;
 use sexy_core::image::Rgba;
 
 use crate::assets::GameImages;
-use crate::saves::Notice;
+use crate::saves::{Notice, confirm_delete_text};
 use crate::text::ImageFont;
 
 const W: u32 = 640;
@@ -112,6 +112,18 @@ pub enum Layer {
         text: String,
         hot: Option<(usize, Btn)>,
     },
+    /// RENAME USER (NEW USER's dialog with that header); hot as NEW USER.
+    RenameUser {
+        text: String,
+        hot: Option<(usize, Btn)>,
+    },
+    /// "Are You Sure?" before deleting `name`; hot = 0 YES, 1 NO. YES goes
+    /// to `Profiles::input`, which drops the entry (`Users::remove`) and
+    /// its file (`SaveDir::delete_profile`).
+    ConfirmDelete {
+        name: String,
+        hot: Option<(usize, Btn)>,
+    },
     /// A one-button notice over NEW USER.
     Notice { notice: Notice, hot: Btn },
     /// WHO ARE YOU?: the rows, the highlighted one, the one under the
@@ -176,8 +188,8 @@ pub const WHO_ROWS_MAX: usize = 8;
 pub struct DialogGeom {
     pub pos: (i32, i32),
     pub size: (i32, i32),
-    /// OK then CANCEL (one button for a notice); WHO ARE YOU? adds
-    /// Rename and Delete (2, 3), which do nothing.
+    /// OK then CANCEL (YES / NO for the delete confirmation, one button
+    /// for a notice); WHO ARE YOU? adds Rename and Delete (2, 3).
     pub buttons: Vec<Rect>,
     pub edit: Option<Rect>,
     pub rows: Vec<Rect>,
@@ -202,10 +214,15 @@ impl DialogGeom {
 
 /// Which profile dialog to lay out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProfileDialog {
+pub enum ProfileDialog<'a> {
+    /// NEW USER or RENAME USER (one layout).
     NewUser,
     Notice(Notice),
-    WhoAreYou { rows: usize },
+    /// "Are You Sure?" for the player named.
+    ConfirmDelete(&'a str),
+    WhoAreYou {
+        rows: usize,
+    },
 }
 
 /// Fonts and images for the menus, and rendered layers by state.
@@ -262,7 +279,27 @@ impl MenuArt {
             Layer::Menu { hot, who } => (self.render_menu(img, *hot, who.as_ref())?, (0, 0)),
             Layer::NewUser { text, hot } => {
                 let g = self.profile_geom(img, ProfileDialog::NewUser)?;
-                (self.render_new_user(img, &g, text, *hot)?, g.pos)
+                (
+                    self.render_new_user(img, &g, "NEW USER", text, *hot)?,
+                    g.pos,
+                )
+            }
+            Layer::RenameUser { text, hot } => {
+                let g = self.profile_geom(img, ProfileDialog::NewUser)?;
+                (
+                    self.render_new_user(img, &g, "RENAME USER", text, *hot)?,
+                    g.pos,
+                )
+            }
+            Layer::ConfirmDelete { name, hot } => {
+                let (header, body) = confirm_delete_text(name);
+                let g = self.profile_geom(img, ProfileDialog::ConfirmDelete(name))?;
+                let mut out = self.panel(img, g.size.0, g.size.1, header, &body)?;
+                for (k, (r, label)) in g.buttons.iter().zip(["YES", "NO"]).enumerate() {
+                    let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
+                    self.button(img, &mut out, *r, label, s)?;
+                }
+                (out, g.pos)
             }
             Layer::Notice { notice, hot } => {
                 let (header, body) = notice.text();
@@ -519,6 +556,18 @@ impl MenuArt {
     pub fn profile_geom(&self, img: &GameImages, d: ProfileDialog) -> Option<DialogGeom> {
         let (left, _, right, bottom) = INSETS;
         match d {
+            ProfileDialog::ConfirmDelete(name) => {
+                // A plain two-button DoDialog (`framework/dialog.md`).
+                let body = confirm_delete_text(name).1;
+                let h = self.dialog_height(img, &body, 13)?;
+                Some(DialogGeom {
+                    pos: (DIALOG_X, DIALOG_Y),
+                    size: (348, h),
+                    buttons: two_button_rects(348, h).to_vec(),
+                    edit: None,
+                    rows: Vec::new(),
+                })
+            }
             ProfileDialog::Notice(n) => {
                 // 13 px taller than a one-button dialog's formula, like the
                 // two-button case (measured: 348x183 for a 3-line body).
@@ -567,11 +616,12 @@ impl MenuArt {
         &self,
         img: &GameImages,
         g: &DialogGeom,
+        header: &str,
         text: &str,
         hot: Option<(usize, Btn)>,
     ) -> Option<Rgba> {
         let (w, h) = g.size;
-        let mut out = self.panel(img, w, h, "NEW USER", NEW_USER_BODY)?;
+        let mut out = self.panel(img, w, h, header, NEW_USER_BODY)?;
         let e = g.edit?;
         if let Some(b) = img.get("IMAGE_EDITBOX") {
             out.draw_image_box(b, e);

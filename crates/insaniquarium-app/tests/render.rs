@@ -172,6 +172,20 @@ fn renders_profile_dialogs() {
                 hot: None,
             },
         ),
+        (
+            "rename",
+            Layer::RenameUser {
+                text: "Bea".into(),
+                hot: None,
+            },
+        ),
+        (
+            "delete",
+            Layer::ConfirmDelete {
+                name: "Bea".into(),
+                hot: None,
+            },
+        ),
     ];
     for (name, l) in &layers {
         let (img, (x, y)) = art.layer(&images, l).expect(name);

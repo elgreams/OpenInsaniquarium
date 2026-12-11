@@ -67,7 +67,26 @@ pub enum Dialog {
     NewUser {
         text: String,
     },
+    /// RENAME USER: NEW USER's dialog with that header, opened with the
+    /// profile's name in the edit box (`0x0054b770`).
+    RenameUser {
+        number: i32,
+        text: String,
+    },
+    /// "Are You Sure?" before a profile is deleted (`0x0054f790`).
+    ConfirmDelete {
+        number: i32,
+        name: String,
+    },
     Notice(Notice),
+}
+
+/// The delete confirmation's header and body (`0x0054f790`).
+pub fn confirm_delete_text(name: &str) -> (&'static str, String) {
+    (
+        "Are You Sure?",
+        format!("This will permanently remove '{name}' from the player roster!"),
+    )
 }
 
 /// Input to the topmost profile dialog, or the bubble's link.
@@ -81,6 +100,9 @@ pub enum UserInput {
     Cancel,
     /// A WHO ARE YOU? row clicked.
     Row(usize),
+    /// WHO ARE YOU?'s Rename and Delete buttons.
+    Rename,
+    Delete,
 }
 
 /// Who is playing, the profile list and the menu's profile dialogs.
@@ -188,12 +210,12 @@ impl Profiles {
             (Dialog::Notice(_), UserInput::Ok | UserInput::Cancel) => {
                 self.dialogs.pop();
             }
-            (Dialog::NewUser { text }, UserInput::Char(c)) => {
+            (Dialog::NewUser { text } | Dialog::RenameUser { text, .. }, UserInput::Char(c)) => {
                 if (' '..='~').contains(&c) && text.chars().count() < NAME_MAX {
                     text.push(c);
                 }
             }
-            (Dialog::NewUser { text }, UserInput::Backspace) => {
+            (Dialog::NewUser { text } | Dialog::RenameUser { text, .. }, UserInput::Backspace) => {
                 text.pop();
             }
             (Dialog::NewUser { .. }, UserInput::Cancel) => {
@@ -247,9 +269,125 @@ impl Profiles {
             (Dialog::WhoAreYou { .. }, UserInput::Cancel) => {
                 self.dialogs.pop();
             }
+            // Rename and Delete act on the highlighted player, never on
+            // the create row (`0x00536990`).
+            (&mut Dialog::WhoAreYou { selected }, UserInput::Rename) => {
+                if let Some(e) = self.row_entry(selected) {
+                    self.dialogs.push(Dialog::RenameUser {
+                        number: e.number,
+                        text: e.name,
+                    });
+                }
+            }
+            (&mut Dialog::WhoAreYou { selected }, UserInput::Delete) => {
+                if let Some(e) = self.row_entry(selected) {
+                    self.dialogs.push(Dialog::ConfirmDelete {
+                        number: e.number,
+                        name: e.name,
+                    });
+                }
+            }
+            (Dialog::RenameUser { .. }, UserInput::Cancel) => {
+                self.dialogs.pop();
+            }
+            // `0x0054fad0`: an empty name does nothing; a name another
+            // player has gets Name Conflict; otherwise the list is saved
+            // and WHO ARE YOU? shows the new name.
+            (&mut Dialog::RenameUser { number, ref text }, UserInput::Ok) => {
+                let name = save::clean_name(text);
+                if name.is_empty() {
+                    return None;
+                }
+                if !self.users.rename(number, &name) {
+                    self.dialogs.push(Dialog::Notice(Notice::NameConflict));
+                } else {
+                    self.save_users();
+                    self.dialogs.pop();
+                    // Our list re-sorts at once; the highlight follows the
+                    // renamed row (game-selector.md#deviations).
+                    let row = self.rows().iter().position(|r| *r == name);
+                    if let (Some(Dialog::WhoAreYou { selected }), Some(row)) =
+                        (self.dialogs.last_mut(), row)
+                    {
+                        *selected = row;
+                    }
+                }
+            }
+            (Dialog::ConfirmDelete { .. }, UserInput::Cancel) => {
+                self.dialogs.pop();
+            }
+            (&mut Dialog::ConfirmDelete { number, .. }, UserInput::Ok) => {
+                self.dialogs.pop();
+                return self.delete(number);
+            }
             _ => {}
         }
         None
+    }
+}
+
+impl Profiles {
+    /// The profile on WHO ARE YOU?'s row `row`; none for the create row.
+    fn row_entry(&self, row: usize) -> Option<save::UserEntry> {
+        if row == 0 {
+            return None;
+        }
+        self.users.find(self.rows().get(row)?).cloned()
+    }
+
+    /// Delete profile `number` (YES on "Are You Sure?", `0x0054f8b0`):
+    /// its row goes and the one above it is highlighted (never the create
+    /// row). If it was the current player, the highlighted player takes
+    /// over (returned to play with); with nobody left, NEW USER opens over
+    /// WHO ARE YOU?. The list is saved.
+    fn delete(&mut self, number: i32) -> Option<Profile> {
+        let old = self.rows();
+        let row = self
+            .users
+            .entries
+            .iter()
+            .find(|e| e.number == number)
+            .and_then(|e| old.iter().position(|r| *r == e.name))?;
+        if self.current == Some(number) {
+            self.current = None;
+        }
+        self.users.remove(number);
+        if let Some(dir) = &self.dir {
+            dir.delete_profile(number);
+        }
+        let selected = row.saturating_sub(1).max(1);
+        if let Some(Dialog::WhoAreYou { selected: s }) = self.dialogs.last_mut() {
+            *s = selected;
+        }
+        let mut playing = None;
+        if self.current.is_none() {
+            // The highlighted player, else the first one whose file loads.
+            let rows = self.rows();
+            let order = rows.iter().skip(selected).chain(rows.iter().skip(1));
+            for name in order {
+                let Some(e) = self.users.find(name).cloned() else {
+                    continue;
+                };
+                if let Some(p) = self.dir.as_ref().and_then(|d| d.load_profile(e.number)) {
+                    self.current = Some(e.number);
+                    self.users.touch(e.number);
+                    playing = Some(p);
+                    break;
+                }
+            }
+            if playing.is_some() {
+                // The new current player is row 1 of our list.
+                if let Some(Dialog::WhoAreYou { selected: s }) = self.dialogs.last_mut() {
+                    *s = 1;
+                }
+            } else {
+                self.dialogs.push(Dialog::NewUser {
+                    text: String::new(),
+                });
+            }
+        }
+        self.save_users();
+        playing
     }
 }
 
@@ -477,6 +615,112 @@ mod tests {
         assert!(ps2.dialogs.is_empty());
         assert_eq!(ps2.current_name(), Some("Ann Bonny th"));
         assert_eq!(p2, Some(ann_played));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_profiles_rename_and_delete() {
+        let dir = temp("rename-delete");
+        let (mut ps, _) = Profiles::load(SaveDir { dir: dir.clone() });
+        let mut g = MtRand::new(9);
+        let blank = Profile::default();
+        let mut make = |ps: &mut Profiles, name: &str| {
+            if ps.dialogs.is_empty() {
+                ps.input(UserInput::Link, &blank, &mut g);
+                ps.input(UserInput::Row(0), &blank, &mut g);
+            }
+            for c in name.chars() {
+                ps.input(UserInput::Char(c), &blank, &mut g);
+            }
+            ps.input(UserInput::Ok, &blank, &mut g).unwrap()
+        };
+        make(&mut ps, "Ann");
+        make(&mut ps, "Bea");
+        let mut cy = make(&mut ps, "Cy");
+        cy.finish_level(1, 1);
+        assert_eq!(ps.rows(), [CREATE_ROW, "Cy", "Ann", "Bea"]);
+
+        // Rename and Delete do nothing on the create row.
+        let who = |s| Dialog::WhoAreYou { selected: s };
+        ps.dialogs = vec![who(0)];
+        ps.input(UserInput::Rename, &cy, &mut g);
+        ps.input(UserInput::Delete, &cy, &mut g);
+        assert_eq!(ps.dialogs, [who(0)]);
+
+        // Rename Ann: the box starts with her name; an empty name does
+        // nothing; Bea's name conflicts.
+        ps.dialogs = vec![who(2)];
+        ps.input(UserInput::Rename, &cy, &mut g);
+        assert_eq!(
+            ps.dialogs.last(),
+            Some(&Dialog::RenameUser {
+                number: 1,
+                text: "Ann".into()
+            })
+        );
+        for _ in 0..3 {
+            ps.input(UserInput::Backspace, &cy, &mut g);
+        }
+        ps.input(UserInput::Ok, &cy, &mut g);
+        assert!(matches!(ps.dialogs.last(), Some(Dialog::RenameUser { .. })));
+        for c in "bea".chars() {
+            ps.input(UserInput::Char(c), &cy, &mut g);
+        }
+        ps.input(UserInput::Ok, &cy, &mut g);
+        assert_eq!(
+            ps.dialogs.last(),
+            Some(&Dialog::Notice(Notice::NameConflict))
+        );
+        ps.input(UserInput::Ok, &cy, &mut g);
+        ps.input(UserInput::Char('z'), &cy, &mut g);
+        ps.input(UserInput::Ok, &cy, &mut g);
+        assert_eq!(ps.rows(), [CREATE_ROW, "Cy", "Bea", "beaz"]);
+        assert_eq!(ps.dialogs, [who(3)], "the highlight follows the name");
+        assert_eq!(ps.current_name(), Some("Cy"));
+        let disk = ps.dir.as_ref().unwrap();
+        assert_eq!(disk.load_users(), ps.users, "the list is saved");
+
+        // Delete Bea (not playing): NO keeps her, YES removes her file.
+        ps.dialogs = vec![who(2)];
+        ps.input(UserInput::Delete, &cy, &mut g);
+        assert_eq!(
+            ps.dialogs.last(),
+            Some(&Dialog::ConfirmDelete {
+                number: 2,
+                name: "Bea".into()
+            })
+        );
+        ps.input(UserInput::Cancel, &cy, &mut g);
+        assert_eq!(ps.dialogs, [who(2)]);
+        ps.input(UserInput::Delete, &cy, &mut g);
+        assert_eq!(ps.input(UserInput::Ok, &cy, &mut g), None);
+        assert_eq!(ps.rows(), [CREATE_ROW, "Cy", "beaz"]);
+        assert_eq!(ps.dialogs, [who(1)]);
+        let disk = ps.dir.as_ref().unwrap();
+        assert_eq!(disk.load_profile(2), None);
+        assert_eq!(disk.load_users(), ps.users);
+
+        // Delete Cy, who is playing: the highlighted player takes over.
+        ps.input(UserInput::Delete, &cy, &mut g);
+        // (Ann, renamed beaz, has never played: her saved profile.)
+        let beaz = ps.input(UserInput::Ok, &cy, &mut g).unwrap();
+        assert_eq!((beaz.tank, beaz.level), (1, 1));
+        assert_eq!(ps.current_name(), Some("beaz"));
+        assert_eq!(ps.rows(), [CREATE_ROW, "beaz"]);
+        assert_eq!(ps.dialogs, [who(1)]);
+        assert_eq!(ps.dir.as_ref().unwrap().load_profile(3), None);
+
+        // Delete the last one: NEW USER opens over WHO ARE YOU?.
+        ps.input(UserInput::Delete, &beaz, &mut g);
+        assert_eq!(ps.input(UserInput::Ok, &beaz, &mut g), None);
+        assert_eq!(ps.current, None);
+        assert_eq!(ps.rows(), [CREATE_ROW]);
+        assert!(matches!(
+            ps.dialogs[..],
+            [Dialog::WhoAreYou { .. }, Dialog::NewUser { .. }]
+        ));
+        let (ps2, p2) = Profiles::load(SaveDir { dir: dir.clone() });
+        assert_eq!((ps2.users.entries.len(), p2), (0, None));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

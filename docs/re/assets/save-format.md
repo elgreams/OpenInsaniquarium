@@ -201,13 +201,14 @@ The game writes `user<N>.dat` at these points. The callers of `ProfileMgr::SaveP
 - **Back to Main Menu with no level in progress** (nothing fed yet, so no Leave Game?): writes `user1.dat` and no `adv1.dat`. `confirmed`.
 - **Quit from the main menu**: writes `user1.dat`. `confirmed`.
 - **NEW USER** (creating a profile) writes only `users.dat`; no `user<N>.dat` until a later save point. Switching profile with WHO ARE YOU?'s OK writes nothing. `confirmed`. The new profile's `user<N>.dat` comes from its first save.
+- **Rename** (WHO ARE YOU? → Rename → OK) writes `users.dat`; **Delete** (→ YES) deletes the player's files and writes `users.dat` (`screens/game-selector.md#profiles`). `static`.
 - **Continue Game? → Continue** (resuming a left level) deletes `adv1.dat` and writes no profile. `confirmed`.
 
 Our engine asks for a save at the same game points (`Game::take_save_request`, `insaniquarium-sim/src/game.rs`): the hatch screen, the bonus screen, a bonus buy, the bonus screen's Menu, LEAVE, and Back to Main Menu with no level in progress. The app writes the file, and also saves on Quit from the menu. The sim side is covered by the unit test `save_requested_at_hatch_bonus_and_leave` (`confirmed` by that test). Our bonus buy has no Confirm Purchase step, so it saves on the one Buy click. Our NEW USER writes `users.txt` and the new profile's file at once, and a switch saves the old profile and `users.txt` (`save_profiles_new_user_and_switch`). The original writes only `users.dat` on NEW USER and nothing on a switch. Both are differences in when, not what: no progress is lost either way.
 
 ## Our format
 
-What OpenInsaniquarium writes (`insaniquarium-sim/src/save.rs`; the app's `saves.rs` does the files). This is our own design, not the original's, so it needs no confidence tag beyond the tests; it is described here so the importer and the format sit side by side. Tests: `save_profile_round_trips`, `save_users_round_trip_and_stamps`, `save_highscores_round_trip`, `save_dir_round_trip`, `save_profiles_new_user_and_switch`. `confirmed` by those tests.
+What OpenInsaniquarium writes (`insaniquarium-sim/src/save.rs`; the app's `saves.rs` does the files). This is our own design, not the original's, so it needs no confidence tag beyond the tests; it is described here so the importer and the format sit side by side. Tests: `save_profile_round_trips`, `save_users_round_trip_and_stamps`, `save_highscores_round_trip`, `save_dir_round_trip`, `save_profiles_new_user_and_switch`, `save_profiles_rename_and_delete`. `confirmed` by those tests.
 
 - Directory: `<config dir>/openinsaniquarium/userdata/` (`$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows): `users.txt`, `user<N>.txt`, `highscores.txt`. Each is written to a `.tmp` file and renamed over the old one, so a crash never leaves half a file.
 - Text, UTF-8, one `key value…` per line after a header `openinsaniquarium-profile 1` (or `-users`, `-highscores`). Unknown keys are skipped and missing keys keep their reset value, so saves stay readable across versions; a newer version number is refused rather than misread.

@@ -240,6 +240,28 @@ impl Users {
         self.entries.retain(|e| e.number != number);
     }
 
+    /// Rename profile `number` (`0x00512630`): a case-only change of its
+    /// own name is allowed; a name another profile has (ignoring case) is
+    /// refused. Returns whether the name changed hands.
+    pub fn rename(&mut self, number: i32, name: &str) -> bool {
+        let name = clean_name(name);
+        if name.is_empty()
+            || self
+                .entries
+                .iter()
+                .any(|e| e.number != number && e.name.eq_ignore_ascii_case(&name))
+        {
+            return false;
+        }
+        match self.entries.iter_mut().find(|e| e.number == number) {
+            Some(e) => {
+                e.name = name;
+                true
+            }
+            None => false,
+        }
+    }
+
     fn next_stamp(&self) -> i32 {
         self.entries.iter().map(|e| e.stamp).max().unwrap_or(0) + 1
     }
@@ -636,6 +658,18 @@ mod tests {
         assert_eq!(u.add("Cy\nX"), Some(3));
         let back = Users::read(&u.write()).unwrap();
         assert_eq!(back.entries[2].name, "Cy X");
+        assert!(!u.rename(3, "bob two"), "taken by another, ignoring case");
+        assert!(!u.rename(3, "   "));
+        assert!(!u.rename(9, "Nobody"));
+        assert!(u.rename(1, "ANN"), "a case-only change of its own name");
+        assert!(u.rename(3, "  Cy   Z "));
+        assert_eq!(
+            u.entries
+                .iter()
+                .map(|e| e.name.as_str())
+                .collect::<Vec<_>>(),
+            ["ANN", "Bob Two", "Cy Z"]
+        );
         u.remove(3);
         assert_eq!(u.entries.len(), 2);
         assert_eq!(u.add("Dee"), Some(3), "numbers follow the highest left");
