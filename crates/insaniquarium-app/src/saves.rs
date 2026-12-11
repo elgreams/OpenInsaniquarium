@@ -38,7 +38,6 @@ pub const CREATE_ROW: &str = "(Create a New User)";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Notice {
     EnterYourName,
-    InvalidName,
     NameConflict,
 }
 
@@ -48,10 +47,6 @@ impl Notice {
             Notice::EnterYourName => (
                 "Enter Your Name",
                 "Please enter your name to create a new user profile for storing high score data and game progress.",
-            ),
-            Notice::InvalidName => (
-                "Invalid Name",
-                "Names must be one or more letters in length",
             ),
             Notice::NameConflict => (
                 "Name Conflict",
@@ -210,8 +205,10 @@ impl Profiles {
             }
             (Dialog::NewUser { text }, UserInput::Ok) => {
                 let name = save::clean_name(text);
+                // An empty name gets "Enter Your Name", as CANCEL does
+                // (game-selector.md#profiles).
                 if name.is_empty() {
-                    self.dialogs.push(Dialog::Notice(Notice::InvalidName));
+                    self.dialogs.push(Dialog::Notice(Notice::EnterYourName));
                 } else if self.users.find(&name).is_some() {
                     self.dialogs.push(Dialog::Notice(Notice::NameConflict));
                 } else {
@@ -429,7 +426,7 @@ mod tests {
         ps.input(UserInput::Ok, &playing, &mut g);
         assert_eq!(
             ps.dialogs.last(),
-            Some(&Dialog::Notice(Notice::InvalidName))
+            Some(&Dialog::Notice(Notice::EnterYourName))
         );
         ps.input(UserInput::Ok, &playing, &mut g);
         ps.input(UserInput::Backspace, &playing, &mut g);
