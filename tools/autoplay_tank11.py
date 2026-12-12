@@ -61,6 +61,8 @@ ZAP_AMP = int(sys.argv[sys.argv.index("--zap-amp") + 1]) if "--zap-amp" in sys.a
 PRESTO = (sys.argv[sys.argv.index("--presto") + 1].split(",")
           if "--presto" in sys.argv else [])
 PET_DIALOG = 0x1f
+# GAME OVER (all fish died); Game Paused is 0x12 (framework/dialog.md).
+GAME_OVER = 0x11
 # Feed only when the hungriest guppy is below N (`--hunger N`, default 450):
 # low values keep guppies hungry enough to drink Nostradamus's potions.
 HUNGER = int(sys.argv[sys.argv.index("--hunger") + 1]) if "--hunger" in sys.argv else 450
@@ -267,6 +269,11 @@ def main():
             print("level complete")
             return
         now = time.time()
+        if any(d[0] == GAME_OVER for d in st["dialogs"]):
+            # Its button leaves to the main menu (framework/dialog.md#game-over-button);
+            # leave it up so the board stays on screen. `record.sh quit` clicks it.
+            print("game over: all fish died", flush=True)
+            return
         if any(d[0] == PET_DIALOG for d in st["dialogs"]):
             # PRESTO CHANGE-O: pick the next pet (pet-presto.md#the-petdialog-0x005355c0).
             pick = picks.pop(0) if picks else "C"
