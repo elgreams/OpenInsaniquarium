@@ -270,6 +270,9 @@ pub struct Cel {
     /// Draw only the left `clip` pixels (a clip rect, as for the health
     /// bar's fill).
     pub clip: Option<i32>,
+    /// Skip the top `clip_top` rows (a clip rect starting below the cel's
+    /// top, as for a shop button's reflection while it pops in or is MAX).
+    pub clip_top: i32,
 }
 
 impl Cel {
@@ -287,6 +290,7 @@ impl Cel {
             additive: false,
             size: None,
             clip: None,
+            clip_top: 0,
         }
     }
 
@@ -354,7 +358,8 @@ pub struct Fonts {
     /// "Tank t-l" in the bottom-left corner.
     tank_label: Option<((i32, i32), Arc<Rgba>)>,
     money: Option<(i32, Arc<Rgba>)>,
-    dialog: Option<(Dialog, Arc<Rgba>)>,
+    /// A board dialog with its button up, hovered and pressed.
+    dialog: Option<(Dialog, [Arc<Rgba>; 3])>,
     /// The PRESTO CHANGE-O dialog for an owned-pets set (pet-presto.md).
     pet_dialog: Option<([bool; 24], Arc<Rgba>)>,
     /// "Presto" label in green and red (pet-presto.md#drawing).
@@ -562,9 +567,16 @@ impl Fonts {
                 if let Some((img, button)) = self
                     .dialog_fonts
                     .as_ref()
-                    .and_then(|f| render_dialog(images, f, d))
+                    .and_then(|f| render_dialog(images, f, d, 0))
                 {
-                    self.dialog = Some((d, Arc::new(img)));
+                    let cel = |c| {
+                        self.dialog_fonts
+                            .as_ref()
+                            .and_then(|f| render_dialog(images, f, d, c))
+                            .map_or_else(|| Arc::new(img.clone()), |(i, _)| Arc::new(i))
+                    };
+                    let (over, down) = (cel(1), cel(2));
+                    self.dialog = Some((d, [Arc::new(img), over, down]));
                     self.dialog_button = Some(button);
                 }
             }
@@ -576,7 +588,7 @@ impl Fonts {
         }
     }
 
-    fn tank_text(&self, b: &Board) -> Vec<Text> {
+    fn tank_text(&self, b: &Board, cursor: Option<(i32, i32)>, mouse_down: bool) -> Vec<Text> {
         let mut out = Vec::new();
         let mut text = |image: &Arc<Rgba>, x: f32, y: f32, z: f32, colour: [u8; 3]| {
             out.push(Text {
@@ -665,7 +677,15 @@ impl Fonts {
                 [255; 3],
             );
         }
-        if let Some((_, img)) = &self.dialog {
+        if let Some((_, imgs)) = &self.dialog {
+            // The button's over/down cel while the mouse is on it.
+            let on = match (self.dialog_button, cursor) {
+                (Some((bx, by, bw, bh)), Some((x, y))) => {
+                    x >= bx && x < bx + bw && y >= by && y < by + bh
+                }
+                _ => false,
+            };
+            let img = &imgs[if on { 1 + usize::from(mouse_down) } else { 0 }];
             text(img, DIALOG_POS.0, DIALOG_POS.1, 12.0, [255; 3]);
         }
         // "Presto" under each changed pet: green, the recharging part red
@@ -884,7 +904,7 @@ pub fn frame(
     match &game.screen {
         Screen::Tank(b) => Frame {
             cels: tank_cels(b, cursor, mouse_down),
-            texts: fonts.tank_text(b),
+            texts: fonts.tank_text(b, cursor, mouse_down),
         },
         Screen::Hatch(h) => Frame {
             cels: hatch_cels(&h.hatch),
@@ -968,7 +988,11 @@ fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<C
         };
         let (bx, by) = (BUTTON_X[pos], BUTTON_Y);
         let pop = b.shop.pop[i];
-        if pop < 7 {
+        // A MAXed (disabled) button draws neither its art nor its icon: the
+        // bar's closed shell shows through (`0x00530540` skips both while
+        // `+0x55` is clear, as during pop-in).
+        let open = pop < 7 && !maxed(b, slot);
+        if open {
             let art = match (hovered == Some(slot), down) {
                 (true, true) => "IMAGE_MENUBTND",
                 (true, false) => "IMAGE_MENUBTNO",
@@ -1067,14 +1091,12 @@ fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<C
                 hud_z(0.2),
             ));
         }
-        cels.push(Cel::new(
-            "IMAGE_MENUBUTTONREFLECTION",
-            0,
-            0,
-            bx,
-            by,
-            hud_z(0.3),
-        ));
+        // Closed (popping in or MAX): the reflection is clipped to y >= 40.
+        let mut reflection = Cel::new("IMAGE_MENUBUTTONREFLECTION", 0, 0, bx, by, hud_z(0.3));
+        if !open {
+            reflection.clip_top = 40;
+        }
+        cels.push(reflection);
     }
     if b.money_flash > 0 && b.money_flash % 20 < 10 {
         cels.push(Cel::new("IMAGE_MONEYFLASH", 0, 0, 545, 39, hud_z(0.4)));
@@ -1149,8 +1171,7 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
     {
         moving(f.widget_x, f.widget_y, false, 1.0);
     }
-    // Dead fish keep the fish's shadow. Kinds 8/9 (type-1 shadows) aren't
-    // drawn yet.
+    // Dead fish keep the fish's shadow (kinds 8/9: type 1, below).
     for d in b.dead_fish.iter().filter(|d| d.kind < 8) {
         moving(d.widget_x, d.widget_y, false, d.alpha);
     }
@@ -1182,6 +1203,16 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
         cels.push(
             Cel::new("IMAGE_SHADOW", 0, 0, s.widget_x, s.shadow_y, 0.5)
                 .alpha(dark.clamp(0, 150))
+                .tint(tint),
+        );
+    }
+    // A Starcatcher/Guppycruncher corpse keeps the type-1 shadow; its
+    // darkness follows the corpse's height and its scale the fade.
+    for d in b.dead_fish.iter().filter(|d| d.kind == 8 || d.kind == 9) {
+        let dark = f64::from((d.widget_y - 50) / 2) * d.alpha;
+        cels.push(
+            Cel::new("IMAGE_SHADOW", 0, 0, d.widget_x, d.shadow_y, 0.5)
+                .alpha((dark as i32).clamp(0, 150))
                 .tint(tint),
         );
     }
@@ -1705,6 +1736,7 @@ fn render_dialog(
     img: &GameImages,
     [head, body, btn]: &[ImageFont; 3],
     d: Dialog,
+    cel: u32,
 ) -> Option<(Rgba, (i32, i32, i32, i32))> {
     let panel = img.get("IMAGE_DIALOG")?;
     let button = img.get("IMAGE_DIALOGBUTTON")?;
@@ -1739,13 +1771,16 @@ fn render_dialog(
         body.draw(&mut out, l.as_bytes(), x, y, [255, 255, 255]);
         y += body.line_spacing();
     }
-    // The button: its normal-state third of DIALOGBUTTON as a 3×3 box.
-    let normal = button.crop(0, 0, button.width / 3, button.height);
+    // The button: a third of DIALOGBUTTON (up, over, down) as a 3×3 box.
+    let normal = button.crop(cel * button.width / 3, 0, button.width / 3, button.height);
     let (bx, by, bw) = (left, h - bottom - bh, inner);
     out.draw_image_box(&normal, (bx, by, bw, bh));
     let label = b"Click to Continue";
     let (lx, ly) = button_label_origin(btn, label, (bx, by, bw, bh));
-    btn.draw(&mut out, label, lx, ly, [255, 255, 100]);
+    // Hovered (over/down cel), the label takes the hilite colour: white
+    // (tank25_destructor_01 frame 9).
+    let ink = if cel == 0 { [255, 255, 100] } else { [255; 3] };
+    btn.draw(&mut out, label, lx, ly, ink);
     let (px, py) = (DIALOG_POS.0 as i32, DIALOG_POS.1 as i32);
     Some((out, (px + bx, py + by, bw, bh)))
 }
@@ -2046,6 +2081,45 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
     for (i, f) in b.guppies.iter().chain(&b.carnivores).enumerate() {
         let (sheet, col, row, mirror) = guppy_cel(f);
         let z = 2.0 + i as f32 * 0.001;
+        // The crosshair over a fish with a missile on it, drawn at the end
+        // of its own body draw (`0x004d7040` from `Fish::DrawBody`), so a
+        // fish in front covers it (alien-kind5.md#7-drawing-and-sound).
+        if f.missile.is_some() {
+            cels.push(
+                Cel::new(
+                    "IMAGE_CROSSHAIR",
+                    f.crosshair / 4,
+                    0,
+                    f.widget_x,
+                    f.widget_y,
+                    z + 0.0008,
+                )
+                .additive(),
+            );
+        }
+        if f.stage == 3 {
+            // Star guppy (fish-guppy.md#animation-and-drawing): the sheet at
+            // alpha 155, then (fed, or fading) the same cel additively at
+            // 200, or (5 − fade)·200/5 while fading. No hungry overlay.
+            let body = Cel::new(sheet, col, row, f.widget_x, f.widget_y, z).mirror(mirror);
+            cels.push(body.clone().alpha(155));
+            if !f.looks_hungry() || f.fade != 0 {
+                let a = if f.fade == 0 {
+                    200
+                } else {
+                    (5 - f.fade.clamp(0, 5)) * 200 / 5
+                };
+                cels.push(
+                    Cel {
+                        z: z + 0.0005,
+                        ..body
+                    }
+                    .additive()
+                    .alpha(a),
+                );
+            }
+            continue;
+        }
         cels.push(Cel::new(sheet, col, row, f.widget_x, f.widget_y, z).mirror(mirror));
         // Hungry↔fed colour fade: the hungry sheet over the fed one at
         // fade·255/5 (fish-guppy.md#animation-and-drawing).
@@ -2213,25 +2287,6 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
     }
     for (i, m) in b.minis.iter().enumerate() {
         alien_cels(m, 2.786 + i as f32 * 0.0001, &mut cels);
-    }
-    // The crosshair over a fish with a missile on it.
-    for f in b
-        .guppies
-        .iter()
-        .chain(&b.carnivores)
-        .filter(|f| f.missile.is_some())
-    {
-        cels.push(
-            Cel::new(
-                "IMAGE_CROSSHAIR",
-                f.crosshair / 4,
-                0,
-                f.widget_x,
-                f.widget_y,
-                2.79,
-            )
-            .additive(),
-        );
     }
     for (i, s) in b.shots.iter().enumerate() {
         shot_cels(s, b.laser, 2.8 + i as f32 * 0.001, &mut cels);

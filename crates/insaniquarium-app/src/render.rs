@@ -60,6 +60,7 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
     // Fast path: unscaled, unmirrored, untinted, normal blending. Rows are
     // copied (opaque pixels) or blended per pixel.
     if (dw as u32, dh as u32) == (sw, sh)
+        && c.clip_top == 0
         && !c.mirror
         && !c.additive
         && c.tint == [255; 3]
@@ -68,7 +69,7 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
         blit_rows(out, src, (sx, sy, shown as u32, sh), (c.x, c.y));
         return;
     }
-    for j in 0..dh {
+    for j in c.clip_top.max(0)..dh {
         let y = c.y + j;
         if y < 0 || y >= out.height as i32 {
             continue;

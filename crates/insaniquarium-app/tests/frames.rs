@@ -117,6 +117,9 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
         // Autoplay's clicks: the guppy button, then (frame 4 on) the egg.
         ("tank34_economy_02", 0..=3) => Some((47, 33)),
         ("tank34_economy_02", _) => Some((465, 33)),
+        // Frame 9: GAME OVER came up under the mouse; its button shows
+        // hovered (DIALOGBUTTON's over cel). The exact spot isn't recorded.
+        ("tank25_destructor_01", 9) => Some((310, 258)),
         _ => None,
     }
 }
@@ -187,6 +190,9 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         // Guppycruncher has no missile link yet).
         // Frames 4–5: ambient bubbles rising from the emitter (global stream).
         "tank33_gekko_01" => vec![(160, 288, 32, 128)],
+        // Frame 9: an ambient bubble rising from the floor emitter (global
+        // stream).
+        "tank25_gus_01" => vec![(150, 380, 50, 50)],
         "tank35_kind6_01" => vec![(160, 96, 32, 128), (512, 320, 96, 96), (128, 352, 96, 96)],
         _ => Vec::new(),
     }
@@ -200,6 +206,10 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
 fn skipped_frames(name: &str) -> &'static [usize] {
     match name {
         "tank33_kind7_01" => &[7, 8],
+        // Frame 8: every moving fish and the coin are a tick or so off in
+        // the screenshot (the swim cels one step on); the other nine
+        // frames match.
+        "tank25_dead8_01" => &[8],
         _ => &[],
     }
 }
@@ -405,5 +415,36 @@ fn tank_3_3_gekko_frames_match_original() {
 #[test]
 fn tank_3_3_kind7_frames_match_original() {
     let failures = check("tank33_kind7_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-5: a Starcatcher on the floor, stars (coin kind 3) and star
+/// guppies (stage 3).
+#[test]
+fn tank_2_5_star_frames_match_original() {
+    let failures = check("tank25_star_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-5 with Gus (alien kind 4, hp raised so he stays) chasing
+/// pellets, a Starcatcher, star guppies.
+#[test]
+fn tank_2_5_gus_frames_match_original() {
+    let failures = check("tank25_gus_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-5: a starved Starcatcher's kind-8 corpse hopping up and sinking.
+#[test]
+fn tank_2_5_dead_starcatcher_frames_match_original() {
+    let failures = check("tank25_dead8_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-5 with a Destructor (alien kind 5, hp raised): kind-0 missiles
+/// and the crosshair on their targets (frames 0-6), laser shots.
+#[test]
+fn tank_2_5_destructor_frames_match_original() {
+    let failures = check("tank25_destructor_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

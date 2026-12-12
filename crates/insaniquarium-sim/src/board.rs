@@ -5581,6 +5581,7 @@ mod tests {
             life: 125,
             widget_x: 300,
             widget_y: 305,
+            shadow_y: 410,
         };
         let mut d = d;
         // Update should clamp at 310.
@@ -5652,6 +5653,7 @@ mod tests {
             life: 50,
             widget_x: 300,
             widget_y: 300,
+            shadow_y: 410,
         };
         b.dead_fish.push(corpse);
         assert_eq!(b.ultravores.len(), 0, "no ultravores before revival");

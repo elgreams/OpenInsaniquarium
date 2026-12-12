@@ -1810,6 +1810,10 @@ pub struct DeadFish {
     pub life: i32,
     pub widget_x: i32,
     pub widget_y: i32,
+    /// The owner's type-1 shadow y (`410 + rand(5)`), kept by a kind-8/9
+    /// corpse (`sim/board.md#shadows`). Unused for guppy corpses, whose
+    /// shadow follows them.
+    pub shadow_y: i32,
 }
 
 impl DeadFish {
@@ -1841,6 +1845,7 @@ impl DeadFish {
             life: 125,
             widget_x: x as i32,
             widget_y: y as i32,
+            shadow_y: 410,
         }
     }
 
@@ -1863,6 +1868,7 @@ impl DeadFish {
             life: 125,
             widget_x: x as i32,
             widget_y: y as i32,
+            shadow_y: s.shadow_y,
         }
     }
 
@@ -1884,6 +1890,7 @@ impl DeadFish {
             life: 125,
             widget_x: x as i32,
             widget_y: y as i32,
+            shadow_y: g.shadow_y,
         }
     }
 
@@ -1905,6 +1912,7 @@ impl DeadFish {
             life: 125,
             widget_x: x as i32,
             widget_y: y as i32,
+            shadow_y: br.shadow_y,
         }
     }
 

@@ -236,6 +236,8 @@ pub fn dead_fish_from_raw(b: &[u8]) -> DeadFish {
         life: rd_i32(b, 0x1a0),
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
+        // Not in the dead fish's bytes; see `load_drawn_lists`.
+        shadow_y: 410,
     }
 }
 
@@ -463,6 +465,22 @@ pub fn board_from_capture(t: &Trace) -> Result<Board, ReplayError> {
         .iter()
         .map(|b| dead_fish_from_raw(b))
         .collect();
+    // A kind-8/9 corpse keeps its owner's type-1 shadow: take the y of the
+    // type-1 shadow nearest in x (shadow +0x30/+0x34 widget, +0x15c type).
+    let type1: Vec<(i32, i32)> = raw_list(first, "shadow")
+        .iter()
+        .filter(|b| b.len() > 0x160 && rd_i32(b, 0x15c) == 1)
+        .map(|b| (rd_i32(b, 0x30), rd_i32(b, 0x34)))
+        .collect();
+    for d in board
+        .dead_fish
+        .iter_mut()
+        .filter(|d| d.kind == 8 || d.kind == 9)
+    {
+        if let Some(&(_, y)) = type1.iter().min_by_key(|(x, _)| (x - d.widget_x).abs()) {
+            d.shadow_y = y;
+        }
+    }
     board.starcatchers = raw_list(first, "penta")
         .iter()
         .map(|b| starcatcher_from_raw(b))
