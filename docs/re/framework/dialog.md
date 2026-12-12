@@ -13,7 +13,7 @@ Status: per section. Drawing is `confirmed` by the frame diff (GAME OVER, pixel-
   - header `FONT_JUNGLEFEVER15OUTLINE`;
   - body (lines) `FONT_JUNGLEFEVER10OUTLINE`;
   - button `FONT_JUNGLEFEVER12OUTLINE`.
-- Colours: header (255, 200, 0), body (255, 255, 255), button text (255, 255, 100).
+- Colours: header (255, 200, 0), body (255, 255, 255), button text (255, 255, 100). While the button is hovered or pressed it draws the hover/pressed cel and its label in the hilite colour, **white** (`DialogButton::Draw` `0x00476f70` picks the colour from its colour table by state). `confirmed` by `tank25_destructor_01` frame 9 (GAME OVER came up under the pointer; frames.rs `tank_2_5_destructor_frames_match_original`).
 - Content insets `(36, 15, 36, 36)` (left, top, right, bottom); the space between lines is set to 15.
 - **Size** (`NewDialog`): width `w = header font's text width + 150`, at least 348. Height = the dialog's preferred height for that width, at least `2/3 · DIALOGBUTTON height + 10`. **Position (143, 142)**, i.e. near the centre of the 640×480 board.
 - Button mode 1 is a single button whose label is the "button text" argument ("Click to Continue" for every board hint).

@@ -5,7 +5,7 @@ state + screenshot frames from the original (`tools/frame_capture.lua`, sets in
 `traces/frames/<name>/`, gitignored), our CPU render of the same captured state, a
 per-pixel compare (`crates/insaniquarium-app/tests/frames.rs`). A row is `confirmed` when a frame set with the
 object in it matches (all compared 32×32 regions under 5 % mismatch). Each set is under test in
-`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`, `tank_3_3_kind7_frames_match_original`). It's `static` when no captured
+`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`, `tank_3_3_kind7_frames_match_original`, `tank_2_5_star_…`, `tank_2_5_gus_…`, `tank_2_5_dead_starcatcher_…`, `tank_2_5_destructor_frames_match_original`). It's `static` when no captured
 frame showed the object yet.
 
 ## How the sets were made
@@ -32,10 +32,12 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 | Destructor (alien kind 5) on the floor, its shadow | `tank24_destructor_02` frame 0 | `confirmed` |
 | Laser shots on a kind-5 alien | `tank24_destructor_02` frame 0 | `confirmed` |
 | GAME OVER dialog over tank 2 | `tank24_destructor_02` frames 1–11 | `confirmed` |
-| Starcatcher swimming, its dead kind 8 | – | `static` (not on screen in any frame) |
-| Stars (coin kind 3), star guppies | – | `static` |
-| Gus (alien kind 4) | – | `static` |
-| Destructor missiles (kind 0), crosshair | – | `static` |
+| Starcatcher swimming, its dead kind 8 | `tank25_star_01` (alive), `tank25_dead8_01` (corpse) | `confirmed` after fix 15 |
+| Stars (coin kind 3), star guppies | `tank25_star_01` | `confirmed` after fix 14 |
+| Gus (alien kind 4) | `tank25_gus_01` | `confirmed` |
+| Destructor missiles (kind 0), crosshair, kind-8 missile smoke | `tank25_destructor_01` frames 0–6 | `confirmed` after fix 16 |
+| Shop: a maxed (MAX) button | `tank25_destructor_01` | `confirmed` after fix 13 |
+| GAME OVER button hovered (over cel, white label) | `tank25_destructor_01` frame 9 | `confirmed` after fix 17 |
 
 ## Tank 3
 
@@ -100,6 +102,20 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 12. **Kind-6 coin drawn as a chest.** The coin draw `0x004dd7a0` draws kind 6 as the whole
     `IMAGE_PEARL`, and kind 7 (the Ultravore's $2000) as `IMAGE_MONEY` row 4, the chest. Row 5
     is the Larva's, not a coin (`coin.md#drawing`).
+13. **MAX shop button drawn as a closed button.** A maxed slot draws no button art and no icon;
+    only the reflection, clipped to y ≥ 40 (`shop-bar.md#button-art`, `tank25_destructor_01`).
+14. **Star guppy drawn as a plain guppy.** `Fish::DrawBody` (`0x004dea00`) draws a stage-3 guppy's
+    swim cel at alpha 155, then (unless hungry-looking with no fade) the same cel additively at
+    200, or (5 − fade) · 200 / 5 while fading (`fish-guppy.md#drawing`, `tank25_star_01`).
+15. **Dead Starcatcher had no shadow.** A kind-8/9 corpse keeps its owner's type-1 shadow
+    (fixed floor y), its alpha from the corpse's y and fade (`board.md#shadows`,
+    `tank25_dead8_01`). `DeadFish.shadow_y` holds the y; the frame loader takes it from the
+    nearest type-1 shadow in the capture.
+16. **Crosshair drawn over every fish.** `0x004d7040` draws it at the end of its own fish's
+    DrawBody, so a fish later in the list covers it. Smoke shots (kind 8) draw after missiles and
+    cover them (`alien-kind5.md` §7, `tank25_destructor_01` frame 5).
+17. **Hovered dialog button drawn up, yellow.** Under the cursor the dialog button uses the over
+    cel (down while pressed) and a white label (`framework/dialog.md`, frame 9).
 
 ## Masks
 
@@ -123,3 +139,10 @@ the screenshot shows the tick before the state. Matched cel by cel against the s
 original draws row 4 mirrored at cel 1 when the state says 2 (diving, `+0x204 = 1`,
 `+0x1ac = 8`) and cel 9 for 8 (surfacing): the spec's `10 − t` / `t` one tick earlier, an exact
 match (0.0 mean difference). Row 3 (submerged turn) wasn't on screen.
+
+The tank-2 sets (2-5: autoplay won 2-4 with pushed money and went on): `tank25_star_01` (8
+frames, Starcatcher, stars, star guppies; the guppies were set to stage 2 before the potions so
+they didn't explode) masks nothing. `tank25_gus_01` masks one ambient floor-emitter bubble in
+frame 9 (global stream). `tank25_dead8_01` skips frame 8: every moving fish and the coin are a
+tick off in that screenshot. `tank25_destructor_01` renders frame 9 with the cursor at
+(310, 258): GAME OVER came up under the pointer, so its button is hovered.

@@ -450,7 +450,7 @@ Nothing is drawn while the start delay `+0x164` is non-zero. Otherwise the base 
 
   Frames past a sheet's column count draw nothing (`DrawImageCel` uses `cel % cols, cel / cols`, then bounds-checks the row).
 
-`static` (not frame-checked yet).
+Kind 8 (the missile smoke trail, colourised at alpha `r`) is `confirmed` by the frame diff `tank25_destructor_01` (frames.rs `tank_2_5_destructor_frames_match_original`); click flashes by the tank-2/3 sets (`sim/visual-check-tanks-2-3.md`). The other kinds are `static` (not frame-checked yet).
 
 ### 7.4 Dead alien (`DeadAlien` slot 26 @ `0x004dddb0`)
 

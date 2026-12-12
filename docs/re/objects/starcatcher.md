@@ -254,7 +254,7 @@ The `DeadFish` of **kind 8** (`fish-guppy.md#dead-fish`, update `0x004f64e0`):
 
 **No RNG** in the death itself.
 
-`traced` by `tank_2_3_nopets` (`tank2-3_nopets_01`: hunger to 0, removal, the kind-8 corpse with vy 0 → −2 and the step-2.3 vx, no RNG). The sound, the draw and revival are `static`.
+`traced` by `tank_2_3_nopets` (`tank2-3_nopets_01`: hunger to 0, removal, the kind-8 corpse with vy 0 → −2 and the step-2.3 vx, no RNG). The corpse's draw (row 2, unmirrored, white at the fade alpha) and its kept type-1 shadow are `confirmed` by the frame diff `tank25_dead8_01` (frames.rs `tank_2_5_dead_starcatcher_frames_match_original`; `board.md#shadows`). The sound and revival are `static`.
 
 ### Remove (`0x004f3ad0`)
 
@@ -312,7 +312,7 @@ Row 0 = swim, row 1 = hungry swim, row 2 = death (DeadFish kind 8) and the Zombi
 
 **Slot 79** `0x004e3060` (UI icon): translate by style (0: (20, 17), 1: (5, 17), 2: (15, −5), 3: (5, −1), 4: (−40, 0)), then `IMAGE_STARCATCHER` src (`+0x130`·80, 0, 80, 80), colourised.
 
-`static`.
+The normal body (row 0, cel order, no mirror) is `confirmed` by the frame diff `tank25_star_01` (a Starcatcher on the floor, frames.rs `tank_2_5_star_frames_match_original`). The hungry row, the overlays, Zombie Mode and the name tag are `static`.
 
 ## Stage-3 guppy coin (the star)
 
@@ -323,7 +323,7 @@ A large guppy that eats a star potion becomes stage 3 (`food.md`). `Fish::Update
 
 It is dropped at `(wx + 5, wy + 10)` with the same −1.0 argument and the guppy's usual interval `+0x224`. Kind 3 is **not** a rising kind (only 5, 8–14 and 0x12 rise), so a star **falls** at 1.5 per tick, rests on the floor (y 370) for the usual 20 ticks, then expires over 5. Its cel is the "other kinds" rule `(anim / 2) % 10`. Clicked, it plays the coin sound (`0x005383d0`, 1 draw if off cooldown) and banks $40.
 
-`static`.
+`static`, except the star's draw (falling and resting stars with their cels), `confirmed` by `tank25_star_01`.
 
 ## RNG summary
 

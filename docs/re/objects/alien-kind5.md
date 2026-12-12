@@ -304,7 +304,7 @@ Called by the board mouse-down for each missile in list order until one returns 
 - Warp-in scaling, shadow, health bar (Blip): as kind 1.
 - **Dead alien:** `DeadAlien` draw (`0x004dddb0`) maps kind 5 to image `0xc0`, the same sheet, row 0.
 
-`static`.
+The body on the floor (sheet, row, column) is `confirmed` by the frame diffs `tank24_destructor_02` and `tank25_destructor_01` (frames.rs `tank_2_4_destructor_…`, `tank_2_5_destructor_frames_match_original`). The flashes, warp-in and dead alien are `static`.
 
 ### 7.2 Missile, kind 0 (`Missle` slot 27 @ `0x004e2120` → `0x004e1d00`)
 
@@ -319,9 +319,10 @@ Called by the board mouse-down for each missile in list order until one returns 
   (Constants 0.8 `0x5c3d18`, −0.8 `0x5967c8`, ±2.5 `0x5966a0/0x5967c0`, ±2.0 `0x5c3cc8/0x5965d0`, ±1.5, ±1.0.) A fresh missile (|vy| < 0.8 for its first few ticks) shows cel 12 or 4 by the sign of vx.
 - **Shoot-down ball:** while `+0x1a8 > 0`, Stanley's ball is drawn from `IMAGE_BALLS` row `+0x1a0` (`pet-stanley.md#shooting-down-missiles-0x004e55d0`).
 - **Smoke:** the trail of effect kind 8 (§5.2 step 5).
-- **Targeted fish:** a fish with `+0x98` set (a missile on it) steps its counter `+0x90` (0..19, `0x004d7020`, from its update) and draws **`IMAGE_CROSSHAIR`** (global `0x005e8e1c`, id `0x8a`, 5 cels) additively over itself at (0, 0), cel `+0x90 / 4` (`0x004d7040`, from `Fish::DrawBody` and the other fish draws). This is the reticle that shows which fish a missile is after.
+- **Targeted fish:** a fish with `+0x98` set (a missile on it) steps its counter `+0x90` (0..19, `0x004d7020`, from its update) and draws **`IMAGE_CROSSHAIR`** (global `0x005e8e1c`, id `0x8a`, 5 cels) additively over itself at (0, 0), cel `+0x90 / 4` (`0x004d7040`, from `Fish::DrawBody` and the other fish draws). This is the reticle that shows which fish a missile is after. The crosshair is drawn **at the end of its own fish's draw**, so a fish later in the draw order covers it.
+- **Order against other shots:** smoke puffs (the `+0xd8` shots) are drawn after the missiles (`+0xdc`) in `RebuildZOrder` (`0x0053aa40`), so a puff covers a missile.
 
-`static`.
+`confirmed` by the frame diff `tank25_destructor_01` frames 0–6 (frames.rs `tank_2_5_destructor_frames_match_original`): missile cels, smoke over the missile (frame 5), crosshair cels under a later fish. The shoot-down ball is `static`.
 
 ### 7.3 Sounds
 

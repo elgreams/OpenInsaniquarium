@@ -143,6 +143,8 @@ Confirmed bit-exact on `tank1-1_raw_01` (turns, all 10 swim cels).
 - The fade `+0xa0` (1..5, set when a hungry fish eats) draws the fed sheet over the hungry one at alpha `fade·255/5`.
 - Mirroring: art faces **left**. With turn timer 0, the fish is drawn mirrored (facing right) when vx > 0, or when vx == 0 and facing > 0. During a turn the mirror flag is inverted relative to the turn direction: `t > 0` (turning left) draws mirrored, `t < 0` draws unmirrored. Byte `+0xf5` inverts all of this.
 - Draw origin is the widget position (`trunc(x), trunc(y)`), the cel's top-left.
+- **Star guppy (stage 3)** takes its own path in `DrawBody`: the chosen cel (row 2) at alpha 155, then, if the fish doesn't look hungry or the fade is running, the same cel again additively at alpha 200 (while fading: `(5 − fade) · 200 / 5`). `confirmed` by `tank25_star_01` (frames.rs `tank_2_5_star_frames_match_original`).
+- The crosshair (when an alien missile targets the fish) is drawn at the end of the fish's own DrawBody (`0x004d7040`), so a fish later in the draw order covers it (`confirmed`, `tank25_destructor_01`).
 
 Animation fields: `traced` (`anim` compared). Sheet and cel choice when drawing: `confirmed` by the frame diff (`tank12_start_01`).
 

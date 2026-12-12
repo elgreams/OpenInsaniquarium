@@ -204,6 +204,8 @@ Fields (raw): owner `+0x158`, type `+0x15c`, darkness `+0x160`, scale `+0x168` (
 
 Owners only ever lose their shadow when removed. Shadows are cosmetic apart from the ctor draw.
 
+A dead fish keeps its owner's shadow (the corpse's `+0x94`), and the shadow then follows the corpse: darkness from the corpse's iy, scale = the corpse's fade alpha. For a Starcatcher or Guppycruncher corpse (kind 8/9) it stays type 1, at the owner's fixed ctor y. `confirmed` for kind 8 by the frame diff `tank25_dead8_01` (frames.rs `tank_2_5_dead_starcatcher_frames_match_original`); kind 9 is `static`. Our `DeadFish.shadow_y` holds that y (the corpse's bytes don't, so the frame loader takes the nearest type-1 shadow in the capture).
+
 `traced` for the ctor draw; drawing `confirmed` by the frame diff (guppies and Stinky).
 
 ## The global RNG stream in normal play

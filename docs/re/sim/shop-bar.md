@@ -344,7 +344,7 @@ Icons are set by `MenuButtonWidget::SetIcon` @ `0x00530410` from `RefreshSlotBut
 - **Price text** = `"$%d"`, or empty if the price is < 1. It is only updated while `+0x55` is set.
 
 `MenuButtonWidget::Draw` @ `0x00530540`, all relative to the button. While the pop-in countdown is < 7:
-1. The ButtonWidget base draws its state image: **down** `MENUBTND` while the mouse is held on it, **over** `MENUBTNO` while hovered, else **up** `MENUBTNU`. A disabled (MAX) button always draws up.
+1. The ButtonWidget base draws its state image: **down** `MENUBTND` while the mouse is held on it, **over** `MENUBTNO` while hovered, else **up** `MENUBTNU`. A disabled (MAX) button draws like a closed one (countdown ≥ 7): no state image, no icon and no secondary text, only the price text ("MAX") and the reflection clipped to y ≥ 40 (`confirmed` by `tank25_destructor_01`, the maxed weapon slot; frames.rs `tank_2_5_destructor_frames_match_original`). The earlier "always draws up" was wrong.
 2. The icon cel at `(x, y)`.
 3. The secondary text in `FONT_CONTINUUMBOLD12OUTLINE`, colour (110,250,110), centred, baseline `ascent + 9`.
 

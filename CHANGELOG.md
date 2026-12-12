@@ -22,6 +22,14 @@ All notable changes to this project are documented here. The format follows [Kee
 - The eight Help pages now look as in the original: one framed block with an animated icon in each row's square, the shimmering row text, the game-mode words on page 4, and the two-column, gently waving credits on page 8.
 - **Import from the original:** on the first start, profiles, progress and high scores are imported from the original's `userdata/` folder (or the folder given with `--import`). The original's files are left untouched.
 
+### Fixed
+
+- Star guppies now glow as in the original, instead of looking like ordinary large guppies.
+- A dead Starcatcher keeps its shadow on the floor while it sinks and fades.
+- The Destructor's crosshair now sits under fish that swim in front of the targeted one, and smoke puffs cover the missiles.
+- A maxed-out shop button (MAX) no longer draws a closed button over the empty slot.
+- The GAME OVER button lights up with a white label when the pointer is over it.
+
 ## [0.1.0] - 2026-10-29
 
 The first preview: Adventure's first tank with its pets, playable from the main menu. It's an early look, not a finished game.

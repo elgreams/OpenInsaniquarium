@@ -206,7 +206,7 @@ Within the tick, everything Gus does happens in his own `Update` (food step, the
 - Warp-in scaling: the same as kind 1.
 - The health bar (with Blip, `board+0x178`, not tank 5) is the same as for other kinds.
 
-`static`.
+The sheet, mirror, and all three rows (swim, turning in frames 0, 2 and 9, gulp c = 5/6 in frames 1, 4 and 7) are `confirmed` by the frame diff `tank25_gus_01` (2-5, frames.rs `tank_2_5_gus_frames_match_original`). The hit flash, warp-in and health bar are `static`.
 
 ### 7.2 Sounds
 
