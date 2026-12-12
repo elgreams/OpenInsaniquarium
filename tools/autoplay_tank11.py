@@ -96,6 +96,10 @@ STARCATCHER_BTN = (BTN_X[4] + 29, 33)
 # Shoot every other missile once it can be shot (`--shoot-missiles`):
 # 15 ticks after launch, a click on its centre (alien-kind5.md#64).
 SHOOT_MISSILES = "--shoot-missiles" in sys.argv
+# Redirect the kind-6 alien's energy balls (`--redirect`): a click on a
+# launched kind-1 missile's centre bounces it away (alien-kind6.md#64).
+MISSILE_KIND = 1 if "--redirect" in sys.argv else 0
+SHOOT_MISSILES = SHOOT_MISSILES or bool(MISSILE_KIND)
 # Gus (alien kind 4, `--feed-gus`): with an alien in, drop pellets just
 # above him instead of shooting (alien-kind4.md#41).
 FEED_GUS = "--feed-gus" in sys.argv
@@ -448,10 +452,10 @@ def main():
                 click(win, min(max(ax + 80, 10), 630), min(max(ay + 40, 70), 470))
                 time.sleep(0.3)
         elif (SHOOT_MISSILES and now >= missile_pause
-              and any(m[2] < 1 and m[3] == 0 for m in st.get("missiles", []))):
+              and any(m[2] < 1 and m[3] == MISSILE_KIND for m in st.get("missiles", []))):
             # Shoot one missile, then leave the rest alone for 4 s so some
             # reach their fish.
-            m = [m for m in st["missiles"] if m[2] < 1 and m[3] == 0][0]
+            m = [m for m in st["missiles"] if m[2] < 1 and m[3] == MISSILE_KIND][0]
             click(win, min(max(m[0] + 40, 10), 630), min(max(m[1] + 40, 45), 470))
             missile_clicks += 1
             missile_pause = now + 4

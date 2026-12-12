@@ -79,7 +79,7 @@ for a in args:
         print("summon kind", k or "random")
 if not b and not any(a.startswith("capture=") for a in args):
     sys.exit(0)
-if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre", "bos", "wal") for a in args):
+if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre", "bos", "wal", "gru") for a in args):
     sys.exit(0)
 for a in args:
     if a.startswith("money="):
@@ -102,6 +102,13 @@ for a in args:
             wrd(o + 0x1F0, hp)
             print(f"alien @ 0x{o:08x} hp -> {hp}")
             break  # first alien only
+    elif a.startswith("grubber_hunger="):
+        # Starve the first Guppycruncher (hunger `+0x9c`) for its kind-9
+        # corpse (guppycruncher.md).
+        for p in vec(ptr(b + 0xC4)):
+            wr(ptr(p) + 0x9C, int(a[15:]))
+            print("grubber hunger ->", a[15:])
+            break
     elif a.startswith(("ultra_hunger=", "breeder_hunger=")):
         # Starve the first Ultravore / Breeder (hunger `+0x9c`) so Angie
         # can revive it (pet-angie.md#the-revival).
