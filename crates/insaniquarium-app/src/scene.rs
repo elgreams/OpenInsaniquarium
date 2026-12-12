@@ -1536,7 +1536,7 @@ fn alien_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
     // mirrored by vx even while turning; no white flash.
     let gulp = a.kind == 4 && a.cooldown > 0;
     // Kind 7 row selection (alien-kind7.md#71): surfaced 0/1, submerged
-    // 2/3, transition 4. `static` for the submerge rows.
+    // 2/3, transition 4 (all frame-checked: tank33_kind7_01, tank35_kind7_01).
     let (row, col, mirror) = if gulp {
         (2, a.cooldown, a.vx >= 0.0)
     } else if a.kind == 7 && a.fire_anim > 0 {
@@ -1964,9 +1964,9 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
     shadow_cels(b, &mut cels);
     // Dead fish (`fish-guppy.md#dead-fish`): IMAGE_SMALLDIE for guppies,
     // carnivores and Beetlemunchers (kinds 0–7); IMAGE_STARCATCHER row 2
-    // for kind 8 (Starcatcher); IMAGE_GRUBBER row 2 for kind 9
-    // (Guppycruncher). Sinking (90 − life)/2 as it fades. `static` for
-    // kinds 7–9.
+    // for kind 8 (Starcatcher); IMAGE_GRUBBER row 3 for kind 9
+    // (Guppycruncher). Sinking (90 − life)/2 as it fades. Kinds 7–9
+    // frame-checked (visual-check-tanks-2-3.md).
     for (i, d) in b.dead_fish.iter().enumerate() {
         let sink = if d.life < 90 { (90 - d.life) / 2 } else { 0 };
         let z = 0.55 + i as f32 * 0.001;
@@ -1981,7 +1981,15 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                 z,
             )
             .alpha(alpha),
-            9 => Cel::new("IMAGE_GRUBBER", d.cel, 2, d.widget_x, d.widget_y + sink, z).alpha(alpha),
+            // Kind 9: row 3 (src y 240). For its first cels (life ≥ 90,
+            // cel < 5) the colour is (250 + c, 215 + 8c, 95 + 32c) at
+            // alpha 255 (guppycruncher.md#drawing).
+            9 if d.life >= 90 && d.cel < 5 => {
+                let c = d.cel;
+                let tint = [250 + c, 215 + 8 * c, 95 + 32 * c].map(|v| v.clamp(0, 255) as u8);
+                Cel::new("IMAGE_GRUBBER", c, 3, d.widget_x, d.widget_y, z).tint(tint)
+            }
+            9 => Cel::new("IMAGE_GRUBBER", d.cel, 3, d.widget_x, d.widget_y + sink, z).alpha(alpha),
             _ => {
                 let row = if d.kind > 2 { d.kind - 1 } else { d.kind };
                 Cel::new(
@@ -2051,7 +2059,8 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         }
     }
     // Guppycrunchers (`+0xc4`, after Starcatcher; guppycruncher.md#drawing):
-    // never mirrored; row 0 normal, row 1 hungry. `static`, not frame-checked.
+    // never mirrored; row 0 normal, row 1 hungry; the crosshair while a
+    // missile is on it (frame-checked in tank35_kind6_01/tank35_redirect_01).
     for (i, g) in b.guppycrunchers.iter().enumerate() {
         let hungry = g.hunger < 301 && g.fade == 0;
         let z = 1.92 + i as f32 * 0.001;
@@ -2074,6 +2083,21 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                     z + 0.0005,
                 )
                 .alpha(g.fade.clamp(0, 5) * 255 / 5),
+            );
+        }
+        // The crosshair while a missile is on it, after the body
+        // (alien-kind6.md#72; tank35_kind6_01 frame 7, tank35_redirect_01).
+        if g.missile.is_some() {
+            cels.push(
+                Cel::new(
+                    "IMAGE_CROSSHAIR",
+                    g.crosshair / 4,
+                    0,
+                    g.widget_x,
+                    g.widget_y,
+                    z + 0.0008,
+                )
+                .additive(),
             );
         }
     }

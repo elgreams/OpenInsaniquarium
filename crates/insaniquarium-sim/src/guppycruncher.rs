@@ -43,6 +43,11 @@ pub struct Guppycruncher {
     pub widget_y: i32,
     /// The shadow's floor y (cosmetic).
     pub shadow_y: i32,
+    /// `+0x98`: a missile on it. Only loaded from captures so far: the
+    /// sim's missiles don't target Guppycrunchers yet.
+    pub missile: Option<u32>,
+    /// `+0x90`: the crosshair counter while a missile is on it.
+    pub crosshair: i32,
 }
 
 /// What a Guppycruncher's update asks the board to do.
@@ -95,6 +100,8 @@ impl Guppycruncher {
             widget_x: x,
             widget_y: 65,
             shadow_y: 410,
+            missile: None,
+            crosshair: 0,
         }
     }
 

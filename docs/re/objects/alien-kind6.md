@@ -6,7 +6,7 @@ Kind 6 is the new tank 3 alien. It shares the `Alien` class and most behaviour w
 
 In short: kind 6 is a **slow floor walker** (divisor 3.5, y = 280) that fires **kind-1 missiles** at fish. Kind-1 missiles differ from the Destructor's kind-0 missiles: a click **redirects** them (changes their heading) instead of destroying them. Once redirected, the missile flies straight, unclamped, until it leaves the tank. Stanley shoots both kinds down the same way.
 
-Confidence: most sections `traced` via `tank_3_4`; Wadsworth hit check (§6.2) `traced` via `tank_3_4_wadsworth`; drawing/sound sections `confirmed` from Ghidra decompilation (`Alien::DrawSprite` @ `0x004dae20`, `Alien::Update` @ `0x004fd560`); click redirect (§6.4) remains `static`.
+Confidence: most sections `traced` via `tank_3_4`; Wadsworth hit check (§6.2) `traced` via `tank_3_4_wadsworth`; drawing/sound sections `confirmed` from Ghidra decompilation (`Alien::DrawSprite` @ `0x004dae20`, `Alien::Update` @ `0x004fd560`); click redirect (§6.4) `traced` via `tank_4_5`; its redirected colour `confirmed` by `tank_3_5_redirect_frames_match_original`.
 
 ## 1. Wave timing
 
@@ -236,9 +236,9 @@ Kind 1 does **not** use `IMAGE_MISSILE`. It is an energy ball, `IMAGE_ENERGYBALL
 1. colour (100, 100, 255) at alpha 55, or (175, 175, 50) at alpha 255 once redirected (`+0x190` set); cel `+0x194` (the 0..4 spin cel);
 2. colour (100, 100, 255) at alpha 255; cel 5 (the solid core).
 
-Then draw mode and colourise are reset. The targeted fish gets the crosshair, as with kind 0 (`alien-kind5.md` §7.2). The fish's crosshair counter `+0x90` is drawn as cel `+0x90 / 4` of `IMAGE_CROSSHAIR`. Guppycrunchers are targets too (they carry `+0x90`/`+0x98`): `confirmed` in `tank35_kind6_01` frame 7, where a missile is on a Guppycruncher. Our Guppycruncher doesn't hold a missile link yet, so the frame test masks that crosshair.
+Then draw mode and colourise are reset. The targeted fish gets the crosshair, as with kind 0 (`alien-kind5.md` §7.2). The fish's crosshair counter `+0x90` is drawn as cel `+0x90 / 4` of `IMAGE_CROSSHAIR`. Guppycrunchers are targets too (they carry `+0x90`/`+0x98`): `confirmed` in `tank35_kind6_01` frame 7, where a missile is on a Guppycruncher. The frame tests now load the Guppycruncher's `+0x98`/`+0x90` from the capture and draw the crosshair, unmasked (`tank_3_5_kind6_frames_match_original`, `tank_3_5_redirect_frames_match_original`). The sim's missiles don't pick Guppycrunchers as targets yet.
 
-The redirected colour is `static` (no redirected ball in the capture).
+The redirected colour is `confirmed`: `tank35_redirect_01` frame 5 has a clicked ball drawn (175, 175, 50) at alpha 255, matched by `tank_3_5_redirect_frames_match_original`.
 
 ### 7.3 Sounds
 

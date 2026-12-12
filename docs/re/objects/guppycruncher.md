@@ -222,13 +222,13 @@ A Shrapnel bomb iterates `board+0xc4` (Grubbers) and calls `0x004f2890(1)` on ea
 
 ## Drawing (slot 26 @ `0x004e1bf0`)
 
-The image is **`IMAGE_GRUBBER`** (80×80 per cel, 10 cols × 5 rows, 800×400 px): row 0 = swim, row 1 = hungry swim, row 2 = death, rows 3–4 purpose unknown (`static` — the 10×5 grid confirmed by asset browser). Src rect: (cel × 80, row × 80, 80, 80). **Never mirrored** (`sprite-variants.md`: Grubber at `0x004e19f0` always passes mirror flag 0). Direction shows only in the cel order (the animation runs backwards when moving left, as with the Starcatcher).
+The image is **`IMAGE_GRUBBER`** (80×80 per cel, 10 cols × 5 rows, 800×400 px): row 0 = swim, row 1 = hungry swim, row 3 = the corpse (`confirmed`, see Dead fish), rows 2 and 4 not identified (`static` — the 10×5 grid confirmed by asset browser). Src rect: (cel × 80, row × 80, 80, 80). **Never mirrored** (`sprite-variants.md`: Grubber at `0x004e19f0` always passes mirror flag 0). Direction shows only in the cel order (the animation runs backwards when moving left, as with the Starcatcher).
 
-The hungry fade overlay, missile overlay and hungry marker follow the same pattern as the Starcatcher.
+The hungry fade overlay, missile overlay and hungry marker follow the same pattern as the Starcatcher. A missile on it (`+0x98`) draws `IMAGE_CROSSHAIR` cel `+0x90 / 4` additive over the body (`confirmed`: `tank_3_5_kind6_frames_match_original`, `tank_3_5_redirect_frames_match_original`).
 
 **Shop icon**: `IMAGE_SCL_GRUBBER`, 8 cels × 1 row, animated (`shop-bar.md#button-art`, col offset (8, 1)).
 
-**Dead fish**: `IMAGE_GRUBBER` row 2 (`DeadFish` kind 9, the same draw path as kind 8 for the Starcatcher).
+**Dead fish**: `IMAGE_GRUBBER` **row 3** (src y 240; `DeadFish` kind 9 in `0x004de030`), not row 2 as first written. While life ≥ 90 and cel < 5 it is drawn at alpha 255 tinted (250 + c, 215 + 8c, 95 + 32c), c = cel, with no sink (`static` for the tint); after that the normal sinking/fading corpse path. Row 3 `confirmed` by `tank_3_5_redirect_frames_match_original` (frames 16–19, `visual-check-tanks-2-3.md` fix 18).
 
 `static` (sprite grid confirmed by asset browser; mirroring confirmed from `sprite-variants.md`).
 

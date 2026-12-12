@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - The Destructor's crosshair now sits under fish that swim in front of the targeted one, and smoke puffs cover the missiles.
 - A maxed-out shop button (MAX) no longer draws a closed button over the empty slot.
 - The GAME OVER button lights up with a white label when the pointer is over it.
+- A dead Guppycruncher now shows its own death frames instead of the wrong row of its sheet.
+- A Guppycruncher with a missile on its way shows the crosshair.
 
 ## [0.1.0] - 2026-10-29
 

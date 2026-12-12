@@ -5,7 +5,7 @@ state + screenshot frames from the original (`tools/frame_capture.lua`, sets in
 `traces/frames/<name>/`, gitignored), our CPU render of the same captured state, a
 per-pixel compare (`crates/insaniquarium-app/tests/frames.rs`). A row is `confirmed` when a frame set with the
 object in it matches (all compared 32×32 regions under 5 % mismatch). Each set is under test in
-`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`, `tank_3_3_kind7_frames_match_original`, `tank_2_5_star_…`, `tank_2_5_gus_…`, `tank_2_5_dead_starcatcher_…`, `tank_2_5_destructor_frames_match_original`). It's `static` when no captured
+`frames.rs` (`tank_2_4_star_…`, `tank_2_4_destructor_…`, `tank_3_4_economy_frames_match_original`, `tank_3_5_kind6_frames_match_original`, `tank_3_3_gekko_frames_match_original`, `tank_3_3_kind7_frames_match_original`, `tank_2_5_star_…`, `tank_2_5_gus_…`, `tank_2_5_dead_starcatcher_…`, `tank_2_5_destructor_frames_match_original`, `tank_3_5_redirect_frames_match_original`, `tank_3_5_kind7_frames_match_original`). It's `static` when no captured
 frame showed the object yet.
 
 ## How the sets were made
@@ -13,7 +13,11 @@ frame showed the object yet.
 `confirmed` (tooling). `tools/record.sh launch T-L`, then `record.sh go PID "pets" <autoplay flags>`
 with a `/proc` publisher for autoplay (`sudo python3 tools/orig_mem.py PID capture=N out=/dev/null`
 writes `/tmp/gpos` without CE, so CE stays free for frame bursts). Then `orig_mem.py` pushes
-(`money=`, `cd=`, `kind=`, `alien_hp=`) and a CE `frame_capture.lua` burst.
+(`money=`, `cd=`, `kind=`, `alien_hp=`, `grubber_hunger=`) and a CE `frame_capture.lua` burst.
+Autoplay's `--redirect` clicks a launched kind-1 missile's centre (one, then 4 s of rest). For a
+state that is rare in a periodic burst (kind 7 turning while submerged) a CE loop polls the state
+once per tick and pauses only when it holds; mid-turn values (`|turn|` 3..6) avoid the
+previous-tick hazard below, and in `tank35_kind7_01` even turn 9 matched.
 
 The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), Beetlemuncher
 (`+0xcc`) and missile (`+0xdc`) lists from the capture (`harness::replay::load_drawn_lists`).
@@ -51,15 +55,16 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
 | Larva (`IMAGE_MONEY` row 5 at the counter column) | `tank34_economy_02` frames 0–5 | `confirmed` after fix 5 |
 | Dead guppies' shadows fading with them | `tank34_economy_02` frames 7–8 | `confirmed` after fix 6 |
 | Beetlemuncher (`IMAGE_GEKKO`, rows 0 swim / 1 turn / 2 eat, mirrored like a guppy) | `tank33_gekko_01` frames 0–5 | `confirmed` after fixes 10, 11 (the hungry rows 3/4/6 weren't on screen) |
-| Guppycruncher dead kind 9 | – | `static` |
+| Guppycruncher dead kind 9 (`IMAGE_GRUBBER` **row 3**) | `tank35_redirect_01` frames 16–19 | `confirmed` after fix 18 |
 | Alien kind 6 (`IMAGE_ULYSSES`), swimming row 0 and fire row 2 | `tank35_kind6_01` (fire row in frames 6–7) | `confirmed` after fix 7 |
 | Kind-1 missiles: `IMAGE_ENERGYBALL`, additive blue spin cel + core | `tank35_kind6_01` | `confirmed` after fix 8 |
 | Crosshair on a guppy with a missile on it (cel `+0x90 / 4`) | `tank35_kind6_01` frames 0–4, 7–9 | `confirmed` after fix 9 |
-| Redirected (yellow) kind-1 missile | – | `static` |
-| Crosshair on a targeted Guppycruncher | `tank35_kind6_01` frame 7 | seen in the original; masked (our Guppycruncher has no missile link) |
-| Laser click flashes on the tank-3 alien, Guppycrunchers, dead guppies on tank 3 | `tank35_kind6_01` | `confirmed` |
+| Redirected (yellow) kind-1 missile | `tank35_redirect_01` frame 5 | `confirmed` (as drawn: (175, 175, 50) at alpha 255) |
+| Crosshair on a targeted Guppycruncher | `tank35_kind6_01` frame 7, `tank35_redirect_01` frames 13–15 | `confirmed` after fix 19 |
+| Laser click flashes on the tank-3 alien, Guppycrunchers, dead guppies on tank 3 | `tank35_kind6_01` | `confirmed` (frame 1: see Masks) |
 | Alien kind 7 (`IMAGE_PSYCHOSQUID`): rows 0 swim, 1 turn, 2 submerged swim | `tank33_kind7_01` frames 0–6 | `confirmed` |
-| Alien kind 7 rows 3 (submerged turn), 4 (dive / surface) | `tank33_kind7_01` frames 7–8 (row 4 only) | row 4 `confirmed` by cel match, one tick behind the state (not under test); row 3 not seen |
+| Alien kind 7 row 3 (submerged turn) | `tank35_kind7_01` frames 0–3 (turn 9, 9, 6, 6) | `confirmed` |
+| Alien kind 7 row 4 (dive / surface) | `tank33_kind7_01` frames 7–8 | `confirmed` by cel match, one tick behind the state (not under test) |
 | Coin kind 6/13: the Beetlemuncher's pearl (`IMAGE_PEARL`) | `tank33_gekko_01` frame 4 | `confirmed` after fix 12 |
 | Coin kind 7/14: the Ultravore's chest (`IMAGE_MONEY` row 4) | – | `static` (tank 4 only) |
 
@@ -116,6 +121,15 @@ The frame test now also rebuilds the Guppycruncher (`+0xc4`), Larva (`+0xc8`), B
     cover them (`alien-kind5.md` §7, `tank25_destructor_01` frame 5).
 17. **Hovered dialog button drawn up, yellow.** Under the cursor the dialog button uses the over
     cel (down while pressed) and a white label (`framework/dialog.md`, frame 9).
+18. **Dead Guppycruncher drawn from row 2.** The `DeadFish` draw (`0x004de030`) takes kind 9 from
+    `IMAGE_GRUBBER` src y 240, row 3 (the greying death row); kind 8 uses row 2 of
+    `IMAGE_STARCATCHER` (src y 160). While life ≥ 90 and the cel < 5, kind 9 is colourised
+    (250 + c, 215 + 8c, 95 + 32c) at alpha 255 with no sink offset (static read; those ticks weren't in
+    a frame). `tank35_redirect_01` frames 16–19.
+19. **No crosshair on a targeted Guppycruncher.** The frame test now loads its `+0x98` (missile on
+    it) and `+0x90` (crosshair counter), and the Guppycruncher draw adds the crosshair after its
+    body, as the fish do. The sim's missiles still don't pick Guppycrunchers (PickTarget types
+    5..10 include them, `alien-kind5.md` §6.1): that is a sim gap, not a drawing one.
 
 ## Masks
 
@@ -126,10 +140,21 @@ test renders with the cursor at (465, 33). `tank34_economy_02` likewise: the gup
 hovered in frames 0–3 and the egg button from frame 4. One bubble pair over a guppy at (480, 96)
 in frame 5 is masked.
 
-`tank35_kind6_01` (3-5, no pets, the kind-6 alien kept alive with `alien_hp`) masks three
-regions: bubbles rising over the tree (global stream); in frame 1, a stack of four laser click
-flashes on the alien, a big bright ring in ours and a faint one in the original (unexplained;
-the other frames' flashes match); and in frame 7, the crosshair on a targeted Guppycruncher.
+`tank35_kind6_01` (3-5, no pets, the kind-6 alien kept alive with `alien_hp`) masks only the
+bubbles rising over the tree (global stream). The frame-1 laser-flash mask is gone, explained: the
+capture holds a click flash (shot kind 0) with age 0, frame 0, r 255. A shot's age is 0 only
+between its creation and its first update, so a mouse click added it after that tick's draw: the
+screenshot can't show it yet, and drawing it gave the big bright ring. The frame test drops kind-0
+shots with age 0 (no other frame set has one). The frame-7 Guppycruncher crosshair mask is gone
+after fix 19.
+
+`tank35_redirect_01` (3-5, no pets, kind 6 with `alien_hp`, two Guppycrunchers, `--redirect`;
+20 frames, every 15 ticks) masks the floor emitter's bubbles at x ≈ 160 (frames 13–18, global
+stream). Frame 5 has a redirected kind-1 ball (`+0x190 = 1`), frames 13–15 a missile on a
+Guppycruncher, frames 16–19 its kind-9 corpse. The missiles killed every guppy soon after (GAME
+OVER). `tank35_kind7_01` (the same session, 3-5 restarted with `KIND=7`, `alien_hp`, `--keep 6`)
+masks a guppy's breath bubbles in frame 0 and renders that frame with the cursor on the guppy
+button (autoplay had just bought one).
 
 `tank33_kind7_01` (3-3, no pets, wave kind 7 pushed, the alien's hp raised to 100 000 with CE)
 masks nothing. Frames 0–6 are a periodic burst (every 30 ticks): submerged swim (row 2) in 0–1,

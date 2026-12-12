@@ -120,6 +120,8 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
         // Frame 9: GAME OVER came up under the mouse; its button shows
         // hovered (DIALOGBUTTON's over cel). The exact spot isn't recorded.
         ("tank25_destructor_01", 9) => Some((310, 258)),
+        // Frame 0: autoplay had just bought a guppy (`--keep`).
+        ("tank35_kind7_01", 0) => Some((47, 33)),
         _ => None,
     }
 }
@@ -128,6 +130,11 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
 fn tank_game(t: &Trace) -> Option<Game> {
     let mut board = board_from_capture(t).ok()?;
     load_drawn_lists(&mut board, t);
+    // A click flash (kind 0) at age 0 was added by a mouse event after the
+    // last draw: its first update (age 1, frame 0) runs before it is ever
+    // drawn, so the screenshot doesn't have it yet (tank35_kind6_01 frame 1;
+    // visual-check-tanks-2-3.md#masks).
+    board.shots.retain(|s| s.kind != 0 || s.age != 0);
     let s = &t.snapshots[0].state;
     board.paused = s["board"]["paused"].as_bool().unwrap_or(false);
     // Board dialogs up in this frame (`dialog.md`).
@@ -183,17 +190,18 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         // Frame 5: a bubble pair over a guppy near the pagoda (global
         // stream).
         "tank34_economy_02" => vec![(480, 96, 64, 64)],
-        // Bubbles rising over the tree (global stream); frame 1: four
-        // stacked laser click flashes on the alien, a big ring in ours and
-        // a faint one in the original (unexplained); frame 7: the
-        // crosshair on a Guppycruncher the missile targets (our
-        // Guppycruncher has no missile link yet).
         // Frames 4–5: ambient bubbles rising from the emitter (global stream).
         "tank33_gekko_01" => vec![(160, 288, 32, 128)],
         // Frame 9: an ambient bubble rising from the floor emitter (global
         // stream).
         "tank25_gus_01" => vec![(150, 380, 50, 50)],
-        "tank35_kind6_01" => vec![(160, 96, 32, 128), (512, 320, 96, 96), (128, 352, 96, 96)],
+        // Bubbles rising over the tree (global stream).
+        "tank35_kind6_01" => vec![(160, 96, 32, 128)],
+        // Frames 13–18: bubbles rising from the floor emitter at x ≈ 160
+        // (global stream).
+        "tank35_redirect_01" => vec![(150, 96, 50, 352)],
+        // Frame 0: a guppy's breath bubbles (global stream).
+        "tank35_kind7_01" => vec![(224, 96, 64, 64)],
         _ => Vec::new(),
     }
 }
@@ -399,6 +407,23 @@ fn tank_3_4_economy_frames_match_original() {
 #[test]
 fn tank_3_5_kind6_frames_match_original() {
     let failures = check("tank35_kind6_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 3-5 with a kind-6 alien (hp raised): a kind-1 missile redirected by
+/// a click (frame 5), a Guppycruncher killed by a missile and its kind-9
+/// corpse (frames 16–19).
+#[test]
+fn tank_3_5_redirect_frames_match_original() {
+    let failures = check("tank35_redirect_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 3-5 with a kind-7 alien (hp raised) turning while submerged
+/// (row 3).
+#[test]
+fn tank_3_5_kind7_frames_match_original() {
+    let failures = check("tank35_kind7_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
