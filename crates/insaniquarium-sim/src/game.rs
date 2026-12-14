@@ -187,7 +187,7 @@ impl Game {
             profile,
             screen: Screen::Menu(MenuScreen::default()),
             options: None,
-            last_level: (3, 5),
+            last_level: (5, 1),
             music: MusicState::default(),
             save_requested: false,
             last_story_page: 0,

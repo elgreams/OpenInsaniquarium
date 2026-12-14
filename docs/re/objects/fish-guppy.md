@@ -255,6 +255,7 @@ Fields (raw):
 - Colourised white at alpha trunc(alpha · 255).
 - Offset y = (90 − life)/2 while life < 90, else 0. The corpse sinks into the sand as it fades.
 - Kinds 0..4 (guppy stages; kind > 2 counts as kind − 1): `IMAGE_SMALLDIE`, the 80×80 cel at (cel·80, kind·80), mirrored when facing right, at the widget position plus the offset.
+- Other kinds, `static` (Ghidra, 2026-12-14; the app draws kinds 6 and 10..12 this way, no frames compared): kind 5 (carnivore) the carnivore sheet at y 320; kind 6 (Ultravore) `IMAGE_ULTRA` row 3 at 160 px, gold-tinted with no offset while life ≥ 90 and cel < 5 (`ultravore.md#drawing`); kind 7 its sheet's row 5 (y 400); kinds 10..12 (Breeder stages) `IMAGE_HUNGRYBREEDER` at y = `kind·240 − 2240` (rows 2, 5, 8), all mirrored when facing right.
 
 **First tick:** the dead fish is added to the end of the widget list during the guppies' updates, so it gets its first Update in the same tick. Confirmed in `tank1-2_full_01` (tick 179377: life 124, vy −4.45 = −2.5 − 2 + 0.05).
 

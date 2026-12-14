@@ -288,13 +288,22 @@ Missiles (`004fc070.c`) walk `board+0xd4` (Ultravores) with the 160×160 hitbox 
 
 **Widget**: 160×160 (confirmed by hitbox code in `004f5050.c` and `004fc070.c`, and by `Ultra::Init` setting `+0x38`/`+0x3c` to 0xa0).
 
-**DrawBody** (slot 83, `0x004e3a10`): references image global at `0x005e8cf4` as the main sprite sheet (distinct from Oscar's `0x005e8aa8`), and `0x005e8bc4` as a secondary image (shared with Oscar — likely a glow/overlay). The function uses offsets 40 (`0x28`) for centering and 500 for an animation constant. The expected image name is `IMAGE_ULTRA` (160×160 cels). The death row of this sheet is used by `DeadFish` kind 6.
+**Sheet**: `IMAGE_ULTRA` (`ultravore.gif`, global `0x005e8cf4`, 10×4 cels of 160×160): row 0 swim, 1 eat, 2 turn, 3 corpse.
 
-**Shop icon**: expected `IMAGE_SCL_ULTRA`.
+**Draw** is the fish draw (`Fish::Draw`, with the guppy's mirror rule: turn timer, then vx, then the facing; facing 0 → not drawn) calling the Ultravore's DrawBody (slot 83, `0x004e3a10`):
+
+- Row: turn timer `+0x1c4` ≠ 0 → 2; else eat timer `+0x1c8` > 0 or `+0x108` > 100 → 1; else 0. Column: the cel.
+- Looking hungry: one draw colourised **(250, 215, 95)** (gold), nothing else.
+- Otherwise a normal draw (white, or `0xffaaff` when `+0x9c` = 4; not modelled), then, while fading (`+0xa4` ≠ 0), the same cel colourised (250, 215, 95) at alpha `fade·255/5` over it.
+- While a missile is on it: `IMAGE_CROSSHAIR` (cel `+0x90 / 4`, additive) at (40, 40) in the widget. The marker `0x005e8bc4` (`IMAGE_MISCITEMS`, shared with Oscar) goes at (40, 0) when `0x004d6980(500)` holds (the 500 is that check's argument); the app doesn't draw this marker for any fish yet.
+
+**Dead fish** (kind 6, `DeadFish` draw `0x004de030`): `IMAGE_ULTRA` row 3 (y 480), 160 px, mirrored by the facing. While its life is ≥ 90 and the cel < 5 it is colourised `(250 + c, 215 + 8c, 95 + 32c)` (c = cel) with no sink offset; after that it is drawn white at the corpse's alpha and sinks like the guppy's corpse (`fish-guppy.md#dead-fish-sexydeadfish`).
+
+**Shop icon**: `IMAGE_SCL_ULTRA` (400×40, 10 cels) at the slot's (x + 10, y + 2).
 
 **Shadow**: type **2** (`board.md#shadows`, from the type-6 case in `FUN_00544800`), same as aliens. This is the larger, more transparent shadow variant with the +0.4 scale factor and `x += 40` offset.
 
-`static` (DrawBody address `0x004e3a10` from the vtable; image globals `0x005e8cf4` and `0x005e8bc4` from MOV instructions in the function; shadow type 2 from `FUN_00544800` switch case at `0x0054483c`; widget size from `Ultra::Init`; image name `IMAGE_ULTRA` and `IMAGE_SCL_ULTRA` are conventional names, not yet confirmed from resources.xml).
+`static` (Ghidra, 2026-12-14; DrawBody from the vtable; shadow type 2 from `FUN_00544800` at `0x0054483c`; widget size from `Ultra::Init`; sheet sizes from `resources.xml` and the images). No frames of an Ultravore have been compared yet. The app draws it this way (`scene.rs` `ultravore_cels`).
 
 ## RNG summary
 

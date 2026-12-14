@@ -259,7 +259,7 @@ The two buttons draw themselves as standard `DialogButton`s with `IMAGE_MAINBUTT
 
    The motion is linear: no gravity, no fade.
 
-Reflection: `confirmed` (frames). Shards and boss: `static` (no frame in the shard window yet).
+Reflection: `confirmed` (frames). Shards and boss: `static` (no frame in the shard window yet). The app draws the boss reveal this way (steps 6 and 8 of the screen draw and step 2 here; `scene.rs` `hatch_cels`), plays `SOUND_EVILLAFF` for it at T = 141, and draws Presto's shells line (layout `guess`); none of it is frame-checked.
 
 ## 6. Input
 

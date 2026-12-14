@@ -431,6 +431,8 @@ The Bilaterus has **no** BoxingGlove. The glove ctor `0x004ef7c0` has exactly on
 
 `static` (read in Ghidra, 2026-12-14; no frame of the original compared yet). Drawing does not touch the RNG or the sim state, except the tail head's byte `+0x15c` (16.2).
 
+The app draws 16.1–16.5 (`scene.rs` `bilaterus_cels`), z-ordered after the aliens (after the boss's aliens on tank 5). Not drawn yet: the Blip health bar (16.1 step 3; the app draws no Blip bars for any alien).
+
 All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 columns × 8 rows of 80 × 80 cels). Heads and bones are 80 × 80 widgets (head ctor `0x004ee210`, bone ctor `0x004edd30`). Sheet rows:
 
 | Rows | Used by |

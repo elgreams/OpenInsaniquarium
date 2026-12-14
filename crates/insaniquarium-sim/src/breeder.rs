@@ -53,6 +53,14 @@ pub struct Breeder {
     pub anim_c: i32,
     /// `+0x1c4`: animation cel (cosmetic).
     pub cel: i32,
+    /// `+0x1c8`: turn timer, ±20 → 0 (cosmetic).
+    pub turn: i32,
+    /// `+0x1cc`: eat animation countdown (cosmetic).
+    pub eat: i32,
+    /// `+0x188`: the last non-zero vx (cosmetic: picks the mirror).
+    pub facing: f64,
+    /// `+0x90`: the crosshair counter (0..19) while a missile is on it.
+    pub crosshair: i32,
     pub widget_x: i32,
     pub widget_y: i32,
     /// The shadow's floor y (cosmetic).
@@ -151,6 +159,11 @@ impl Breeder {
             mode_timer: 0,
             anim_c: 0,
             cel: 0,
+            turn: 0,
+            eat: 0,
+            // `Breeder::Init` sets `+0x188` to ±1.0 by draw #1.
+            facing: if facing == 0 { -1.0 } else { 1.0 },
+            crosshair: 0,
             widget_x: 0,
             widget_y: 0,
             shadow_y: 410,
@@ -173,6 +186,7 @@ impl Breeder {
             x: f64::from(x),
             y: f64::from(y),
             vx: if right { 1.0 } else { -1.0 },
+            facing: if right { 1.0 } else { -1.0 },
             stage,
             spawn_interval,
             widget_x: x,
@@ -334,12 +348,53 @@ impl Breeder {
             self.vx += 0.1;
         }
 
+        self.animate();
+
         // Integrate (`0x4f4fda`).
         self.x += self.vx / self.divisor;
         self.y += self.vy / self.divisor;
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
         out
+    }
+
+    /// Animation (`0x004dd000`, breeder.md#drawing), cosmetic: the fish
+    /// turn/eat/swim cel picker on `turn`, `eat`, `anim_c` and `cel`, the
+    /// facing update and the crosshair counter. The pulse countdown in the
+    /// same function is done earlier in `update`. `static`.
+    fn animate(&mut self) {
+        if self.facing > 0.0 && self.vx < 0.0 {
+            self.turn = 20;
+        } else if self.facing < 0.0 && self.vx > 0.0 {
+            self.turn = -20;
+        }
+        if self.turn != 0 {
+            self.turn -= self.turn.signum();
+            if self.eat != 0 {
+                self.eat -= 1;
+            }
+        }
+        if self.turn > 0 {
+            self.cel = 9 - self.turn / 2;
+        } else if self.turn < 0 {
+            self.cel = self.turn / 2 + 9;
+        } else if self.eat > 0 {
+            self.eat -= 1;
+            self.cel = 9 - self.eat / 2;
+        } else {
+            self.anim_c += if self.anim < 2 { 1 } else { 2 };
+            if self.anim_c > 19 {
+                self.anim_c = 0;
+            }
+            self.cel = self.anim_c / 2;
+        }
+        #[allow(clippy::float_cmp)]
+        if self.vx != self.facing && self.vx != 0.0 && self.facing != 0.0 {
+            self.facing = self.vx;
+        }
+        if self.missile.is_some() {
+            self.crosshair = (self.crosshair + 1) % 20;
+        }
     }
 
     /// Steer toward Gumbo's widget `(gx, gy)`: the guppy's lure rule
@@ -535,6 +590,20 @@ impl Breeder {
                 self.fade = 5;
             }
             out.ate_food = Some(i);
+            if self.eat == 0 {
+                self.eat = 8;
+            }
+            return;
+        }
+        // Mouth open near a pellet (`0x004ee850`, cosmetic): the centre
+        // within (wx − 15, wx + 55) × (wy, wy + 45). `static`.
+        if self.eat == 0
+            && foods.iter().any(|f| {
+                let (wx, wy) = (f64::from(f.widget_x), f64::from(f.widget_y));
+                f.delay == 0 && wx - 15.0 < cx && cx < wx + 55.0 && wy < cy && cy < wy + 45.0
+            })
+        {
+            self.eat = 20;
         }
     }
 

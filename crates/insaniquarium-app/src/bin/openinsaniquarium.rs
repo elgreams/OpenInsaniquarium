@@ -1,6 +1,6 @@
 //! OpenInsaniquarium: the game. Starts at the main menu; Adventure runs
 //! `insaniquarium-sim` at the original's 28 ms tick and draws its state
-//! (tanks 1–3). Profiles are saved in our own format under the config dir
+//! (tanks 1–4 and 5-1). Profiles are saved in our own format under the config dir
 //! (`insaniquarium_app::saves`); the first start imports the original's
 //! `userdata/*.dat` if it finds them.
 //!
@@ -130,8 +130,7 @@ fn main() {
         (profile.tank, profile.level) = (5, 1);
         profile.pets[..19].fill(true);
         profile.has_progress = true;
-        let mut game = Game::new(profile, app_rng, global.clone());
-        game.last_level = (5, 1);
+        let game = Game::new(profile, app_rng, global.clone());
         (Profiles::session("Player"), game)
     } else if direct {
         let level: i32 = arg("--level").and_then(|s| s.parse().ok()).unwrap_or(1);
@@ -269,6 +268,9 @@ struct DumpDir(Option<PathBuf>);
 
 const ALL_SOUNDS: &[Sound] = &[
     Sound::Hatch,
+    Sound::EvilLaff,
+    Sound::SplashBig,
+    Sound::Rattle,
     Sound::Bubbles,
     Sound::Awooga,
     Sound::Roar,
@@ -471,8 +473,10 @@ fn play_sounds(
     mut handles: Local<SoundHandles>,
     mut audio: ResMut<Assets<AudioSource>>,
 ) {
+    // The boss reveal after 4-5 laughs instead (`hatch-screen.md#4`).
+    let boss = matches!(&sim.game.screen, Screen::Hatch(h) if h.hatch.boss);
     let hatch = sim.hatch_sound.then_some(Played {
-        sound: Sound::Hatch,
+        sound: if boss { Sound::EvilLaff } else { Sound::Hatch },
         volume: 1.0,
     });
     let sounds = sim.board().map_or(&[][..], |b| &b.sounds[..]);

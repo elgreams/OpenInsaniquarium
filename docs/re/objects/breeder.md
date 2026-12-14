@@ -44,8 +44,11 @@ The vtable is at `0x00597814` (slot offset `+N` at `0x597814 + N`). Known functi
 | BuyBreeder | `0x005470a0` | `shop-bar.md` |
 | Level-start spawn | `0x005471e0` | `level-start.md` |
 | Hunger update | `0x004f1340` | `alien-kind4.md` |
+| Draw (slot 26) | `0x004e4490` | vtable (Ghidra), see [Drawing](#drawing) |
+| Body draw | `0x004dd280` | called from Draw |
+| Animation | `0x004dd000` | called from Update before the integrate |
 
-The rest of the slot table (destructor, Draw, census, icon) is not yet mapped.
+The rest of the slot table (destructor, census, icon) is not yet mapped.
 
 `static` (addresses read from the vtable in Ghidra; Update, eat and mouse-down are exercised by `tank4_1_clean_header`).
 
@@ -268,17 +271,32 @@ Missile volleys of kinds 5 (Destructor) and 6 target Breeders too: `PickTarget` 
 
 ## Drawing
 
-The sprite sheet is expected to be **`IMAGE_BREEDER`** (80×80 cels). The draw function address is not identified.
+All of this section is `static` (Ghidra, 2026-12-14): no frames of a Breeder have been compared yet. The app draws it this way (`scene.rs` `breeder_cels`).
 
-**Widget**: 80×80. The Breeder is drawn at its widget position with cels selected by animation state.
+**Sheets.** `IMAGE_BREEDER` (`breeder.gif`, 10×9 cels of 80×80) and `IMAGE_HUNGRYBREEDER` (`hungrybreeder.gif`, 800×960, no grid in the manifest: 10×12 cels of 80×80). Three rows per stage `s` (0..2): `3s` swim, `3s + 1` turn, `3s + 2` eat. In the hungry sheet rows `3s` and `3s + 1` are the hungry swim and turn, `3s + 2` the stage's corpse (see Dead fish), and rows 9..11 (`9 + s`) the hungry eat.
 
-**Dead fish**: `IMAGE_BREEDER` death row (DeadFish kinds 10/11/12). The draw path for kinds ≥ 10 likely uses the Breeder's sprite sheet row for the stage, by analogy with kinds 8/9 using `IMAGE_GRUBBER`.
+**Animation** (`0x004dd000`, run in Update just before the integrate). The guppy's animation helper with the Breeder's fields: turn timer `+0x1c8` (±20 → 0, set on a vx sign change against the facing `+0x188`), eat timer `+0x1cc` (counts down), swim cycle `+0x1bc` (+1 while the speed bucket `+0x1c0` < 2, else +2; wraps after 19), cel `+0x1c4`, and the crosshair counter `+0x90` ((c + 1) % 20 while a missile is on the Breeder). Turn and eat cels follow the guppy's rules (`fish-guppy.md#animation-and-drawing`). The pulse timer `+0x1ac` is decremented here too.
 
-**Shop icon**: expected `IMAGE_SCL_BREEDER` (cel-animated, same pattern as other SCL images).
+**Eat timer** (eat check `0x004ee850`): a bite sets `+0x1cc = 8` if it is 0. Otherwise, if it is 0 and an edible pellet (delay 0) has `wx − 15 < cx < wx + 55` and `wy < cy < wy + 45` (food widget, Breeder centre), it is set to 20 (the open-mouth approach).
 
-**Shadow**: type 0 (`board.md#shadows`).
+**Draw** (slot 26, `0x004e4490`):
 
-`guess` (sprite sheet name and layout inferred by analogy; no draw function examined).
+1. Hidden when the global at `0x5e89c0` is set, the Breeder is within ±8 px of the point (`0x5e89c4`, `0x5e89c8`) and stage < 2. (Which pet or effect sets this is not identified; the app doesn't model it.)
+2. Mirror: the guppy rule. Turn timer > 0 → mirrored, < 0 → not; else vx > 0 → mirrored, vx < 0 → not; else the facing; facing 0 → nothing is drawn.
+3. Body (`0x004dd280`):
+   - Sheet: `IMAGE_HUNGRYBREEDER` when it looks hungry (hunger < 301 and fade `+0xa4` = 0), else `IMAGE_BREEDER`.
+   - Row (`0x004d52a0(hungry)`): turn timer ≠ 0 → `3s + 1`; eat timer < 1 (and `+0x108` ≤ 100, always true for a Breeder) → `3s`; else hungry → `s + 9`, not hungry → `3s + 2`. Column: the cel `+0x1c4`.
+   - **Stage-up pulse** while `+0x1ac > 0` and stage ≠ 3: with `k = +0x1ac`, scale `f = (10 − k)·0.5/7 + 0.7` for k > 3, else `k·0.2/3 + 1` (f32); `d = trunc((f − 1)·80·0.5)`; the cel is stretched into `(x − d, y − d, 80 + 2d, 80 + 2d)`. It starts at 0.7 (k = 10), overshoots to 1.2 (k = 3) and settles back to 1.
+   - While fading (`+0xa4` ≠ 0): the hungry sheet's `row(true)` cel over the body at alpha `fade·255/5`.
+   - While a missile is on it: `IMAGE_CROSSHAIR` cel `+0x90 / 4` additive at the widget origin (0, 0).
+   - `IMAGE_MISCITEMS` cel 2 at (0, 0) when `0x004d6980(500)` holds (with Blip, `pet-blip.md`). Not drawn by the app (no fish has it yet).
+4. If `+0xc4` is set: `0x004e1400` (shared overlay, not examined).
+
+**Dead fish** (kinds 10/11/12, `DeadFish` draw `0x004de030`): `IMAGE_HUNGRYBREEDER` row `3·(kind − 10) + 2` (y = `kind·240 − 2240`: rows 2, 5, 8), mirrored by the facing, faded and sunk like the guppy's corpse (`fish-guppy.md`).
+
+**Shop icon**: `IMAGE_SCL_BREEDER` (400×40, 10 cels), at the slot's (x + 8, y + 2) like the guppy icon, animated as the other tank icons.
+
+**Shadow**: type 0 (`board.md#shadows`), z order after the Ultravores (`board.md#z-order`).
 
 ### Wall deceleration (in `Breeder::Update` @ `0x004f4180`, `0x4f4f60`–`0x4f4fd1`)
 
@@ -327,6 +345,6 @@ None. An earlier "within-tick food divergence" workaround (the harness replaced 
 
 - **Update function**: full step order (the address is `0x004f4180`).
 - **Guppy spawn**: RNG draws and sound of the spawn itself (`0x004f4030`); the replay diverges at tick 15129 of tank4-1_full_02.
-- **Drawing**: sprite sheet, cel layout, mirroring, hungry overlay.
+- **Drawing**: read statically (see [Drawing](#drawing)); needs frames of a Breeder (swim, turn, eat, hungry, stage-up pulse, corpse) to confirm. Which effect sets the hide point `0x5e89c0`, and what `0x004e1400` draws.
 - **Full field table**: offsets `+0x1b0`..`+0x1dc` are unidentified.
 - **Coin drop**: whether the Breeder drops coins directly (unlikely; guppies from the Breeder drop them).

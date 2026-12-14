@@ -20,6 +20,7 @@ use insaniquarium_sim::game::{Game, Screen};
 use insaniquarium_sim::hatch::Hatch;
 use insaniquarium_sim::pet::{CLYDE, NIKO, Pet, RUFUS};
 use insaniquarium_sim::pet_screen::{self, PetScreen};
+use insaniquarium_sim::profile::BOSS_REVEAL;
 use insaniquarium_sim::shop::{BUTTON_X, BUTTON_Y, Slot};
 use insaniquarium_sim::{Board, Fish};
 use sexy_core::anim::AnimInfo;
@@ -151,6 +152,20 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_ANGIE",
     "IMAGE_BREEDER",
     "IMAGE_ULTRA",
+    // Tank 4 (breeder.md#drawing, ultravore.md#drawing).
+    "IMAGE_HUNGRYBREEDER",
+    "IMAGE_SCL_BREEDER",
+    "IMAGE_SCL_ULTRA",
+    "IMAGE_SCL_SEYMOUR",
+    "IMAGE_SCL_SHRAPNEL",
+    "IMAGE_SCL_GUMBO",
+    "IMAGE_SCL_BLIP",
+    "IMAGE_SCL_RHUBARB",
+    "IMAGE_SCL_NIMBUS",
+    "IMAGE_SCL_AMP",
+    "IMAGE_SCL_GASH",
+    "IMAGE_SCL_ANGIE",
+    "IMAGE_SCL_PRESTO",
     // Help pages 2–7's row icons (`help-screen.md#pages-28`).
     "IMAGE_SIMSWIM1",
     "IMAGE_SIMSWIM2",
@@ -223,6 +238,8 @@ pub fn sheets(images: &GameImages, manifest: &Manifest) -> Sheets {
         // Sheets whose grid the manifest omits: 17 warp frames, 20 smoke,
         // 10 explosion, 5 chomp.
         let (cols, rows) = match id {
+            // hungrybreeder.gif: 10 × 12 cels of 80 (no grid in the manifest).
+            "IMAGE_HUNGRYBREEDER" => (10, 12),
             "IMAGE_WARPHOLE" | "IMAGE_WARPGLOW" => (17, 1),
             "IMAGE_SMOKETINY" | "IMAGE_SMOKESMALL" | "IMAGE_SMOKEMISSILE" => (20, 1),
             "IMAGE_EXPLOSION" | "IMAGE_EXPLOSIONSMALL" | "IMAGE_EXPLOSIONTINY" => (10, 1),
@@ -881,7 +898,8 @@ impl Fonts {
             colour: [255; 3],
         };
         let mut out = vec![at(title, 0, 0, 5.0)];
-        if h.t > 140 {
+        // The boss's name comes with its description (`hatch-screen.md#5`).
+        if h.t > if h.boss { 170 } else { 140 } {
             out.push(at(name, 0, 0, 5.1));
         }
         if h.t > 170 {
@@ -1082,6 +1100,24 @@ fn shop_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool, cels: &mut Vec<C
                     by + 2,
                     hud_z(0.1),
                 )),
+                // Tank-4 Breeder ((8, 2)) and Ultravore ((10, 2)) icons
+                // (shop-bar.md#button-art). `static`.
+                Slot::Breeder => cels.push(Cel::new(
+                    "IMAGE_SCL_BREEDER",
+                    (b.level_ticks / 2) % 10,
+                    0,
+                    bx + 8,
+                    by + 2,
+                    hud_z(0.1),
+                )),
+                Slot::Ultravore => cels.push(Cel::new(
+                    "IMAGE_SCL_ULTRA",
+                    (b.level_ticks / 2) % 10,
+                    0,
+                    bx + 10,
+                    by + 2,
+                    hud_z(0.1),
+                )),
                 _ => {}
             }
         }
@@ -1175,9 +1211,18 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
     {
         moving(f.widget_x, f.widget_y, false, 1.0);
     }
-    // Dead fish keep the fish's shadow (kinds 8/9: type 1, below).
-    for d in b.dead_fish.iter().filter(|d| d.kind < 8) {
-        moving(d.widget_x, d.widget_y, false, d.alpha);
+    // Breeders: type 0 (breeder.md); Ultravores: type 2, as aliens
+    // (ultravore.md#drawing). The Bilaterus has none (alien-kind8.md).
+    for br in &b.breeders {
+        moving(br.widget_x, br.widget_y, false, 1.0);
+    }
+    for f in &b.ultravores {
+        moving(f.widget_x, f.widget_y, true, 1.0);
+    }
+    // Dead fish keep the fish's shadow (kinds 8/9: type 1, below; kind 6,
+    // the Ultravore, keeps its type 2).
+    for d in b.dead_fish.iter().filter(|d| d.kind != 8 && d.kind != 9) {
+        moving(d.widget_x, d.widget_y, d.kind == 6, d.alpha);
     }
     for a in b.aliens.iter().chain(&b.boss) {
         if a.warp < 10 {
@@ -1591,6 +1636,243 @@ fn alien_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
     }
 }
 
+/// The fish mirror rule (`Fish::Draw`, fish-guppy.md#animation-and-drawing):
+/// a turn decides, else vx, else the facing; `None` (not drawn) when vx
+/// and the facing are both 0.
+fn fish_mirror(turn: i32, vx: f64, facing: f64) -> Option<bool> {
+    match turn {
+        t if t > 0 => Some(true),
+        t if t < 0 => Some(false),
+        _ if vx > 0.0 => Some(true),
+        _ if vx < 0.0 => Some(false),
+        _ if facing > 0.0 => Some(true),
+        _ if facing < 0.0 => Some(false),
+        _ => None,
+    }
+}
+
+/// The Breeder (breeder.md#drawing, `0x004e4490` → `0x004dd280`): the
+/// body from IMAGE_BREEDER, or IMAGE_HUNGRYBREEDER while it looks hungry,
+/// stretched while the stage-up pulse runs; the hungry sheet over it while
+/// fading; the crosshair while a missile is on it. `static`.
+fn breeder_cels(br: &insaniquarium_sim::breeder::Breeder, z: f32, cels: &mut Vec<Cel>) {
+    let Some(mirror) = fish_mirror(br.turn, br.vx, br.facing) else {
+        return;
+    };
+    let s = br.stage;
+    // The row picker `0x004d52a0`: turn 3s + 1, swim 3s, eat 3s + 2 (the
+    // hungry sheet's eat rows are 9 + s). The Breeder has no `+0x108` hold.
+    let row = |hungry: bool| {
+        if br.turn != 0 {
+            3 * s + 1
+        } else if br.eat < 1 {
+            3 * s
+        } else if hungry {
+            s + 9
+        } else {
+            3 * s + 2
+        }
+    };
+    let hungry = br.hunger < 301 && br.fade == 0;
+    let sheet = if hungry {
+        "IMAGE_HUNGRYBREEDER"
+    } else {
+        "IMAGE_BREEDER"
+    };
+    let (mut x, mut y, mut size) = (br.widget_x, br.widget_y, None);
+    if br.pulse_timer > 0 && s != 3 {
+        let k = br.pulse_timer;
+        let f: f32 = if k > 3 {
+            (10 - k) as f32 * 0.5 / 7.0 + 0.7
+        } else {
+            k as f32 * 0.2 / 3.0 + 1.0
+        };
+        let d = ((f - 1.0) * 80.0 * 0.5) as i32;
+        x -= d;
+        y -= d;
+        size = Some((80 + 2 * d, 80 + 2 * d));
+    }
+    let mut body = Cel::new(sheet, br.cel, row(hungry), x, y, z).mirror(mirror);
+    body.size = size;
+    cels.push(body.clone());
+    if br.fade != 0 {
+        cels.push(
+            Cel {
+                sheet: "IMAGE_HUNGRYBREEDER",
+                row: row(true),
+                z: z + 0.0005,
+                ..body
+            }
+            .alpha(br.fade.clamp(0, 5) * 255 / 5),
+        );
+    }
+    if br.missile.is_some() {
+        cels.push(
+            Cel::new(
+                "IMAGE_CROSSHAIR",
+                br.crosshair / 4,
+                0,
+                br.widget_x,
+                br.widget_y,
+                z + 0.0008,
+            )
+            .additive(),
+        );
+    }
+}
+
+/// The Ultravore (ultravore.md#drawing, `0x004e3a10`): 160 px cels of
+/// IMAGE_ULTRA, row 2 turning, 1 eating, 0 swimming. Looking hungry it is
+/// colourised (250, 215, 95); while fading that colour goes over the
+/// normal draw at fade·255/5. The crosshair at (40, 40). `static`.
+fn ultravore_cels(f: &Fish, z: f32, cels: &mut Vec<Cel>) {
+    let Some(mirror) = fish_mirror(f.turn_timer, f.vx, f.facing) else {
+        return;
+    };
+    let row = if f.turn_timer != 0 {
+        2
+    } else if f.eat_timer > 0 || f.timer_108 > 100 {
+        1
+    } else {
+        0
+    };
+    const GOLD: [u8; 3] = [250, 215, 95];
+    let body = Cel::new("IMAGE_ULTRA", f.cel, row, f.widget_x, f.widget_y, z).mirror(mirror);
+    if f.looks_hungry() {
+        cels.push(body.tint(GOLD));
+    } else {
+        cels.push(body.clone());
+        if f.fade != 0 {
+            cels.push(
+                Cel {
+                    z: z + 0.0005,
+                    ..body
+                }
+                .tint(GOLD)
+                .alpha(f.fade.clamp(0, 5) * 255 / 5),
+            );
+        }
+    }
+    if f.missile.is_some() {
+        cels.push(
+            Cel::new(
+                "IMAGE_CROSSHAIR",
+                f.crosshair / 4,
+                0,
+                f.widget_x + 40,
+                f.widget_y + 40,
+                z + 0.0008,
+            )
+            .additive(),
+        );
+    }
+}
+
+/// The Bilaterus (alien-kind8.md#16): IMAGE_BILATERUS, rows 0–2 head B and
+/// 3–5 head A (tail pose, turn, swim), 6–7 the bones. Back to front: the
+/// tail head, bones 5..0, the lead head. Heads stretch in during the warp,
+/// bones only show once it is over. `static`.
+fn bilaterus_cels(w: &insaniquarium_sim::bilaterus::Bilaterus, z: f32, cels: &mut Vec<Cel>) {
+    use insaniquarium_sim::bilaterus::Head;
+    if w.warp >= 7 {
+        return;
+    }
+    // 16.1's mirror choice; `None`: not drawn.
+    let mirror_of = |vx: f64, facing: f64| {
+        let rv = vx.round_ties_even();
+        if vx < 0.0 || (rv == 0.0 && facing < 0.0) {
+            Some(false)
+        } else if vx > 0.0 || (rv == 0.0 && facing > 0.0) {
+            Some(true)
+        } else {
+            None
+        }
+    };
+    let flash = |c: &Cel, t: i32, cels: &mut Vec<Cel>| {
+        if t > 0 {
+            cels.push(
+                Cel {
+                    z: c.z + 0.00001,
+                    ..c.clone()
+                }
+                .additive()
+                .alpha(25 * t),
+            );
+        }
+    };
+    // 16.3: the head blit, stretched in while the warp runs.
+    let head = |h: &Head, col: i32, row: i32, mirror: bool, z: f32, cels: &mut Vec<Cel>| {
+        let mut c = Cel::new("IMAGE_BILATERUS", col, row, h.widget_x, h.widget_y, z).mirror(mirror);
+        if w.warp == 0 {
+            cels.push(c.clone());
+            flash(&c, h.flash, cels);
+            return;
+        }
+        let mut s = w.warp as f32 / 7.0;
+        if h.lead {
+            s *= 0.8;
+        }
+        let dw = (80.0 * s).round_ties_even() as i32;
+        c.x += dw / 2;
+        c.y += dw / 2;
+        c.size = Some((80 - dw, 80 - dw));
+        cels.push(c);
+    };
+    let base = |h: &Head| if h.which == 1 { 0 } else { 3 };
+    let mut zz = z;
+    let mut next_z = || {
+        zz += 0.00005;
+        zz
+    };
+    // 16.2: the tail head.
+    if let (Some(t), Some(b5)) = (&w.tail, w.bones.last())
+        && mirror_of(t.vx, t.facing).is_some()
+    {
+        let d = t.x - b5.x;
+        let (col, row, m) = if -30.0 < d && d < 36.0 {
+            (5 - (d / 6.0).round_ties_even() as i32, base(t), false)
+        } else {
+            (4, base(t) + 2, !t.left_of_tail)
+        };
+        head(t, col, row, m, next_z(), cels);
+    }
+    // 16.4: the bones, never mirrored, only after the warp.
+    if w.warp == 0 {
+        for (i, b) in w.bones.iter().enumerate().rev() {
+            if mirror_of(b.vx, b.facing).is_none() {
+                continue;
+            }
+            let leader = if i == 0 { w.lead.x } else { w.bones[i - 1].x };
+            let d = b.x - leader;
+            let col = if -30.0 < d && d < 36.0 {
+                5 - (d / 6.0).round_ties_even() as i32
+            } else {
+                0
+            };
+            let c = Cel::new(
+                "IMAGE_BILATERUS",
+                col,
+                6 + b.index % 2,
+                b.widget_x,
+                b.widget_y,
+                next_z(),
+            );
+            cels.push(c.clone());
+            flash(&c, b.timer, cels);
+        }
+    }
+    // The lead head: the turn row while turning, mirrored by the timer.
+    let l = &w.lead;
+    if let Some(m) = mirror_of(l.vx, l.facing) {
+        let (row, m) = if l.turn != 0 {
+            (base(l) + 1, l.turn > 0)
+        } else {
+            (base(l) + 2, m)
+        };
+        head(l, l.cel, row, m, next_z(), cels);
+    }
+}
+
 /// Laser colours by level (`0x004d9160`, `0x004d9280`).
 fn laser_colours(laser: i32) -> ([u8; 3], [u8; 3]) {
     let base = match laser {
@@ -1996,6 +2278,30 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                 Cel::new("IMAGE_GRUBBER", c, 3, d.widget_x, d.widget_y, z).tint(tint)
             }
             9 => Cel::new("IMAGE_GRUBBER", d.cel, 3, d.widget_x, d.widget_y + sink, z).alpha(alpha),
+            // Kind 6, the Ultravore: IMAGE_ULTRA row 3 (160 px), mirrored,
+            // with kind 9's first-cel tint. Kinds 10–12, the Breeder by
+            // stage: IMAGE_HUNGRYBREEDER rows 2, 5, 8, mirrored
+            // (fish-guppy.md#dead-fish, `0x004de030`). `static`.
+            6 if d.life >= 90 && d.cel < 5 => {
+                let c = d.cel;
+                let tint = [250 + c, 215 + 8 * c, 95 + 32 * c].map(|v| v.clamp(0, 255) as u8);
+                Cel::new("IMAGE_ULTRA", c, 3, d.widget_x, d.widget_y, z)
+                    .mirror(d.facing_right)
+                    .tint(tint)
+            }
+            6 => Cel::new("IMAGE_ULTRA", d.cel, 3, d.widget_x, d.widget_y + sink, z)
+                .mirror(d.facing_right)
+                .alpha(alpha),
+            10.. => Cel::new(
+                "IMAGE_HUNGRYBREEDER",
+                d.cel,
+                3 * (d.kind - 10) + 2,
+                d.widget_x,
+                d.widget_y + sink,
+                z,
+            )
+            .mirror(d.facing_right)
+            .alpha(alpha),
             _ => {
                 let row = if d.kind > 2 { d.kind - 1 } else { d.kind };
                 Cel::new(
@@ -2208,11 +2514,23 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             );
         }
     }
+    // Ultravores (`+0xd4`) then Breeders (`+0xc0`), after the
+    // Beetlemunchers (board.md RebuildZOrder).
+    for (i, f) in b.ultravores.iter().enumerate() {
+        ultravore_cels(f, 2.2 + i as f32 * 0.001, &mut cels);
+    }
+    for (i, br) in b.breeders.iter().enumerate() {
+        breeder_cels(br, 2.3 + i as f32 * 0.001, &mut cels);
+    }
     // With the boss in, RebuildZOrder moves the aliens after it, in front
-    // of the pets (boss.md#implementation-notes): drawn below.
+    // of the pets (boss.md#implementation-notes): drawn below. The worms
+    // (`+0xf4`) follow the aliens in both passes.
     if b.boss.is_none() {
         for (i, a) in b.aliens.iter().enumerate() {
             alien_cels(a, 2.5 + i as f32 * 0.001, &mut cels);
+        }
+        for (i, w) in b.bilaterus.iter().enumerate() {
+            bilaterus_cels(w, 2.55 + i as f32 * 0.001, &mut cels);
         }
     }
     for (i, p) in b.pets.iter().enumerate() {
@@ -2330,6 +2648,9 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         for (i, a) in b.aliens.iter().enumerate() {
             alien_cels(a, 2.782 + i as f32 * 0.0001, &mut cels);
         }
+        for (i, w) in b.bilaterus.iter().enumerate() {
+            bilaterus_cels(w, 2.784 + i as f32 * 0.0001, &mut cels);
+        }
     }
     for (i, m) in b.minis.iter().enumerate() {
         alien_cels(m, 2.786 + i as f32 * 0.0001, &mut cels);
@@ -2437,33 +2758,132 @@ fn pet_text(pet: i32) -> (&'static str, &'static [&'static str]) {
             "ZORF the Sea Horse",
             &["ZORF gives you a hand in", "keeping your fish fed."],
         ),
+        // Ids 5–19 and 999: the binary's strings (`0x0051f770`,
+        // hatch-screen.md#5). `static`.
         5 => (
             "CLYDE the Jellyfish",
             &[
-                "CLYDE collects coins just",
-                "like Stinky, but can also",
-                "float off the ground.",
+                "CLYDE drifts slowly through",
+                "your tank, collecting any",
+                "coins it passes by.",
             ],
         ),
         6 => (
             "VERT the Skeleton",
-            &["VERT gives a gold coin to", "you at regular intervals."],
+            &[
+                "VERT drops gold coins just like",
+                "a large guppy, but doesn't need",
+                "fish food to survive.",
+            ],
         ),
         7 => (
-            "RUFUS the Crab",
-            &["RUFUS fights aliens using", "his powerful crab claws."],
+            "RUFUS the Fiddler Crab",
+            &[
+                "RUFUS does heavy damage to",
+                "enemies you've lured to the",
+                "bottom of the tank.",
+            ],
         ),
         8 => (
             "MERYL the Mermaid",
             &[
-                "MERYL sings a song that",
-                "makes your fish drop lots",
-                "of coins for a short time.",
+                "MERYL's song cheers up all the",
+                "guppies in the tank, making",
+                "them drop coins faster.",
             ],
         ),
         9 => (
             "WADSWORTH the Whale",
-            &["WADSWORTH protects small", "guppies from aliens."],
+            &[
+                "WADSWORTH helps by sheltering",
+                "your baby and medium guppies",
+                "from hungry aliens.",
+            ],
+        ),
+        10 => (
+            "SEYMOUR the Turtle",
+            &[
+                "SEYMOUR's presence makes all",
+                "coins and diamonds drift",
+                "at a slower rate.",
+            ],
+        ),
+        11 => (
+            "SHRAPNEL the Robot Fish",
+            &[
+                "SHRAPNEL drops bombs that",
+                "blow up fish on contact but",
+                "give lots of cash when clicked.",
+            ],
+        ),
+        12 => (
+            "GUMBO the Angler",
+            &[
+                "GUMBO attracts guppies using",
+                "the lantern on his head,",
+                "luring them away from aliens.",
+            ],
+        ),
+        13 => (
+            "BLIP the Porpoise",
+            &[
+                "BLIP provides you with info",
+                "that helps you better combat",
+                "aliens and keep your fish fed.",
+            ],
+        ),
+        14 => (
+            "RHUBARB the Hermit Crab",
+            &[
+                "RHUBARB snaps his claws at",
+                "fish, keeping them off the",
+                "bottom of your tank.",
+            ],
+        ),
+        15 => (
+            "NIMBUS the Manta Ray",
+            &[
+                "NIMBUS tosses any coins or",
+                "food he catches back up",
+                "toward the top of the tank.",
+            ],
+        ),
+        16 => (
+            "AMP the Electric Eel",
+            &[
+                "AMP can electrocute your",
+                "entire tank, killing your fish",
+                "and turning them into diamonds.",
+            ],
+        ),
+        17 => (
+            "GASH the Shark",
+            &[
+                "GASH viciously attacks aliens,",
+                "but will snack on one of",
+                "your guppies from time to time.",
+            ],
+        ),
+        18 => (
+            "ANGIE the Angelfish",
+            &["ANGIE has the ability to", "resurrect dead fish."],
+        ),
+        19 => (
+            "PRESTO the Tadpole",
+            &[
+                "PRESTO has the ability to",
+                "metamorph into any of",
+                "your other pets.",
+            ],
+        ),
+        BOSS_REVEAL => (
+            "Evil Alien Mastermind",
+            &[
+                "EVIL ALIEN MASTERMIND actually",
+                "isn't very helpful at all.  Unless",
+                "you consider devouring the entire",
+                "contents of your fishtank helpful.",
+            ],
         ),
         _ => ("", &[]),
     }
@@ -2525,13 +2945,28 @@ fn render_hatch_text(
             [255; 3],
         );
     }
-    f10.draw(
-        &mut desc,
-        b"Your game has been saved.",
-        221,
-        390,
-        [255, 255, 100],
-    );
+    if pet == 19 {
+        // Presto (after 5-1): the shells line, word-wrapped in
+        // (180, 373, 284, 0). Centring and colour are a guess
+        // (`hatch-screen.md#5` step 8).
+        let lines = [
+            "You have been awarded 5000 shells",
+            "for defeating the Final Boss!",
+        ];
+        for (i, l) in lines.iter().enumerate() {
+            let x = 180 + (284 - f10.width(l.as_bytes())) / 2;
+            let y = 373 + f10.ascent() + f10.line_spacing() * i as i32;
+            f10.draw(&mut desc, l.as_bytes(), x, y, [255, 255, 100]);
+        }
+    } else {
+        f10.draw(
+            &mut desc,
+            b"Your game has been saved.",
+            221,
+            390,
+            [255, 255, 100],
+        );
+    }
     // Both button labels in one layer: "Please Wait..." on top, the
     // clickable label 30 px lower (the draw picks one by clipping).
     let mut button = layer();
@@ -2601,6 +3036,22 @@ fn hatch_cels(h: &Hatch) -> Vec<Cel> {
     if t <= 80 {
         let cel = if t < 56 { 0 } else { (t - 56) / 2 };
         cels.push(Cel::new("IMAGE_EGGCRACK1", cel, 0, 258, 60 + b, 1.0));
+    } else if h.boss {
+        // The boss reveal: the cracked egg stays (last cel from T = 140)
+        // and the boss rises over it in the overlay (static).
+        let cel = match t {
+            ..120 => 0,
+            120..140 => (t - 120) / 2,
+            _ => 9,
+        };
+        cels.push(Cel::new(
+            "IMAGE_EGGCRACK2",
+            cel,
+            0,
+            258 + jx,
+            60 + jy + b,
+            1.0,
+        ));
     } else if t < 140 {
         // (At T = 140 the original asks for cel 10 of 10: nothing drawn.)
         let cel = if t < 120 { 0 } else { (t - 120) / 2 };
@@ -2628,12 +3079,19 @@ fn hatch_cels(h: &Hatch) -> Vec<Cel> {
                 }
                 _ => (t % 20) / 2,
             };
-            cels.push(Cel::new(sheet, f, 0, 278, y, 1.0));
+            // Amp's cels are 160×60, in their own window.
+            let (x, y) = if h.pet == 16 { (236, 100) } else { (278, y) };
+            cels.push(Cel::new(sheet, f, 0, x, y, 1.0));
         }
     }
-    // The overlay, on top of everything: reflection, then flying shards.
+    // The overlay, on top of everything: reflection, then the boss or the
+    // flying shards.
     cels.push(Cel::new("IMAGE_HATCHREFLECTION", 0, 0, 240, 60, 20.0));
-    if (140..200).contains(&t) {
+    if h.boss {
+        if t >= 140 {
+            cels.push(Cel::new("IMAGE_BOSS", (t % 20) / 2, 0, 238, h.boss_y, 20.1));
+        }
+    } else if (140..200).contains(&t) {
         let s = t - 140;
         for (i, (vx, vy)) in SHARDS.iter().enumerate() {
             cels.push(Cel::new(
@@ -2719,8 +3177,8 @@ fn pets_cels(s: &PetScreen, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> 
     cels
 }
 
-/// A pet's shop/pet-screen icon (`IMAGE_SCL_<PET>`, tank 1 pets for now)
-/// and its manifest animation (10 cels, framedelay 2; Niko ping-pongs).
+/// A pet's shop/pet-screen icon (`IMAGE_SCL_<PET>`) and its manifest
+/// animation (10 cels; loop or ping-pong, framedelay 2 or 4).
 fn pet_icon(pet: i32) -> Option<(&'static str, &'static AnimInfo)> {
     static LOOP: std::sync::LazyLock<AnimInfo> = std::sync::LazyLock::new(|| {
         let anim = Anim {
@@ -2738,17 +3196,36 @@ fn pet_icon(pet: i32) -> Option<(&'static str, &'static AnimInfo)> {
         };
         AnimInfo::compute(&anim, 10)
     });
+    static LOOP4: std::sync::LazyLock<AnimInfo> = std::sync::LazyLock::new(|| {
+        let anim = Anim {
+            kind: AnimType::Loop,
+            frame_delay: 4,
+            ..Anim::default()
+        };
+        AnimInfo::compute(&anim, 10)
+    });
+    // Animations as the manifest gives them.
     Some(match pet {
         0 => ("IMAGE_SCL_STINKY", &*LOOP),
         1 => ("IMAGE_SCL_NIKO", &*PINGPONG),
         2 => ("IMAGE_SCL_ITCHY", &*LOOP),
         3 => ("IMAGE_SCL_PREGO", &*LOOP),
         4 => ("IMAGE_SCL_ZORF", &*LOOP),
-        5 => ("IMAGE_SCL_CLYDE", &*LOOP),
-        6 => ("IMAGE_SCL_VERT", &*LOOP),
+        5 => ("IMAGE_SCL_CLYDE", &*LOOP4),
+        6 => ("IMAGE_SCL_VERT", &*PINGPONG),
         7 => ("IMAGE_SCL_RUFUS", &*LOOP),
         8 => ("IMAGE_SCL_MERYL", &*LOOP),
         9 => ("IMAGE_SCL_WADSWORTH", &*LOOP),
+        10 => ("IMAGE_SCL_SEYMOUR", &*LOOP4),
+        11 => ("IMAGE_SCL_SHRAPNEL", &*LOOP4),
+        12 => ("IMAGE_SCL_GUMBO", &*LOOP),
+        13 => ("IMAGE_SCL_BLIP", &*LOOP),
+        14 => ("IMAGE_SCL_RHUBARB", &*LOOP4),
+        15 => ("IMAGE_SCL_NIMBUS", &*LOOP),
+        16 => ("IMAGE_SCL_AMP", &*LOOP),
+        17 => ("IMAGE_SCL_GASH", &*LOOP),
+        18 => ("IMAGE_SCL_ANGIE", &*LOOP),
+        19 => ("IMAGE_SCL_PRESTO", &*LOOP),
         _ => return None,
     })
 }
@@ -2844,7 +3321,7 @@ fn render_pet_prompt(tiny: &ImageFont, line1: &str, line2: &str) -> Rgba {
     l
 }
 
-/// A pet's full-size swim sheet (tank 1 pets for now).
+/// A pet's full-size swim sheet (the pets of tanks 1-4 and Presto).
 fn pet_sheet(pet: i32) -> Option<&'static str> {
     Some(match pet {
         0 => "IMAGE_STINKY",
@@ -2852,6 +3329,21 @@ fn pet_sheet(pet: i32) -> Option<&'static str> {
         2 => "IMAGE_ITCHY",
         3 => "IMAGE_PREGO",
         4 => "IMAGE_ZORF",
+        5 => "IMAGE_CLYDE",
+        6 => "IMAGE_VERT",
+        7 => "IMAGE_RUFUS",
+        8 => "IMAGE_MERYL",
+        9 => "IMAGE_WADSWORTH",
+        10 => "IMAGE_SEYMOUR",
+        11 => "IMAGE_SHRAPNEL",
+        12 => "IMAGE_GUMBO",
+        13 => "IMAGE_BLIP",
+        14 => "IMAGE_RHUBARB",
+        15 => "IMAGE_NIMBUS",
+        16 => "IMAGE_AMP",
+        17 => "IMAGE_GASH",
+        18 => "IMAGE_ANGIE",
+        19 => "IMAGE_PRESTO",
         _ => return None,
     })
 }

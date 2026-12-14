@@ -992,8 +992,12 @@ pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
         damp_timer: rd_i32(b, 0x1d8),
         // +0x1b4: mode timer (0→40 cycle, now sim-managed in Update).
         mode_timer: rd_i32(b, 0x1b4),
-        anim_c: 0,
-        cel: 0,
+        anim_c: rd_i32(b, 0x1bc),
+        cel: rd_i32(b, 0x1c4),
+        turn: rd_i32(b, 0x1c8),
+        eat: rd_i32(b, 0x1cc),
+        facing: rd_f64(b, 0x188),
+        crosshair: 0,
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
         shadow_y: 410,
@@ -3376,6 +3380,10 @@ fn replay_resync_impl(
                         mode_timer: n(18),
                         anim_c: 0,
                         cel: 0,
+                        turn: 0,
+                        eat: 0,
+                        facing: 0.0,
+                        crosshair: 0,
                         widget_x: n(19),
                         widget_y: n(20),
                         shadow_y: 410,
@@ -3385,6 +3393,10 @@ fn replay_resync_impl(
                         b.spawn_counter = old.spawn_counter;
                         b.anim_c = old.anim_c;
                         b.cel = old.cel;
+                        b.turn = old.turn;
+                        b.eat = old.eat;
+                        b.facing = old.facing;
+                        b.crosshair = old.crosshair;
                         b.shadow_y = old.shadow_y;
                         b.missile = old.missile;
                         board.breeders[i] = b;

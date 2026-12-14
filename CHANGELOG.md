@@ -16,7 +16,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch screen, the bonus screen, a bonus purchase, and LEAVE), in `openinsaniquarium/userdata/` in your config folder. The main menu welcomes you by name; the first start asks for a name (NEW USER), and "If this is not you, click here." switches players or makes a new one (WHO ARE YOU?).
 - **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
 - **Instructions and Help:** Adventure shows the Instructions page before levels 1-1 to 1-3, and Continue starts the level. The menu's Help button and the in-game Menu → Help open the eight Help pages. Their text comes from your copy of the game.
-- **The ending** after the boss fight, and the story pages, are in the engine but can't be reached in play yet (the preview stops at 3-5, and the story pages need Challenge or Virtual Tank).
+- **Adventure, tank 4 and the final boss** (levels 4-1 through 5-1): the preview now plays to the end of the game. Breeders (with their hungry look, the growth pulse when they reach a new stage, and their corpses), Ultravores (gold when hungry), the Bilaterus (warping in head first, then its bones), the paired alien waves, and the shop icons for the Breeder and the Ultravore are all drawn. After 4-5 the hatch screen shows the boss rising out of the egg, with its laugh. Beating the boss leads to Presto, the 5000-shell award and **the ending**. These pictures were worked out from the original's code and haven't been compared with its screen yet.
+- The hatch and pet screens show the pets of tanks 2 to 4 (Clyde through Presto) with their own pictures and icons.
+- **The story pages** are in the engine but can't be reached in play yet (they need Challenge or Virtual Tank).
 - The profile dialogs (NEW USER, WHO ARE YOU? with its Rename and Delete buttons, the name notices) and the menu's welcome bubble now look and sit exactly as in the original. An empty name gets "Enter Your Name", as in the original. Progress is now also saved on Back to Main Menu before a level has started, on the bonus screen's Menu, and on Quit, as the original does.
 - WHO ARE YOU?'s **Rename** and **Delete** buttons work: Rename opens RENAME USER with the name filled in, Delete asks "Are You Sure?" and removes the player and their saved progress.
 - The eight Help pages now look as in the original: one framed block with an animated icon in each row's square, the shimmering row text, the game-mode words on page 4, and the two-column, gently waving credits on page 8.
@@ -31,6 +33,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The GAME OVER button lights up with a white label when the pointer is over it.
 - A dead Guppycruncher now shows its own death frames instead of the wrong row of its sheet.
 - A Guppycruncher with a missile on its way shows the crosshair.
+- The pet screen's descriptions of Clyde, Vert, Rufus, Meryl and Wadsworth now use the original's wording, and Clyde's and Vert's icons animate at the original's speed and direction.
 
 ## [0.1.0] - 2026-10-29
 

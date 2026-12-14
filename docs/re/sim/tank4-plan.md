@@ -241,6 +241,19 @@ Still open:
 
 These can be batched into focused recordings on 4-2/4-4 (Bilaterus-heavy levels) or a tank-4 zoo, and folded into the step that first records the relevant level.
 
+### 9. The app plays tank 4 and 5-1
+
+**Built** (2026-12-14, drawing `static`). `openinsaniquarium` now plays 1-1 through 5-1 (`Game::menu` `last_level` (5, 1); the end card says tanks 1–4 and 5-1). The app draws every tank-4/5 object the sim has:
+
+- Breeders (`breeder.md#drawing`): body by stage/turn/eat, the hungry sheet, the stage-up pulse, the fade overlay, the crosshair, the corpse (dead fish 10–12), the shop icon. The sim now keeps the Breeder's turn, eat timer, facing and crosshair counter (`0x004dd000`, eat check `0x004ee850`); they are cosmetic and not compared by any replay.
+- Ultravores (`ultravore.md#drawing`): rows, the gold hungry look and fade overlay, the crosshair, the corpse (dead fish 6), the shop icon.
+- The Bilaterus (`alien-kind8.md` §16): the warp-in stretch, the tail pose, the bones, the hit flash, the draw order.
+- Pair waves 10–12 spawn aliens of kinds the app already draws.
+- The 4-5 hatch: the boss rises out of the egg, `SOUND_EVILLAFF`, the 4-line text (`hatch-screen.md#5`); Presto's shells line after 5-1 (layout `guess`).
+- The hatch and pet screens know the tank 2–4 pets' sheets, icons and texts (strings from the binary).
+
+Not drawn: the Blip health bars over aliens and the Bilaterus, and the Blip marker over fish. Next: record frame sets of 4-1/4-2 (Breeders swimming, eating, hungry, a stage-up, an Ultravore hungry and dying), a Bilaterus warp-in and wave, and the 4-5 reveal, and compare them as `tank_5_1_boss_frames_match_original` does.
+
 Report back after each step.
 
 `static` (a plan).

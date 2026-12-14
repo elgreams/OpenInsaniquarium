@@ -901,8 +901,8 @@ impl MenuArt {
         let mut p = self.panel(img, pw, ph, "End of the Preview", "")?;
         let lines = [
             "Thanks for playing the OpenInsaniquarium preview!",
-            "Tanks 1-3 are playable in this build.",
-            "Tanks 4-5 and the other modes are coming.",
+            "Tanks 1-4 and level 5-1 are playable in this build.",
+            "Tank 5 and the other modes are coming.",
             "",
             "Click to return to the main menu.",
         ];

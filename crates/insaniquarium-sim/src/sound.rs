@@ -64,6 +64,9 @@ pub enum Sound {
     /// (alphabetical manifest order: PUNCH `0x130` < RATTLE < RICOCHET
     /// `0x132`).
     Rattle,
+    /// `SOUND_EVILLAFF` (`0x11c`): the hatch screen's boss reveal after 4-5
+    /// (`hatch-screen.md#4`, `static`).
+    EvilLaff,
 }
 
 impl Sound {
@@ -123,6 +126,7 @@ impl Sound {
             Sound::Interfer => 0x127,
             Sound::SplashBig => 0x140,
             Sound::Rattle => 0x131,
+            Sound::EvilLaff => 0x11c,
         }
     }
 
@@ -144,6 +148,7 @@ impl Sound {
             | Sound::Roar2
             | Sound::Roar3
             | Sound::Hatch
+            | Sound::EvilLaff
             | Sound::TapGlass
             | Sound::Guffaw
             | Sound::Interfer
@@ -207,6 +212,7 @@ impl Sound {
             Sound::Interfer => "SOUND_INTERFER",
             Sound::SplashBig => "SOUND_SPLASHBIG",
             Sound::Rattle => "SOUND_RATTLE",
+            Sound::EvilLaff => "SOUND_EVILLAFF",
         }
     }
 
