@@ -1819,9 +1819,10 @@ fn bilaterus_cels(w: &insaniquarium_sim::bilaterus::Bilaterus, z: f32, cels: &mu
         }
         let mut s = w.warp as f32 / 7.0;
         if h.lead {
-            s *= 0.8;
+            // 0.8 · s², as the x87 code multiplies (alien-kind8.md#163).
+            s = (0.8f32 as f64 * s as f64 * s as f64) as f32;
         }
-        let dw = (80.0 * s).round_ties_even() as i32;
+        let dw = (80.0 * s as f64).trunc() as i32;
         c.x += dw / 2;
         c.y += dw / 2;
         c.size = Some((80 - dw, 80 - dw));

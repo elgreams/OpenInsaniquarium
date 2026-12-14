@@ -447,9 +447,10 @@ All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 column
 
 1. The debug overlay `0x004d6ae0` (only with the debug flag `0x005e89cd`).
 2. **Mirror choice**, with vx = `+0x178` and facing = `+0x1a0`:
-   - vx < 0, or round(vx) == 0 and facing < 0 → mirror off;
-   - vx > 0, or round(vx) == 0 and facing > 0 → mirror on;
-   - otherwise (vx rounds to 0 and facing == 0) the head is **not drawn** this frame.
+   - vx < 0, or trunc(vx) == 0 and facing < 0 → mirror off;
+   - vx > 0, or trunc(vx) == 0 and facing > 0 → mirror on;
+   - otherwise (vx truncates to 0 and facing == 0) the head is **not drawn** this frame.
+   The int conversion is `_ftol2` (`0x00564160`), which truncates toward zero; so are the column conversions in 16.2 and 16.4.
    Then the cel picker `0x004e42c0` runs (16.2).
 3. **Health bar**, only for the lead head (byte `+0x15e` set), while Blip is in the tank (board `+0x178` non-null) and board `+0x3c8` is not 5 (not on tank 5, as for the alien bars in `pet-blip.md`):
    - w = round(barW · health `+0x1d8` / 100), clamped to 0..barW, where barW is the `IMAGE_HEALTHBAR` width;
@@ -464,7 +465,7 @@ All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 column
   - no turn running (timer `+0x1cc == 0`): column = cel `+0x1c8` (§7), the swim row, with the mirror from 16.1;
   - during a turn: column = cel `+0x1c8`, the turn row, mirrored when the timer > 0 (the 16.1 choice is ignored).
 - **Tail head** (nothing is drawn if the worm has no lead head left). Let d = head x `+0x168` − bone 5 x `+0x160`:
-  - if −30 < d < 36: column = 5 − round(d / 6), the tail-pose row, never mirrored; then byte `+0x15c` = (d < 0);
+  - if −30 < d < 36: column = 5 − trunc(d / 6), the tail-pose row, never mirrored; then byte `+0x15c` = (d < 0);
   - otherwise: column 4 of the swim row, mirrored when byte `+0x15c` is clear. So the tail keeps the side it last had in the close range.
 
 ### 16.3 Head blit and warp-in (`0x004dc8f0`)
@@ -473,17 +474,17 @@ All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 column
 
 This depends on the worm's warp counter `+0x16c` (§3):
 - **Counter 0** (or no owning worm): mirrored-or-not blit of the 80 × 80 cel at (0, 0). If the flash `+0x1d0 > 0` (§10), the same cel is drawn again additively in white with alpha `flash · 25`.
-- **Counter 1..6:** a shrunk stretch. s = counter / 7, times 0.8 (f32) for the lead head. dw = round(80 · s), dh = round(80 · s). The cel is stretched into (dw / 2, dh / 2, 80 − dw, 80 − dh), so the head grows toward full size as the counter falls. Fast stretch is set from the image's own flag (`0x00489a20`). There is no flash in this path.
+- **Counter 1..6:** a shrunk stretch. s = counter / 7 (f32). For the lead head s becomes f32(0.8 · s) · s, so 0.8 · s², not 0.8 · s (the x87 sequence at `0x004dc94c` multiplies 0.8 by s, then by s again). dw = trunc(80 · s), dh = trunc(80 · s) (`_ftol2`). The cel is stretched into (dw / 2, dh / 2, 80 − dw, 80 − dh), so the head grows toward full size as the counter falls. Fast stretch is set from the image's own flag (`0x00489a20`). There is no flash in this path.
 - **Counter ≥ 7:** not drawn.
 
 ### 16.4 Bone draw (slot 26 `0x004e4220`, then `0x004dc4e0`)
 
 `static`.
 
-1. The same mirror choice as 16.1, with vx `+0x170` and facing `+0x198`. A bone with vx rounding to 0 and facing 0 is not drawn. The chosen mirror is **not used**: bones are never mirrored.
+1. The same mirror choice as 16.1, with vx `+0x170` and facing `+0x198`. A bone with vx truncating to 0 and facing 0 is not drawn. The chosen mirror is **not used**: bones are never mirrored.
 2. Nothing is drawn unless the worm's warp counter is 0. Bones do not take part in the warp-in stretch.
 3. d = bone x − leader x. The leader is the lead head's x `+0x168` for bone 0 and the previous bone's x `+0x160` otherwise.
-4. Column c = 5 − round(d / 6) when −30 < d < 36, else 0. Row = 6 + (index `+0x15c` % 2).
+4. Column c = 5 − trunc(d / 6) when −30 < d < 36, else 0. Row = 6 + (index `+0x15c` % 2).
 5. The cel (c, row) is drawn by offsetting the whole sheet to (−80c, −80·row) inside the 80 × 80 widget clip (`0x004d4f00`).
 6. **Flash:** if bone `+0x1bc > 0`, the cel is drawn again additively in white with alpha `+0x1bc · 25`. So bone `+0x1bc` is a hit-flash timer. Its writer was not found (§1).
 
