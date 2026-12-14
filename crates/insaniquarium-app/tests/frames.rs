@@ -500,3 +500,18 @@ fn tank_4_2_bilaterus_gameover_frames_match_original() {
     let failures = check("tank42_bilaterus_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Tank 4-2: a Bilaterus swimming among guppies and Breeders, shots.
+#[test]
+fn tank_4_2_bilaterus_wave_frames_match_original() {
+    let failures = check("tank42_bilaterus_02");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 4-2: the Bilaterus warps in (warp effect, warp counter 7 → 0),
+/// then the first shots at it, every 2 ticks.
+#[test]
+fn tank_4_2_bilaterus_warp_frames_match_original() {
+    let failures = check("tank42_warp_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
