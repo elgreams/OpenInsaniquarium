@@ -208,7 +208,7 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         "tank35_kind7_01" => vec![(224, 96, 64, 64)],
         // Frames 0–5: bubbles rising from the floor emitter at x ≈ 160
         // (global stream).
-        "tank42_ultra_01" => vec![(150, 96, 50, 352)],
+        "tank42_ultra_01" | "tank42_warp_02" => vec![(150, 96, 50, 352)],
         _ => Vec::new(),
     }
 }
@@ -515,10 +515,10 @@ fn tank_4_2_bilaterus_wave_frames_match_original() {
 }
 
 /// Tank 4-2: the Bilaterus warps in (warp effect, warp counter 7 → 0),
-/// then the first shots at it, every 2 ticks.
+/// then swims, every 2 ticks (frame 0 is the tick before it spawns).
 #[test]
 fn tank_4_2_bilaterus_warp_frames_match_original() {
-    let failures = check("tank42_warp_01");
+    let failures = check("tank42_warp_02");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
