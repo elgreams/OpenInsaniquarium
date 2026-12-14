@@ -259,7 +259,7 @@ The two buttons draw themselves as standard `DialogButton`s with `IMAGE_MAINBUTT
 
    The motion is linear: no gravity, no fade.
 
-Reflection: `confirmed` (frames). Shards and boss: `static` (no frame in the shard window yet). The app draws the boss reveal this way (steps 6 and 8 of the screen draw and step 2 here; `scene.rs` `hatch_cels`), plays `SOUND_EVILLAFF` for it at T = 141, and draws Presto's shells line (layout `guess`); none of it is frame-checked.
+Reflection: `confirmed` (frames). Shards: `static` (no frame in the shard window yet). The app draws the boss reveal this way (steps 6 and 8 of the screen draw and step 2 here; `scene.rs` `hatch_cels`) and plays `SOUND_EVILLAFF` for it at T = 141. The settled boss reveal is `traced`: the boss at y 45–49 while bobbing, its name, the 4-line text, the saved line and the button. Test: `tank_4_5_reveal_frames_match_original` (`tank45_reveal_01`, `tank45_reveal_02`, 14 frames at T 1720–4000). Still `static`: the boss rising out of the egg (T 140–~400; both runs' bursts started after it) and Presto's shells line (layout `guess`).
 
 ## 6. Input
 

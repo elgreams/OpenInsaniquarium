@@ -32,7 +32,7 @@ The last frame the game presented before the pause, for the state at tick `T`. S
 
 It compares the result with the screenshot (`framediff.rs`: a pixel mismatches when a channel is off by more than 40; a 32×32 region fails when more than 5 % of its pixels mismatch). For each frame it writes ours | original | diff to `target/frames/<name>/`. Every frame must match.
 
-Captured sets: `hatch_niko_01` (3 frames) and `tank12_start_01` (10 frames of 1-2: start, alien message, a guppy starving into a `DeadFish`, GAME OVER). Both match pixel for pixel in the compared regions. Tanks 2 and 3 (`tank24_star_01`, `tank24_destructor_02`, `tank34_economy_02`, `tank35_kind6_01`) are covered in `sim/visual-check-tanks-2-3.md`.
+Captured sets: `hatch_niko_01` (3 frames) and `tank12_start_01` (10 frames of 1-2: start, alien message, a guppy starving into a `DeadFish`, GAME OVER). Both match pixel for pixel in the compared regions. Tank 4 and the 4-5 reveal are listed in `sim/tank4-plan.md` §9. Tanks 2 and 3 (`tank24_star_01`, `tank24_destructor_02`, `tank34_economy_02`, `tank35_kind6_01`) are covered in `sim/visual-check-tanks-2-3.md`.
 
 What the frame diff found and fixed:
 - the hatch-screen Menu button;

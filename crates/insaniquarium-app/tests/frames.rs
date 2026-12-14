@@ -567,7 +567,8 @@ fn tank_4_1_breeder_stage2_frames_match_original() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Tank 4-1: two Breeders (stages 1 and 2) fading to the hungry look.
+/// Tank 4-1: a stage-2 Breeder on the hungry sheet (hunger pushed below
+/// 301) and one that just ate with the fade overlay at 5 (frame 0).
 #[test]
 fn tank_4_1_breeder_fade_frames_match_original() {
     let failures = check("tank41_fade_01");

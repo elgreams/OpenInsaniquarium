@@ -429,7 +429,7 @@ The Bilaterus has **no** BoxingGlove. The glove ctor `0x004ef7c0` has exactly on
 
 ## 16. Drawing and sounds
 
-`static` (read in Ghidra, 2026-12-14; no frame of the original compared yet). Drawing does not touch the RNG or the sim state, except the tail head's byte `+0x15c` (16.2).
+Read in Ghidra (2026-12-14) and frame-checked against the original. `traced` by `tank_4_2_bilaterus_gameover_frames_match_original` (`tank42_bilaterus_01`: the worm under GAME OVER), `tank_4_2_bilaterus_wave_frames_match_original` (`tank42_bilaterus_03`: the worm swimming and eating, shots, then GAME OVER) and `tank_4_2_bilaterus_warp_frames_match_original` (`tank42_warp_02`: the tick before the spawn, the warp-in at counter 7, then swimming). Per subsection below. Drawing does not touch the RNG or the sim state, except the tail head's byte `+0x15c` (16.2).
 
 The app draws 16.1–16.5 (`scene.rs` `bilaterus_cels`), z-ordered after the aliens (after the boss's aliens on tank 5). Not drawn yet: the Blip health bar (16.1 step 3; the app draws no Blip bars for any alien).
 
@@ -443,7 +443,7 @@ All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 column
 
 ### 16.1 Head draw (slot 26 `0x004e50b0`)
 
-`static`.
+`traced` (the frame tests above) for the mirror choice; the health bar (step 3) is `static` (no Blip in those sets).
 
 1. The debug overlay `0x004d6ae0` (only with the debug flag `0x005e89cd`).
 2. **Mirror choice**, with vx = `+0x178` and facing = `+0x1a0`:
@@ -459,7 +459,7 @@ All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 column
 
 ### 16.2 Head cel (`0x004e42c0`)
 
-`static` for the cels. The tail head's byte `+0x15c` write is `traced` (`tank_4_bilaterus`, the sim's `left_of_tail`).
+`traced` for the cels by the frame tests above (a tail head at d = 16.5 picks column 3, so the column conversion truncates). The tail head's byte `+0x15c` write is `traced` (`tank_4_bilaterus`, the sim's `left_of_tail`).
 
 - **Lead head:**
   - no turn running (timer `+0x1cc == 0`): column = cel `+0x1c8` (§7), the swim row, with the mirror from 16.1;
@@ -470,7 +470,7 @@ All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 column
 
 ### 16.3 Head blit and warp-in (`0x004dc8f0`)
 
-`static`.
+`traced` for counter 0 and counter 7: no draw at 7 (`tank42_warp_02` frame 1), the plain blit at 0. The shrunk stretch for counters 1..6 is `static`: in the capture the counter went from 7 to 0 within 2 ticks, so no frame shows it. The flash is `static` too.
 
 This depends on the worm's warp counter `+0x16c` (§3):
 - **Counter 0** (or no owning worm): mirrored-or-not blit of the 80 × 80 cel at (0, 0). If the flash `+0x1d0 > 0` (§10), the same cel is drawn again additively in white with alpha `flash · 25`.
@@ -479,7 +479,7 @@ This depends on the worm's warp counter `+0x16c` (§3):
 
 ### 16.4 Bone draw (slot 26 `0x004e4220`, then `0x004dc4e0`)
 
-`static`.
+`traced` (the frame tests above) for the columns, the rows and the warp gate; the flash (step 6) is `static`.
 
 1. The same mirror choice as 16.1, with vx `+0x170` and facing `+0x198`. A bone with vx truncating to 0 and facing 0 is not drawn. The chosen mirror is **not used**: bones are never mirrored.
 2. Nothing is drawn unless the worm's warp counter is 0. Bones do not take part in the warp-in stretch.
@@ -490,7 +490,7 @@ This depends on the worm's warp counter `+0x16c` (§3):
 
 ### 16.5 Draw order
 
-`static`.
+`traced` (the frame tests above) for the parts' order among themselves; `static` for where `RebuildZOrder` puts the worm among the other objects.
 
 The worm's slot 30 override `0x004dbeb0` is the hook `BringToFront` (`0x0046bc50`) calls after moving the worm widget to the end. It brings forward the tail head (if any), then bones 5..0, then the lead head. So each time `RebuildZOrder` (`board.md`) brings the worm forward, the parts follow it at that point in the order. From front to back: lead head, bone 0 .. bone 5, tail head. The worm widget's own draw slot was not read.
 

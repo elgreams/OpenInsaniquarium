@@ -206,6 +206,8 @@ Owners only ever lose their shadow when removed. Shadows are cosmetic apart from
 
 A dead fish keeps its owner's shadow (the corpse's `+0x94`), and the shadow then follows the corpse: darkness from the corpse's iy, scale = the corpse's fade alpha. For a Starcatcher or Guppycruncher corpse (kind 8/9) it stays type 1, at the owner's fixed ctor y. `confirmed` for kind 8 by the frame diff `tank25_dead8_01` (frames.rs `tank_2_5_dead_starcatcher_frames_match_original`); kind 9 is `static`. Our `DeadFish.shadow_y` holds that y (the corpse's bytes don't, so the frame loader takes the nearest type-1 shadow in the capture).
 
+**The 40 cap.** If the list already holds 40 shadows when an owner is made, the owner gets no shadow (`+0x94` stays 0), and neither does its corpse. `traced` for Breeders and their kind-10 corpses (`tank_4_2_breeder_frames_match_original`, `tank42_breeder_01`). The frame tests load each owner's shadow from the capture. The sim doesn't model the cap: every owner has a shadow.
+
 `traced` for the ctor draw; drawing `confirmed` by the frame diff (guppies and Stinky).
 
 ## The global RNG stream in normal play

@@ -303,7 +303,7 @@ Missiles (`004fc070.c`) walk `board+0xd4` (Ultravores) with the 160×160 hitbox 
 
 **Shadow**: type **2** (`board.md#shadows`, from the type-6 case in `FUN_00544800`), same as aliens. This is the larger, more transparent shadow variant with the +0.4 scale factor and `x += 40` offset.
 
-`static` (Ghidra, 2026-12-14; DrawBody from the vtable; shadow type 2 from `FUN_00544800` at `0x0054483c`; widget size from `Ultra::Init`; sheet sizes from `resources.xml` and the images). No frames of an Ultravore have been compared yet. The app draws it this way (`scene.rs` `ultravore_cels`).
+Read in Ghidra (2026-12-14): DrawBody from the vtable, shadow type 2 from `FUN_00544800` at `0x0054483c`, the widget size from `Ultra::Init`, the sheet sizes from `resources.xml` and the images. The app draws it this way (`scene.rs` `ultravore_cels`). `traced` by frame tests for: row 0, the gold hungry look, the mirror, the type-2 shadow and the shop icon (`tank_4_2_ultravore_hungry_frames_match_original`, `tank42_ultra_01`, hunger 241→143); and the kind-6 corpse in its tint window at cel 0 and life 124 (`tank_4_2_ultravore_dead_frames_match_original`, `tank42_ultra_02b`, frozen under GAME OVER). `static`: the eat and turn rows, the fade overlay, the crosshair, the corpse's later cels and its sinking, and the marker. No frame in either set has an Ultravore eating, turning or fading.
 
 ## RNG summary
 

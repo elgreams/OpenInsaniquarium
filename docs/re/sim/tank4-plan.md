@@ -252,7 +252,35 @@ These can be batched into focused recordings on 4-2/4-4 (Bilaterus-heavy levels)
 - The 4-5 hatch: the boss rises out of the egg, `SOUND_EVILLAFF`, the 4-line text (`hatch-screen.md#5`); Presto's shells line after 5-1 (layout `guess`).
 - The hatch and pet screens know the tank 2–4 pets' sheets, icons and texts (strings from the binary).
 
-Not drawn: the Blip health bars over aliens and the Bilaterus, and the Blip marker over fish. Next: record frame sets of 4-1/4-2 (Breeders swimming, eating, hungry, a stage-up, an Ultravore hungry and dying), a Bilaterus warp-in and wave, and the 4-5 reveal, and compare them as `tank_5_1_boss_frames_match_original` does.
+Not drawn: the Blip health bars over aliens and the Bilaterus, and the Blip marker over fish.
+
+**Frame-checked** (2026-12-14, `crates/insaniquarium-app/tests/frames.rs`). Each of these sets matches the original's screenshots:
+
+| Test | Set(s) | Shows |
+|---|---|---|
+| `tank_4_2_breeder_frames_match_original` | `tank42_breeder_01` (12) | Breeders at stages 0/1, hungry, eating and turning; kind-10 corpses; the 40-shadow cap |
+| `tank_4_1_breeder_pulse_frames_match_original` | `tank41_pulse_01` (6) | stage-up pulse at k = 8 and k = 1 |
+| `tank_4_1_breeder_stage2_frames_match_original` | `tank41_stage2_01` (6) | a stage-2 Breeder (pulse 3) |
+| `tank_4_1_breeder_fade_frames_match_original` | `tank41_fade_01` (6) | the hungry sheet at stage 2; the fade overlay at 5 |
+| `tank_4_2_ultravore_hungry_frames_match_original` | `tank42_ultra_01` (8) | the Ultravore's gold hungry look |
+| `tank_4_2_ultravore_dead_frames_match_original` | `tank42_ultra_02b` (10) | the kind-6 corpse under GAME OVER |
+| `tank_4_2_bilaterus_gameover_frames_match_original` | `tank42_bilaterus_01` (8) | the worm under GAME OVER |
+| `tank_4_2_bilaterus_wave_frames_match_original` | `tank42_bilaterus_03` (10) | the worm swimming, eating the last guppies, shots |
+| `tank_4_2_bilaterus_warp_frames_match_original` | `tank42_warp_02` (12) | the spawn tick, the warp effect, warp counter 7 → 0 |
+| `tank_4_5_reveal_frames_match_original` | `tank45_reveal_01`, `_02` (14) | the boss reveal, settled and bobbing (y 45–49) |
+
+Fixes the frames forced:
+- The 40-shadow cap (`board.md#shadows`).
+- Bilaterus column and mirror conversions truncate (`_ftol2`).
+- The warp stretch is 0.8·s² for the lead head.
+- The frame tests load the worms and the hatch's `boss_y`.
+
+Still `static`:
+- the warp stretch at counters 1..6 (the counter drops 7 → 0 within 2 ticks, so no frame shows it);
+- the boss rising out of the egg;
+- Ultravore eat, turn and fade;
+- stage-2 and stage-3 Breeder corpses;
+- crosshairs on tank-4 fish.
 
 Regression check on 732e719 (2026-12-14): `tank1_1` 73/73 pass, `tank4_1` 2/2 pass, `spec_confidence --check` and clippy (`-D warnings`, sim + app) are clean. The Breeder's new animation fields aren't in the harness's `breeder_json`, so the replays don't compare them yet.
 

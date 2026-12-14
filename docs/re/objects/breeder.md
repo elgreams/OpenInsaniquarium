@@ -271,7 +271,10 @@ Missile volleys of kinds 5 (Destructor) and 6 target Breeders too: `PickTarget` 
 
 ## Drawing
 
-All of this section is `static` (Ghidra, 2026-12-14): no frames of a Breeder have been compared yet. The app draws it this way (`scene.rs` `breeder_cels`).
+Read in Ghidra (2026-12-14), and frame-checked against the original the same day. The app draws it this way (`scene.rs` `breeder_cels`). Per part:
+- `traced`: sheets, rows and columns for stages 0–2, the turn and eat rows, the hungry sheet, the mirror rule, kind-10 corpses, the stage-up pulse (k = 8, 3 and 1), and the fade overlay (fade 5). Tests: `tank_4_2_breeder_frames_match_original` (`tank42_breeder_01`: stages 0/1, hungry, eating, turning, corpses), `tank_4_1_breeder_pulse_frames_match_original` (`tank41_pulse_01`), `tank_4_1_breeder_stage2_frames_match_original` (`tank41_stage2_01`) and `tank_4_1_breeder_fade_frames_match_original` (`tank41_fade_01`).
+- `traced`: the shadow. A Breeder made while the board already holds 40 shadows gets none, and neither does its corpse (`board.md#shadows`, `Board::AddShadow` 0x00544370).
+- `static`: the hide test (step 1), the crosshair on a Breeder, the Blip marker, the `+0xc4` overlay, and the stage-2 and stage-3 corpses (kinds 11 and 12).
 
 **Sheets.** `IMAGE_BREEDER` (`breeder.gif`, 10×9 cels of 80×80) and `IMAGE_HUNGRYBREEDER` (`hungrybreeder.gif`, 800×960, no grid in the manifest: 10×12 cels of 80×80). Three rows per stage `s` (0..2): `3s` swim, `3s + 1` turn, `3s + 2` eat. In the hungry sheet rows `3s` and `3s + 1` are the hungry swim and turn, `3s + 2` the stage's corpse (see Dead fish), and rows 9..11 (`9 + s`) the hungry eat.
 
