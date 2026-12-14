@@ -41,8 +41,9 @@ pub fn render(frame: &Frame, sheets: &Sheets) -> Rgba {
 }
 
 /// `DrawImageCel` semantics: an unknown sheet or out-of-range cel draws
-/// nothing. A cel with a `size` is stretched nearest-neighbour (the
-/// original's `DrawImageMirror` with a dest rect may filter differently).
+/// nothing. A cel with a `size` is stretched with bilinear filtering from
+/// the destination pixel's centre, as the original's stretched draws are
+/// (boss.md#13-drawing, `tank51_hit_01` frame 3).
 fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
     let Some(sheet) = sheets.get(c.sheet) else {
         return;
@@ -81,6 +82,16 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
             if x < 0 || x >= out.width as i32 {
                 continue;
             }
+            if (dw as u32, dh as u32) != (sw, sh) {
+                // Stretched: bilinear from the destination pixel's centre
+                // (tank51_hit_01 frame 3, a mini warping in at 56 px).
+                let fx = (i as f32 + 0.5) * sw as f32 / dw as f32 - 0.5;
+                let fy = (j as f32 + 0.5) * sh as f32 / dh as f32 - 0.5;
+                let s = bilinear(src, (sx, sy, sw, sh), fx, fy, c.mirror);
+                let d = &mut out.pixels[(y as u32 * out.width + x as u32) as usize];
+                blend(d, s, c.tint, c.alpha, c.additive);
+                continue;
+            }
             let mut u = ((2 * i as u32 + 1) * sw) / (2 * dw as u32);
             if c.mirror {
                 u = sw - 1 - u;
@@ -94,6 +105,37 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
             blend(d, s, c.tint, c.alpha, c.additive);
         }
     }
+}
+
+/// `src`'s rect sampled bilinearly at `(fx, fy)` (rect pixel coordinates,
+/// edges clamped to the rect); `mirror` flips the rect horizontally.
+fn bilinear(
+    src: &Rgba,
+    (sx, sy, sw, sh): (u32, u32, u32, u32),
+    fx: f32,
+    fy: f32,
+    mirror: bool,
+) -> [u8; 4] {
+    let fx = if mirror { sw as f32 - 1.0 - fx } else { fx };
+    let (x0, y0) = (fx.floor(), fy.floor());
+    let (ax, ay) = (fx - x0, fy - y0);
+    let px = |x: f32, y: f32| {
+        let u = sx + (x as i32).clamp(0, sw as i32 - 1) as u32;
+        let v = sy + (y as i32).clamp(0, sh as i32 - 1) as u32;
+        src.pixels[(v * src.width + u) as usize]
+    };
+    let taps = [
+        (px(x0, y0), (1.0 - ax) * (1.0 - ay)),
+        (px(x0 + 1.0, y0), ax * (1.0 - ay)),
+        (px(x0, y0 + 1.0), (1.0 - ax) * ay),
+        (px(x0 + 1.0, y0 + 1.0), ax * ay),
+    ];
+    let mut o = [0u8; 4];
+    for (k, ok) in o.iter_mut().enumerate() {
+        let sum: f32 = taps.iter().map(|(p, w)| f32::from(p[k]) * w).sum();
+        *ok = sum.round().clamp(0.0, 255.0) as u8;
+    }
+    o
 }
 
 /// Copy `src`'s rect to `(x, y)` with normal alpha blending, clipped.
@@ -238,8 +280,12 @@ mod tests {
         // Two additive passes of 255 clamp.
         assert_eq!(px(&img, 40, 0), [255, 0, 0, 255]);
         assert_eq!(px(&img, 41, 0), [255, 0, 0, 255]);
-        assert_eq!(px(&img, 51, 3), [255, 0, 0, 255]);
-        assert_eq!(px(&img, 52, 3), [200, 0, 0, 255]);
+        // Stretched ×2, bilinear: the outer columns are the edge pixels, the
+        // inner ones a 3:1 mix (255·0.75 + 200·0.25 = 241.25).
+        assert_eq!(px(&img, 50, 3), [255, 0, 0, 255]);
+        assert_eq!(px(&img, 51, 3), [241, 0, 0, 255]);
+        assert_eq!(px(&img, 52, 3), [214, 0, 0, 255]);
+        assert_eq!(px(&img, 53, 3), [200, 0, 0, 255]);
     }
 
     #[test]

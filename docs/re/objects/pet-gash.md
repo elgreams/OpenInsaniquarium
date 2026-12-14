@@ -143,7 +143,7 @@ Facing follows vx (guppy rule). No RNG.
 
 There are no separate alien rows. A type-0 shadow follows him.
 
-`static`.
+Row 0: `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). Rows 1 (turn) and 2 (bite) are `static`.
 
 ## Open questions
 

@@ -18,7 +18,7 @@ use insaniquarium_sim::bonus::BonusScreen;
 use insaniquarium_sim::fish::FishKind;
 use insaniquarium_sim::game::{Game, Screen};
 use insaniquarium_sim::hatch::Hatch;
-use insaniquarium_sim::pet::{CLYDE, NIKO, Pet, RUFUS};
+use insaniquarium_sim::pet::{CLYDE, NIKO, Pet, RHUBARB, RUFUS};
 use insaniquarium_sim::pet_screen::{self, PetScreen};
 use insaniquarium_sim::profile::BOSS_REVEAL;
 use insaniquarium_sim::shop::{BUTTON_X, BUTTON_Y, Slot};
@@ -1332,6 +1332,19 @@ fn fish_pet_cel(f: &Fish, z: f32) -> Cel {
         FishKind::Brinkley => ("IMAGE_BRINKLEY", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Nostradamus => ("IMAGE_NOSTRADAMUS", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Gumbo => ("IMAGE_GUMBO", f.cel, i32::from(f.turn_timer != 0)),
+        // The generic two-row pets (pet-seymour/-shrapnel/-blip/-nimbus.md
+        // #drawing); Shrapnel's pre-drop pulse isn't drawn yet.
+        FishKind::Seymour => ("IMAGE_SEYMOUR", f.cel, i32::from(f.turn_timer != 0)),
+        FishKind::Shrapnel => ("IMAGE_SHRAPNEL", f.cel, i32::from(f.turn_timer != 0)),
+        FishKind::Blip => ("IMAGE_BLIP", f.cel, i32::from(f.turn_timer != 0)),
+        FishKind::Nimbus => ("IMAGE_NIMBUS", f.cel, i32::from(f.turn_timer != 0)),
+        // Gash: the bite row while the bite timer runs (pet-gash.md#drawing).
+        FishKind::Gash if f.turn_timer != 0 => ("IMAGE_GASH", f.cel, 1),
+        FishKind::Gash if f.eat_timer > 0 => ("IMAGE_GASH", f.cel, 2),
+        FishKind::Gash => ("IMAGE_GASH", f.cel, 0),
+        // Amp: 160 × 60 cels (pet-amp.md#drawing); the charge glow isn't
+        // drawn yet.
+        FishKind::Amp => ("IMAGE_AMP", f.cel, i32::from(f.turn_timer != 0)),
         _ => ("IMAGE_VERT", f.cel, i32::from(f.turn_timer != 0)),
     };
     let mirror = if row == 1 && f.turn_timer != 0 {
@@ -1511,6 +1524,20 @@ fn pet_cels(p: &Pet, z: f32, cels: &mut Vec<Cel>) {
         let row = if moving { 0 } else { 1 };
         cels.push(Cel::new(
             "IMAGE_RUFUS",
+            p.cel,
+            row,
+            p.widget_x,
+            p.widget_y,
+            z,
+        ));
+        return;
+    }
+    // Rhubarb: never mirrored, row 1 while snapping (`+0x1b4 ≥ 1`,
+    // pet-rhubarb.md#drawing).
+    if p.id == RHUBARB {
+        let row = i32::from(p.shell >= 1);
+        cels.push(Cel::new(
+            "IMAGE_RHUBARB",
             p.cel,
             row,
             p.widget_x,

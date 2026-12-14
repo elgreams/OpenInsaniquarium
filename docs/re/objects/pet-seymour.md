@@ -75,7 +75,7 @@ The generic pet draw (as Vert's, `pet-vert.md#drawing-0x004dfbb0`) with `IMAGE_S
 
 No alien rows. With the "slow" byte `+0x245` set, `IMAGE_ZZZ` (`0x005e8b44`) is drawn first at (30, −10), or (50, −10) when mirrored; never in Adventure. A type-0 shadow follows him.
 
-`static`.
+Row 0, unmirrored: `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). Row 1 (turning), the mirrored draw and the ZZZ are `static`.
 
 ## Open questions
 

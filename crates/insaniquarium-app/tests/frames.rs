@@ -216,6 +216,28 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
     }
 }
 
+/// Per-frame masks, for sets where a set-wide mask would hide too much
+/// (global-stream bubbles, as in `ignore_regions`).
+fn ignore_frame_regions(name: &str, i: usize) -> Vec<(u32, u32, u32, u32)> {
+    match (name, i) {
+        // Frames 0–7: a bubble column rising at x 190–290 (left edge of the
+        // boss box); frames 7–9: puffs at Amp's nose; frame 8–9: one at
+        // (252, 95); frame 15: one at (130, 165).
+        ("tank51_hit_01", 0) => vec![(190, 95, 100, 190)],
+        ("tank51_hit_01", 1) => vec![(192, 110, 98, 151)],
+        ("tank51_hit_01", 2) => vec![(192, 96, 98, 147)],
+        ("tank51_hit_01", 3) => vec![(193, 92, 98, 133)],
+        ("tank51_hit_01", 4) => vec![(192, 105, 98, 102)],
+        ("tank51_hit_01", 5) => vec![(193, 108, 97, 81)],
+        ("tank51_hit_01", 6) => vec![(193, 95, 97, 76)],
+        ("tank51_hit_01", 7) => vec![(192, 91, 98, 62), (435, 141, 34, 25)],
+        ("tank51_hit_01", 8) => vec![(251, 113, 22, 22), (435, 113, 35, 32)],
+        ("tank51_hit_01", 9) => vec![(252, 95, 22, 22), (438, 91, 32, 33)],
+        ("tank51_hit_01", 15) => vec![(129, 163, 21, 52)],
+        _ => Vec::new(),
+    }
+}
+
 /// Frames left out of a set's compare. `tank33_kind7_01` frames 7–8 come
 /// from a capture that paused on the alien's state, which can land between
 /// an update and its draw: the screenshot then shows the previous tick
@@ -279,7 +301,8 @@ fn check(name: &str) -> Vec<String> {
         let frame = scene::frame(&game, cursor_of(name, i), false, &mut r.fonts, &r.images);
         let ours = render(&frame, &r.sheets);
         let original = load_png(png).unwrap();
-        let mask = ignore_regions(name);
+        let mut mask = ignore_regions(name);
+        mask.extend(ignore_frame_regions(name, i));
         let report = compare(&ours, &original, |x, y| {
             mask.iter()
                 .any(|&(x0, y0, w, h)| (x0..x0 + w).contains(&x) && (y0..y0 + h).contains(&y))
@@ -490,6 +513,17 @@ fn tank_2_5_destructor_frames_match_original() {
 #[test]
 fn tank_5_1_boss_frames_match_original() {
     let failures = check("tank51_boss_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 5-1 under autoplay's clicks (`tank51_hit_01`, ticks 2768–2813,
+/// 3 apart): the boss inside its 10-tick click cooldown, so drawn with the
+/// white hit flash (cooldown 4, 1, 8, 1, 9, 1, 1, 1, 8 in frames 0, 2, 3,
+/// 5, 7, 9, 11, 13, 14), and without it in the other frames; a mini in
+/// some frames.
+#[test]
+fn tank_5_1_boss_hit_flash() {
+    let failures = check("tank51_hit_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

@@ -137,7 +137,7 @@ Facing follows vx (guppy rule). No RNG.
 
 The generic pet draw (`pet-vert.md#drawing-0x004dfbb0`) with `IMAGE_NIMBUS` (global `0x005e8a08`, name at `0x0059c630`; `resources.xml`: 10 × 2 cels of 80 × 80, framedelay 2), src `(cel·80, row·80)`: row 1 while turning (mirrored iff turn > 0), row 0 otherwise (guppy mirror rule). No alien rows. `IMAGE_ZZZ` when the slow byte is set (Virtual Tank only). Type-0 shadow.
 
-`static`.
+Rows 0 and 1: `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The ZZZ is `static`.
 
 ## Open questions
 

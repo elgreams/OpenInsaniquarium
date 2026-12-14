@@ -151,7 +151,7 @@ Facing follows vx (guppy rule). No RNG.
 
 Then, **while `+0x220 > +0x224 − 50`** (the last 49 ticks before a drop), the same cel again with colourised images, additive mode and colour (255, 255, 255, `trunc(|+0x258| · 255)`): a white pulse with a ~20-tick period. No alien rows. A type-0 shadow follows him.
 
-`static`.
+Rows 0 and 1 (turning): `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The pre-drop white pulse is `static`: on tank 5 his drop timer doesn't run, so the frames never show it.
 
 ## Open questions
 

@@ -135,7 +135,7 @@ Draw (slot 26 @ `0x004f37c0`) calls `0x004f3590(g, mirror = 0)` for id 14: **nev
 
 Then the shared tail (drop-in flash, missile overlay, drop-in timer). Shadow: type 1.
 
-`static`.
+Row 0, never mirrored: `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). Row 1 (the snap) is `static`: tank 5 skips his snap.
 
 ## Summary / open questions
 

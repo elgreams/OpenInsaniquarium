@@ -140,7 +140,7 @@ Then a glow, `IMAGE_AMPCHARGE` (`0x005e8ce8`, 10 × 2) with the same source rect
 
 His shadow is type 2.
 
-`static`.
+The body (160 × 60 cels, rows 0 and 1, both mirror states): `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The charge glow and its colours are `static`: on tank 5 the charge clock doesn't run (300 of 3000 in the frames, so there's no glow).
 
 ## Open questions
 
