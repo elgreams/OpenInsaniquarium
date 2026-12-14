@@ -104,7 +104,7 @@ Corrections to the earlier draft:
 - **BoxingGlove:** the Bilaterus has none. The glove is Walter's (`pet-walter.md`).
 - **BiFish:** it is a Virtual Tank fish, not part of the Bilaterus.
 
-Open questions are listed in the spec, chiefly head/bone drawing.
+Open questions are listed in the spec. Head/bone drawing, the dtor and the coin-click box were read statically on 2026-12-14 (§16, §12, §10); the drawing still needs frames from the original.
 
 **Build:** a Bilaterus worm object (heads and bones as plain data inside it, not separate list entries), Bilaterus debris missiles (kinds 3–5) and the diamond drop. This is the largest new object on tank 4.
 

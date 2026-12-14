@@ -268,7 +268,7 @@ While `+0xb8` (aliens) is non-empty, and the first alien isn't kind 4 (or a spec
 
 A click with y ≤ 40 does nothing.
 
-**Clicking a coin while aliens are present** (`Coin` mouse-down @ `0x004e5450`): when the board has aliens (`0x004da780`) or a special widget (`0x004e3ea0`), the coin first calls `0x00539d40(x, y)`. That checks whether the click lies inside any **alien** widget (`+0xb8`, the 160×160 rect), any widget in `+0xdc` (missiles), or any alien shadow (`+0xf4`'s owner at `+0x158`). If one contains it, the click is re-dispatched to the board's mouse-down above (a shot, with its sound draws). Then, **either way, the coin is collected** (`0x004e51f0`). `traced` (`tank1-3_full_01` tick 7991: the coin collects and the click is also a shot).
+**Clicking a coin while aliens are present** (`Coin` mouse-down @ `0x004e5450`): when the board has aliens or a Bilaterus (`0x004da780`: `+0xb8` or `+0xf4` non-empty) or missiles (`0x004e3ea0`: `+0xdc`), the coin first calls `0x00539d40(x, y)`. That checks, in this order, whether the click lies inside any missile widget (`+0xdc`), any **alien** widget (`+0xb8`, the 160×160 rect) or any Bilaterus lead head (`+0xf4`'s `+0x158`, 80×80; `alien-kind8.md` §10), with the half-open widget test `0x0046e800` (the walk order is `static`). If one contains it, the click is re-dispatched to the board's mouse-down above (a shot, with its sound draws). Then, **either way, the coin is collected** (`0x004e51f0`). `traced` (`tank1-3_full_01` tick 7991: the coin collects and the click is also a shot).
 
 `traced` for clicks inferred from captures (shots on the alien, coins under it are `static`).
 

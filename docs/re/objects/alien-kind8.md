@@ -90,7 +90,7 @@ The lead head moves the Bilaterus widget to its own truncated position every tic
 | `+0x1a0` / `+0x1a8` | y max / y min | 370 / 95 |
 | `+0x1a4` / `+0x1ac` | x min / x max | 10 / 540 |
 | `+0x1b8` | int, negated by the flip (`guess`: animation phase) | 0 |
-| `+0x1bc` | int timer, counts down | 0 |
+| `+0x1bc` | int: hit-flash timer, counts down; drawn as white alpha `· 25` (§16.4; writer not found) | 0 |
 | `+0x1c0` | int: bite delay | 100 |
 | `+0x1c8`, `+0x1d0` | leader x, y | 0 |
 | `+0x1d8`, `+0x1e0` | target vx, vy | 0 |
@@ -319,7 +319,7 @@ Step 4 uses bone 5 for the new lead too, which is the far end of the worm. That 
 3. Either way, the shot sound `0x00538ae0` plays once (**2 app draws**).
 4. With **no** alien in `+0xb8`, the missile walk does not run, and a click at y ≤ 40 does nothing at all (no shot, no sound).
 5. No food is dropped.
-6. A click on a coin over the lead head's 80 × 80 widget collects it and is also a shot (`0x00539d40`).
+6. A click on a coin over the lead head's 80 × 80 widget collects it and is also a shot (`0x00539d40`, `static`). The coin's mouse-down `0x004e5450` runs this pass-through first when `+0xb8`/`+0xf4` or `+0xdc` is non-empty, then always collects the coin. The pass-through walks missiles `+0xdc`, then aliens `+0xb8`, then each worm's lead head (`+0x158`; the tail head and bones are not tested), with the widget hit test `0x0046e800` (half-open: x ≤ px < x + 80, y ≤ py < y + 80). On the first hit it calls the board mouse-down with the same point, guarded by the re-entry byte `0x005e9631`.
 
 **`0x004ffae0`:** if the worm has a lead head, run the hit test on it. On a hit: `EffectShot(cx − 40, cy − 40, 2)` (1+ app draws). This comes **after** any death caused by the hit.
 
@@ -380,7 +380,7 @@ No coin is dropped and the wave goes on.
 1. Release the missile attached to the worm (`+0x98`, a Stanley ball aimed at it), if any.
 2. If there is no boss and the coin gate `0x004d70b0` passes (always, outside the Virtual Tank): **diamond** `AddCoin(wx + 25, wy + 25, kind 4, 0, −1.0, 0)`, as for a dead alien. (wx, wy) is the worm widget, which is the last lead-head position.
 3. Debris: `AddMissile(bone.wx, bone.wy, 0, kind 3)` for bones 0..5, then kind 4/5 at the remaining head. That is 7 pieces, each 1 `grand()` + 2 app draws.
-4. Remove the worm from the widget manager and delete it, take it off `+0xf4` and the master set (`0x00541d90`), and delete its shadow if any. Then run the end-of-wave check `0x00539c90` (`alien-sylvester.md` §4.3 step 4). The remaining parts are presumably deleted by the dtor `0x004f06c0` (`guess`, not read).
+4. Remove the worm from the widget manager and delete it, take it off `+0xf4` and the master set (`0x00541d90`), and delete its shadow if any. Then run the end-of-wave check `0x00539c90` (`alien-sylvester.md` §4.3 step 4). The worm's dtor `0x004f06c0` deletes the remaining parts (`static`, from the disassembly): each bone in the vector `+0x160` (deleting dtor `0x004f0180`), then the vector, then the lead `+0x158` and the tail `+0x15c` when non-null, then the `GameObject` and `Widget` bases.
 5. **Gore**, app draws in this order:
    1. `n = (r & 1) + 2`. n times:
       - `y = r % 40 + 10 + wy`, `x = r % 40 + 10 + wx`, `Bubble(x, y)`;
@@ -429,12 +429,73 @@ The Bilaterus has **no** BoxingGlove. The glove ctor `0x004ef7c0` has exactly on
 
 ## 16. Drawing and sounds
 
-`static`. The drawing is only partly read.
+`static` (read in Ghidra, 2026-12-14; no frame of the original compared yet). Drawing does not touch the RNG or the sim state, except the tail head's byte `+0x15c` (16.2).
 
-- **Draw functions:** heads draw with slot 26 `0x004e50b0` and bones with `0x004e4220`. Neither is decoded. Each picks its cel from §7 (bones: not read).
-- **Draw order:** the parts are widget-manager children that `RebuildZOrder` never brings forward, so they likely sit behind everything it does bring forward (`guess`).
-- **Health bar:** while Blip is present, the lead head (byte `+0x15e` set) draws a health bar at (−20, h − 3) with width `trunc(barW · health / 100)`. It is mirrored when one of its fields equals 4 (`pet-blip.md`).
-- **Sounds:**
+All parts use `IMAGE_BILATERUS` (global `0x005e8f00`; `bilaterus.gif`, 10 columns × 8 rows of 80 × 80 cels). Heads and bones are 80 × 80 widgets (head ctor `0x004ee210`, bone ctor `0x004edd30`). Sheet rows:
+
+| Rows | Used by |
+|---|---|
+| 0, 1, 2 | head B (`+0x160 = 1`, the tail head at spawn): tail-pose, turn, swim |
+| 3, 4, 5 | head A (`+0x160 = 0`): tail-pose, turn, swim |
+| 6, 7 | bones, alternating by bone index (`index % 2`) |
+
+### 16.1 Head draw (slot 26 `0x004e50b0`)
+
+`static`.
+
+1. The debug overlay `0x004d6ae0` (only with the debug flag `0x005e89cd`).
+2. **Mirror choice**, with vx = `+0x178` and facing = `+0x1a0`:
+   - vx < 0, or round(vx) == 0 and facing < 0 → mirror off;
+   - vx > 0, or round(vx) == 0 and facing > 0 → mirror on;
+   - otherwise (vx rounds to 0 and facing == 0) the head is **not drawn** this frame.
+   Then the cel picker `0x004e42c0` runs (16.2).
+3. **Health bar**, only for the lead head (byte `+0x15e` set), while Blip is in the tank (board `+0x178` non-null) and board `+0x3c8` is not 5 (not on tank 5, as for the alien bars in `pet-blip.md`):
+   - w = round(barW · health `+0x1d8` / 100), clamped to 0..barW, where barW is the `IMAGE_HEALTHBAR` width;
+   - the code sets w = barW − w when `+0x160 == 4`. `+0x160` is the head index (0 or 1), so this never happens and the bar is never mirrored;
+   - draw `IMAGE_HEALTHBAR` source (0, 0, w, image height) at (−20, h − 3), then `IMAGE_HEALTHBARTUBE` at (−20, h − 3), where h is the widget height (80).
+
+### 16.2 Head cel (`0x004e42c0`)
+
+`static` for the cels. The tail head's byte `+0x15c` write is `traced` (`tank_4_bilaterus`, the sim's `left_of_tail`).
+
+- **Lead head:**
+  - no turn running (timer `+0x1cc == 0`): column = cel `+0x1c8` (§7), the swim row, with the mirror from 16.1;
+  - during a turn: column = cel `+0x1c8`, the turn row, mirrored when the timer > 0 (the 16.1 choice is ignored).
+- **Tail head** (nothing is drawn if the worm has no lead head left). Let d = head x `+0x168` − bone 5 x `+0x160`:
+  - if −30 < d < 36: column = 5 − round(d / 6), the tail-pose row, never mirrored; then byte `+0x15c` = (d < 0);
+  - otherwise: column 4 of the swim row, mirrored when byte `+0x15c` is clear. So the tail keeps the side it last had in the close range.
+
+### 16.3 Head blit and warp-in (`0x004dc8f0`)
+
+`static`.
+
+This depends on the worm's warp counter `+0x16c` (§3):
+- **Counter 0** (or no owning worm): mirrored-or-not blit of the 80 × 80 cel at (0, 0). If the flash `+0x1d0 > 0` (§10), the same cel is drawn again additively in white with alpha `flash · 25`.
+- **Counter 1..6:** a shrunk stretch. s = counter / 7, times 0.8 (f32) for the lead head. dw = round(80 · s), dh = round(80 · s). The cel is stretched into (dw / 2, dh / 2, 80 − dw, 80 − dh), so the head grows toward full size as the counter falls. Fast stretch is set from the image's own flag (`0x00489a20`). There is no flash in this path.
+- **Counter ≥ 7:** not drawn.
+
+### 16.4 Bone draw (slot 26 `0x004e4220`, then `0x004dc4e0`)
+
+`static`.
+
+1. The same mirror choice as 16.1, with vx `+0x170` and facing `+0x198`. A bone with vx rounding to 0 and facing 0 is not drawn. The chosen mirror is **not used**: bones are never mirrored.
+2. Nothing is drawn unless the worm's warp counter is 0. Bones do not take part in the warp-in stretch.
+3. d = bone x − leader x. The leader is the lead head's x `+0x168` for bone 0 and the previous bone's x `+0x160` otherwise.
+4. Column c = 5 − round(d / 6) when −30 < d < 36, else 0. Row = 6 + (index `+0x15c` % 2).
+5. The cel (c, row) is drawn by offsetting the whole sheet to (−80c, −80·row) inside the 80 × 80 widget clip (`0x004d4f00`).
+6. **Flash:** if bone `+0x1bc > 0`, the cel is drawn again additively in white with alpha `+0x1bc · 25`. So bone `+0x1bc` is a hit-flash timer. Its writer was not found (§1).
+
+### 16.5 Draw order
+
+`static`.
+
+The worm's slot 30 override `0x004dbeb0` is the hook `BringToFront` (`0x0046bc50`) calls after moving the worm widget to the end. It brings forward the tail head (if any), then bones 5..0, then the lead head. So each time `RebuildZOrder` (`board.md`) brings the worm forward, the parts follow it at that point in the order. From front to back: lead head, bone 0 .. bone 5, tail head. The worm widget's own draw slot was not read.
+
+Related overrides on the worm: slot 17 `0x004dbe40` passes mark-dirty to every part, and slot 21 `0x004dbf20` removes every part from the widget manager when the worm is removed.
+
+### 16.6 Sounds
+
+`static`.
 
   | Event | Sample(s) |
   |---|---|
@@ -494,10 +555,9 @@ None of our own yet. The master-set address-order tie rule and the heap-dependen
 ## Open questions
 
 - **Still to record:** wandering (an empty tank), pet and Stanley damage (Itchy, Rufus, Gash, Stanley), and eating an Ultravore. A kind-8 wave on 4-5 is recorded and replays (`tank_4_5`, `tank4-5_full_01`). Its debris on a torn (mid-frame) capture tick is matched by the replay's artifact plan, not by a sim change.
-- **Drawing:** the head draw `0x004e50b0` and bone draw `0x004e4220` (images, cels, mirroring, which field equals 4 for the bar mirror), the bone cel source, and the draw order of the parts.
-- **Bone `+0x1b8`** (negated by the flip) and **head `+0x1bc`** (counted up while wandering): no reader found.
+- **Drawing (§16):** read statically only. Record a kind-8 wave with frames (warp-in, a turn, a hit flash, the tail pose close to bone 5, the health bar with Blip) and diff them. The worm widget's own draw slot is not read.
+- **Bone `+0x1b8`** (negated by the flip) and **head `+0x1bc`** (counted up while wandering): no reader found. Neither draw function reads them.
+- **Bone `+0x1bc`** is the hit-flash timer (§16.4), but no writer was found. A pet or Stanley hit (§11) is the likely one (`guess`).
 - **Worm `+0x168` = 8**: the meaning is a guess (kind).
-- **The Bilaterus widget size**: the ctor doesn't set it, and the pet hit boxes assume 80. Read the `GameObject` default.
-- **The dtor `0x004f06c0`**: confirm that it deletes the remaining head and bones.
-- **Coin clicks over the worm** (`0x00539d40` checks `+0xf4`'s `+0x158`): which box it uses.
+- **The Bilaterus (worm) widget size**: the ctor doesn't set it, and the pet hit boxes assume 80. Read the `GameObject` default. (Heads and bones are 80 × 80, §16.)
 - **Effect-shot and Bubble RNG** extras (shared with aliens): resolved by the existing re-sync policy.
