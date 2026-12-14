@@ -550,3 +550,26 @@ fn tank_4_5_reveal_frames_match_original() {
     failures.extend(check("tank45_reveal_02"));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Tank 4-1: Breeders reaching stage 1, with the stage-up pulse (timer 8 in
+/// frames 0 and 3, 1 in frames 1 and 4).
+#[test]
+fn tank_4_1_breeder_pulse_frames_match_original() {
+    let failures = check("tank41_pulse_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 4-1: a stage-2 Breeder (pulse timer 3 in frame 0) among stage-1
+/// ones.
+#[test]
+fn tank_4_1_breeder_stage2_frames_match_original() {
+    let failures = check("tank41_stage2_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 4-1: two Breeders (stages 1 and 2) fading to the hungry look.
+#[test]
+fn tank_4_1_breeder_fade_frames_match_original() {
+    let failures = check("tank41_fade_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
