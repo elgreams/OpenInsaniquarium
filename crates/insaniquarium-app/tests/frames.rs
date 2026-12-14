@@ -492,3 +492,11 @@ fn tank_4_2_breeder_frames_match_original() {
     let failures = check("tank42_breeder_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Tank 4-2: a Bilaterus eats the last fish; the worm under the GAME OVER
+/// dialog.
+#[test]
+fn tank_4_2_bilaterus_gameover_frames_match_original() {
+    let failures = check("tank42_bilaterus_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -1788,7 +1788,7 @@ fn bilaterus_cels(w: &insaniquarium_sim::bilaterus::Bilaterus, z: f32, cels: &mu
     }
     // 16.1's mirror choice; `None`: not drawn.
     let mirror_of = |vx: f64, facing: f64| {
-        let rv = vx.round_ties_even();
+        let rv = vx.trunc();
         if vx < 0.0 || (rv == 0.0 && facing < 0.0) {
             Some(false)
         } else if vx > 0.0 || (rv == 0.0 && facing > 0.0) {
@@ -1839,7 +1839,7 @@ fn bilaterus_cels(w: &insaniquarium_sim::bilaterus::Bilaterus, z: f32, cels: &mu
     {
         let d = t.x - b5.x;
         let (col, row, m) = if -30.0 < d && d < 36.0 {
-            (5 - (d / 6.0).round_ties_even() as i32, base(t), false)
+            (5 - (d / 6.0).trunc() as i32, base(t), false)
         } else {
             (4, base(t) + 2, !t.left_of_tail)
         };
@@ -1854,7 +1854,7 @@ fn bilaterus_cels(w: &insaniquarium_sim::bilaterus::Bilaterus, z: f32, cels: &mu
             let leader = if i == 0 { w.lead.x } else { w.bones[i - 1].x };
             let d = b.x - leader;
             let col = if -30.0 < d && d < 36.0 {
-                5 - (d / 6.0).round_ties_even() as i32
+                5 - (d / 6.0).trunc() as i32
             } else {
                 0
             };

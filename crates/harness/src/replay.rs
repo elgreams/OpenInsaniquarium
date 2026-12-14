@@ -963,6 +963,10 @@ pub fn load_drawn_lists(board: &mut Board, t: &Trace) {
         .iter()
         .map(|b| missile_from_raw(b))
         .collect();
+    board.bilaterus = raw_list(first, "bilaterus")
+        .iter()
+        .map(|b| bilaterus_from_raw(b))
+        .collect();
 }
 
 pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
