@@ -527,6 +527,16 @@ fn tank_5_1_boss_hit_flash() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Tank 1-4 with a kind-3 alien in (hp raised) and Gumbo (`tank14_gumbo_01`,
+/// ticks 6105–6132, 3 apart): the lantern glow at alpha 102, 127, 178, 50,
+/// 255, 127, 127, 51, 178, 229 in frames 0–9, Gumbo turning (row 1, turn
+/// −16 and −7) in frames 5–6, GAME OVER in frame 9.
+#[test]
+fn tank_1_4_gumbo_glow_frames_match_original() {
+    let failures = check("tank14_gumbo_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// Tank 4-2: eight Breeders (stages 0 and 1, hungry ones on the hungry
 /// sheet, eating and turning), guppies they spawned, kind-10 corpses.
 #[test]

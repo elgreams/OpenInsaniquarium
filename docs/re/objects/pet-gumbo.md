@@ -104,7 +104,9 @@ Facing follows vx (guppy rule). No RNG.
 
 Then, **while an alien (`+0xb8`) or Bilaterus (`+0xf4`) exists**, the same cel and row of `IMAGE_GUMBOLIGHT` (`0x005e8bcc`, 10 × 2) with colourised images, additive mode and colour (255, 255, 0, `trunc(|+0x258| · 255)`): a yellow lantern glow pulsing with a 20-tick period. A type-0 shadow follows him.
 
-Row 0 and the glow are `traced` (`tank_5_1_boss_frames_match_original`, frames 0–1 of `tank51_boss_01`): a summoned Gus is in `+0xb8`, so the glow is drawn. On tank 5 the phase stays at 0.4 between frames, since the animation sees no aliens there (`boss.md#pets-on-tank-5`), so these frames check the draw at one alpha (102) and not the pulse. The turning row is `static`.
+Row 0 and the glow are `traced` (`tank_5_1_boss_frames_match_original`, frames 0–1 of `tank51_boss_01`): a summoned Gus is in `+0xb8`, so the glow is drawn. On tank 5 the phase stays at 0.4 between frames, since the animation sees no aliens there (`boss.md#pets-on-tank-5`), so these frames check the draw at one alpha (102) and not the pulse.
+
+The pulse and the turning row are `traced` (`tank_1_4_gumbo_glow_frames_match_original`, `tank14_gumbo_01`): ten frames of 1-4 with a kind-3 alien in (its hp raised), 3 ticks apart, so the phase moves between frames. The glow alpha in frames 0–9 is 102, 127, 178, 50, 255, 127, 127, 51, 178, 229, covering both signs of the phase. Gumbo turns (turn −16, −7, so drawn unmirrored) in frames 5–6. All ten frames match with no mask. With row 0 drawn while turning, frames 5–6 fail. With the alpha frozen at 102, frames 2, 4 and 8 fail. Over the glow pixels, `trunc(|phase|·255)` gives the lowest mean error in 8 of 9 frames against offsets of ±3..±25. At alpha 255 (frame 4), −3 is slightly lower (2.54 vs 2.89), which is within the noise of the additive blend's rounding. Turning frames with turn > 0 (mirrored) were not captured: the mirror while turning stays `static`.
 
 ## Open questions
 

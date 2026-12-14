@@ -208,7 +208,7 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 
 **Frames** (2026-12-14): `tank51_boss_01`, ten frames of 5-1 with the boss at 3000 of 4875 HP, five or six minis, a summoned Gus and Gumbo's lantern, then the all-pets-died dialog. `tank_5_1_boss_frames_match_original` (`crates/insaniquarium-app/tests/frames.rs`) matches all ten with no mask (`boss.md#13-drawing`). Fixes found:
 - no "Tank 5-1" label on tank 5;
-- Gumbo was drawn with Vert's sheet, and is now IMAGE_GUMBO plus the GUMBOLIGHT glow (`Fish::glow`, `+0x258`);
+- Gumbo was drawn with Vert's sheet, and is now IMAGE_GUMBO plus the GUMBOLIGHT glow (`Fish::glow`, `+0x258`). On tank 5 the phase is frozen, so the pulse and the turning row were checked on 1-4 instead (`tank_1_4_gumbo_glow_frames_match_original`, `tank14_gumbo_01`, 2026-12-14);
 - stretched draws (the warp-in) sample the source at the destination pixel's centre.
 
 Recorder addition: the `/proc` publisher writes the boss and minis (X/N lines) so autoplay can aim at them, and `orig_mem.py gpos=PATH` picks the output path.
