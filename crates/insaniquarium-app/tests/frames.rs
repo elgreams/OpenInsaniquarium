@@ -529,3 +529,11 @@ fn tank_4_2_ultravore_hungry_frames_match_original() {
     let failures = check("tank42_ultra_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Tank 4-2: a starved Ultravore's kind-6 corpse, the last fish, under
+/// GAME OVER.
+#[test]
+fn tank_4_2_ultravore_dead_frames_match_original() {
+    let failures = check("tank42_ultra_02b");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
