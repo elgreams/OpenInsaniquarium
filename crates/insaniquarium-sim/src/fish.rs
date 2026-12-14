@@ -1817,6 +1817,9 @@ pub struct DeadFish {
     /// corpse (`sim/board.md#shadows`). Unused for guppy corpses, whose
     /// shadow follows them.
     pub shadow_y: i32,
+    /// It kept a shadow from its owner (`+0x94`; none when the board held
+    /// 40 shadows as the owner was made, `sim/board.md#shadows`).
+    pub shadow: bool,
 }
 
 impl DeadFish {
@@ -1849,6 +1852,7 @@ impl DeadFish {
             widget_x: x as i32,
             widget_y: y as i32,
             shadow_y: 410,
+            shadow: true,
         }
     }
 
@@ -1872,6 +1876,7 @@ impl DeadFish {
             widget_x: x as i32,
             widget_y: y as i32,
             shadow_y: s.shadow_y,
+            shadow: true,
         }
     }
 
@@ -1894,6 +1899,7 @@ impl DeadFish {
             widget_x: x as i32,
             widget_y: y as i32,
             shadow_y: g.shadow_y,
+            shadow: true,
         }
     }
 
@@ -1916,6 +1922,7 @@ impl DeadFish {
             widget_x: x as i32,
             widget_y: y as i32,
             shadow_y: br.shadow_y,
+            shadow: br.shadow,
         }
     }
 

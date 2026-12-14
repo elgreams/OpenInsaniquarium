@@ -286,6 +286,16 @@ if cap_arg:
                     gf.write("N %d %d %d\n" % (rd(al+0x30),rd(al+0x34),rd(al+0x200)))
                 for m in vp(ptr(bd+0xdc)):
                     gf.write("M %d %d %d %d\n" % (rd(m+0x30),rd(m+0x34),rd(m+0x17c),rd(m+0x19c)))
+                # Tank 4, as ce_capture.lua writes them: Bilaterus lead
+                # heads (W), Breeders (B), Ultravores (U).
+                for w in vp(ptr(bd+0xf4)):
+                    h = ptr(w + 0x158)
+                    if h:
+                        gf.write("W %d %d %d %d\n" % (rd(h+0x30),rd(h+0x34),int(rdd(h+0x1d8)),rd(w+0x170)))
+                for br in vp(ptr(bd+0xc0)):
+                    gf.write("B %d %d %d\n" % (rd(br+0x30),rd(br+0x34),rd(br+0x9c)))
+                for u in vp(ptr(bd+0xd4)):
+                    gf.write("U %d %d %d\n" % (rd(u+0x30),rd(u+0x34),rd(u+0x9c)))
                 for off in (0xe8, 0xec):
                     for c in vp(ptr(bd+off)):
                         gf.write("C %d %d %d\n" % (rd(c+0x30),rd(c+0x34),rb(c+0x198,1)[0]))

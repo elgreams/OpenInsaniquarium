@@ -65,6 +65,9 @@ pub struct Breeder {
     pub widget_y: i32,
     /// The shadow's floor y (cosmetic).
     pub shadow_y: i32,
+    /// `+0x94` set: it has a shadow. `Board::AddShadow` (`0x00544370`)
+    /// makes none while the board holds 40 (`sim/board.md#shadows`).
+    pub shadow: bool,
     /// `+0x98`: the id of the missile homing on this Breeder.
     pub missile: Option<u32>,
 }
@@ -167,6 +170,7 @@ impl Breeder {
             widget_x: 0,
             widget_y: 0,
             shadow_y: 410,
+            shadow: true,
             missile: None,
         }
     }

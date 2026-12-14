@@ -1213,7 +1213,8 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
     }
     // Breeders: type 0 (breeder.md); Ultravores: type 2, as aliens
     // (ultravore.md#drawing). The Bilaterus has none (alien-kind8.md).
-    for br in &b.breeders {
+    // An owner made while the board held 40 shadows has none.
+    for br in b.breeders.iter().filter(|br| br.shadow) {
         moving(br.widget_x, br.widget_y, false, 1.0);
     }
     for f in &b.ultravores {
@@ -1221,7 +1222,11 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
     }
     // Dead fish keep the fish's shadow (kinds 8/9: type 1, below; kind 6,
     // the Ultravore, keeps its type 2).
-    for d in b.dead_fish.iter().filter(|d| d.kind != 8 && d.kind != 9) {
+    for d in b
+        .dead_fish
+        .iter()
+        .filter(|d| d.shadow && d.kind != 8 && d.kind != 9)
+    {
         moving(d.widget_x, d.widget_y, d.kind == 6, d.alpha);
     }
     for a in b.aliens.iter().chain(&b.boss) {
@@ -1256,7 +1261,11 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
     }
     // A Starcatcher/Guppycruncher corpse keeps the type-1 shadow; its
     // darkness follows the corpse's height and its scale the fade.
-    for d in b.dead_fish.iter().filter(|d| d.kind == 8 || d.kind == 9) {
+    for d in b
+        .dead_fish
+        .iter()
+        .filter(|d| d.shadow && (d.kind == 8 || d.kind == 9))
+    {
         let dark = f64::from((d.widget_y - 50) / 2) * d.alpha;
         cels.push(
             Cel::new("IMAGE_SHADOW", 0, 0, d.widget_x, d.shadow_y, 0.5)

@@ -243,6 +243,7 @@ pub fn dead_fish_from_raw(b: &[u8]) -> DeadFish {
         widget_y: rd_i32(b, 0x34),
         // Not in the dead fish's bytes; see `load_drawn_lists`.
         shadow_y: 410,
+        shadow: rd_i32(b, 0x94) != 0,
     }
 }
 
@@ -1002,6 +1003,7 @@ pub fn breeder_from_raw(b: &[u8]) -> insaniquarium_sim::breeder::Breeder {
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
         shadow_y: 410,
+        shadow: rd_i32(b, 0x94) != 0,
         missile: None,
     }
 }
@@ -3415,6 +3417,7 @@ fn replay_resync_impl(
                         widget_x: n(19),
                         widget_y: n(20),
                         shadow_y: 410,
+                        shadow: true,
                         missile: None,
                     };
                     if let Some(old) = board.breeders.get(i) {
@@ -3426,6 +3429,7 @@ fn replay_resync_impl(
                         b.facing = old.facing;
                         b.crosshair = old.crosshair;
                         b.shadow_y = old.shadow_y;
+                        b.shadow = old.shadow;
                         b.missile = old.missile;
                         board.breeders[i] = b;
                     } else {

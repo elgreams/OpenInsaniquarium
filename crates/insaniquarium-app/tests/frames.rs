@@ -484,3 +484,11 @@ fn tank_5_1_boss_frames_match_original() {
     let failures = check("tank51_boss_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Tank 4-2: eight Breeders (stages 0 and 1, hungry ones on the hungry
+/// sheet, eating and turning), guppies they spawned, kind-10 corpses.
+#[test]
+fn tank_4_2_breeder_frames_match_original() {
+    let failures = check("tank42_breeder_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
