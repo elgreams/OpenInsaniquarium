@@ -154,6 +154,8 @@ if cap_arg:
     gpos_path = "/tmp/gpos"
     cap_out = [a for a in args if a.startswith("out=")]
     if cap_out: out_path = cap_out[0].split("=", 1)[1]
+    cap_gpos = [a for a in args if a.startswith("gpos=")]
+    if cap_gpos: gpos_path = cap_gpos[0].split("=", 1)[1]
 
     APP_PTR = 0x5EB680
     GLOBAL_RAND = 0x5EB928
@@ -276,6 +278,12 @@ if cap_arg:
                     gf.write("C %d %d %d %d\n" % (rd(c+0x30),rd(c+0x34),rb(c+0x198,1)[0],rd(c+0x194)))
                 for al in vp(ptr(bd+0xb8)):
                     gf.write("A %d %d\n" % (rd(al+0x30),rd(al+0x34)))
+                # The 5-1 boss and its minis, as ce_capture.lua writes them.
+                boss = ptr(bd+0x110)
+                if boss:
+                    gf.write("X %d %d %d %d\n" % (rd(boss+0x30),rd(boss+0x34),int(rdd(boss+0x1f0)),rd(boss+0x200)))
+                for al in vp(ptr(bd+0xbc)):
+                    gf.write("N %d %d %d\n" % (rd(al+0x30),rd(al+0x34),rd(al+0x200)))
                 for m in vp(ptr(bd+0xdc)):
                     gf.write("M %d %d %d %d\n" % (rd(m+0x30),rd(m+0x34),rd(m+0x17c),rd(m+0x19c)))
                 for off in (0xe8, 0xec):

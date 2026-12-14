@@ -142,6 +142,7 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_SEYMOUR",
     "IMAGE_SHRAPNEL",
     "IMAGE_GUMBO",
+    "IMAGE_GUMBOLIGHT",
     "IMAGE_BLIP",
     "IMAGE_RHUBARB",
     "IMAGE_NIMBUS",
@@ -650,8 +651,11 @@ impl Fonts {
         // "Tank %d-%d" (`Board::Draw` @ `0x0053fcd8`): FONT_CONTINUUMBOLD12,
         // baseline (15, 470), colour by backdrop `+0x3e8` (1, 5, 6:
         // (165, 140, 80)).
+        // No label on tank 5, the boss (boss.md#13).
         // TODO(spec): bonus rounds and other modes print other labels.
-        if let (Some((_, img)), Some(f)) = (&self.tank_label, &self.font) {
+        if b.tank != 5
+            && let (Some((_, img)), Some(f)) = (&self.tank_label, &self.font)
+        {
             let colour = match b.backdrop() {
                 2 => [220, 150, 150],
                 3 => [125, 200, 215],
@@ -1180,9 +1184,8 @@ fn shadow_cels(b: &Board, cels: &mut Vec<Cel>) {
             moving(a.widget_x, a.widget_y, true, 1.0);
         }
     }
-    // A mini (alien kind 0x14) isn't in the type-2 row of the shadow
-    // table (board.md#shadows); drawn as type 0, which fits its 80 px
-    // widget. `guess`.
+    // A mini (alien kind 0x14) gets shadow type 0, every other alien
+    // type 2 (boss.md#13-drawing).
     for m in &b.minis {
         moving(m.widget_x, m.widget_y, false, 1.0);
     }
@@ -1274,6 +1277,7 @@ fn fish_pet_cel(f: &Fish, z: f32) -> Cel {
         FishKind::Wadsworth => ("IMAGE_WADSWORTH", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Brinkley => ("IMAGE_BRINKLEY", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Nostradamus => ("IMAGE_NOSTRADAMUS", f.cel, i32::from(f.turn_timer != 0)),
+        FishKind::Gumbo => ("IMAGE_GUMBO", f.cel, i32::from(f.turn_timer != 0)),
         _ => ("IMAGE_VERT", f.cel, i32::from(f.turn_timer != 0)),
     };
     let mirror = if row == 1 && f.turn_timer != 0 {
@@ -1518,8 +1522,10 @@ fn alien_sheet(kind: i32) -> &'static str {
 
 /// The boss's health bar (pet-blip.md §4, `0x004dae20`): at (10, h − 3)
 /// in the widget, `IMAGE_HEALTHBAR` clipped to `trunc(w · health / max)`
-/// (clamped to 0..w), then `IMAGE_HEALTHBARTUBE` over it. `static`.
+/// (clamped to 0..w), then `IMAGE_HEALTHBARTUBE` over it
+/// (boss.md#13-drawing).
 fn health_bar_cels(a: &Alien, z: f32, cels: &mut Vec<Cel>) {
+    // `w` is IMAGE_HEALTHBAR's width.
     const BAR_W: f64 = 127.0;
     let (x, y) = (a.widget_x + 10, a.widget_y + a.size() - 3);
     let w = (BAR_W * a.health / a.max_health).clamp(0.0, BAR_W) as i32;
@@ -2223,6 +2229,22 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
             FishKind::Walter => walter_cel(f, z),
             _ => fish_pet_cel(f, z),
         });
+        // Gumbo's lantern while an alien or worm is in (pet-gumbo.md#drawing):
+        // the same cel of IMAGE_GUMBOLIGHT, additive yellow, alpha by the
+        // glow phase.
+        if f.kind == FishKind::Gumbo && !(b.aliens.is_empty() && b.bilaterus.is_empty()) {
+            let body = cels.last().unwrap().clone();
+            cels.push(
+                Cel {
+                    sheet: "IMAGE_GUMBOLIGHT",
+                    z: z + 0.0001,
+                    ..body
+                }
+                .additive()
+                .tint([255, 255, 0])
+                .alpha((f.glow.abs() * 255.0) as i32),
+            );
+        }
         // Walter's glove, behind him (pet-walter.md#drawing): the arm and
         // fist from row 2 of his sheet. `static`, not frame-checked.
         if let Some(g) = f.glove

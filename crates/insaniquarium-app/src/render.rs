@@ -74,13 +74,14 @@ fn draw_cel(out: &mut Rgba, c: &Cel, sheets: &Sheets) {
         if y < 0 || y >= out.height as i32 {
             continue;
         }
-        let v = sy + (j as u32 * sh) / dh as u32;
+        // Nearest source pixel to the destination pixel's centre.
+        let v = sy + ((2 * j as u32 + 1) * sh) / (2 * dh as u32);
         for i in 0..shown {
             let x = c.x + i;
             if x < 0 || x >= out.width as i32 {
                 continue;
             }
-            let mut u = (i as u32 * sw) / dw as u32;
+            let mut u = ((2 * i as u32 + 1) * sw) / (2 * dw as u32);
             if c.mirror {
                 u = sw - 1 - u;
             }

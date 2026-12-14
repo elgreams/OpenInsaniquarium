@@ -103,7 +103,7 @@ Total spawn cost: **3 app draws** (2 ctor + 1 shadow), the same as a Sylvester.
 2. **Mini summon** (always):
    - `+0x1e0 += 1`. When it reaches `+0x1e8` (75): reset to 0, then call `0x00545580(ix, iy)`.
    - That builds `new Alien(ix + 40, iy + 40, 0x14)` (a mini at the boss's centre), passes it to `AddGameObject` (so it goes into `+0xbc`), and adds its widget and shadow. Then the z-order is rebuilt.
-   - There is no warp-in for minis.
+   - No warp effect object is added for a mini. Its warp counter `+0x158` still starts at 15 and counts down like any alien's, so the draw scales it in while the counter is 1..9 (`confirmed`, frame 1 of `tank51_boss_01`: a mini 14 ticks old, counter 1, drawn at 72 px).
 
 ## 8. MiniSylvester (kind `0x14`)
 
@@ -201,18 +201,24 @@ Also seen in `tank5-1_win_01` but not built or tested: the 5-1 best-time slot (`
 
 ## 13. Drawing
 
-`static` (presentation, not compared). `Alien::DrawSprite` (`0x004dae20`): `IMAGE_BOSS`, 160 px cels. A **health bar** is drawn for kind 0x15 (and for any alien when Blip `+0x178` is present, except on tank 5). The bar's position and clip are in `pet-blip.md` §4; `barW` was not read.
+`traced` (`tank_5_1_boss_frames_match_original` in `crates/insaniquarium-app/tests/frames.rs`, frame set `tank51_boss_01`) except where a claim says otherwise. The set is ten frames of 5-1 at ticks 14262–14397, 15 ticks apart. The boss's health was pushed to 3000 with `orig_mem.py`. The max was 4875 because one earlier fight was lost (§5), so the bar is part full. Frames 0–3 show the boss, five or six minis (in frame 1 one is still warping in) and a summoned Gus (kind 4). Frames 4–9 show the all-pets-died dialog over the fight. Every frame matches with no masked region.
 
-What the app draws (`insaniquarium-app` `scene.rs`, built 2026-12-10). Nothing here is frame-checked against the original, so each point is `static` or `guess` as marked:
+`Alien::DrawSprite` (`0x004dae20`) picks the sheet with a jump table indexed by kind − 1:
 
-- The boss: `IMAGE_BOSS` (10×2, 160 px cels), rows and mirroring as kind 1 (`alien-sylvester.md` §7.1), with the white hit flash. `static`.
-- Its health bar, per `pet-blip.md` §4: at widget (10, 160 − 3), `IMAGE_HEALTHBAR` (127×15) clipped to `trunc(barW · health / max)`, then `IMAGE_HEALTHBARTUBE` over it. `static` for the position and clip; `guess` that `barW` is the image width, 127.
-- The minis: `IMAGE_MINISYLV` (`smallsylv`, 10×2, 80 px cels), kind-1 rows, no hit flash (§8). `static`.
-- Draw order with the boss in: pets, fish pets, missiles, the boss, the aliens, the minis, the shots. This is the update order from the implementation notes, assumed to be the draw order too. `static`.
-- Shadows: the boss gets a type-2 shadow like any alien. Minis aren't in the type-2 row of the shadow table (`sim/board.md#shadows`), so the app gives them a type-0 (fish) shadow. `guess`.
-- The loss shows the generic board dialog 0x11 with the pets text (§10). Dismissing it goes to the main menu, like GAME OVER (`framework/dialog.md`). `static`.
+- The boss (kind 0x15): `IMAGE_BOSS` (10×2, 160 px cels), rows and mirroring as kind 1 (`alien-sylvester.md` §7.1), with the white hit flash. The flash is `static`: no frame catches the boss inside its 10-tick cooldown.
+- The minis (kind 0x14, `0x004daecf`): `IMAGE_MINISYLV` (`smallsylv`, 10×2, 80 px cels), with kind-1 rows. The hit flash is skipped for kind 0x14 (`0x004db00a`, `static`; minis die on the first hit anyway, §8).
+- **Warp-in**, for any kind: while `+0x158` is 1..9 the cel is drawn stretched to `size − s` square at `(+s/2, +s/2)`, with `s = trunc(size · counter / 10)` (`DrawImageMirror_Stretch` `0x004561c0`). A mini at counter 1 is drawn at 72 px. The stretch uses nearest-neighbour sampling from the destination pixel's centre. The app samples the same way, and frame 1 matches only with it (sampling from the pixel's left edge leaves a 7% region).
+- **Health bar** (`0x004db122`–`0x004db1b6`): drawn when the kind is 0x15, or for any alien when Blip `+0x178` is present and the tank isn't 5.
+  - `barW` is `IMAGE_HEALTHBAR`'s width (the image's `+0x24`, read at `0x004db14d`; `+0x28` is its height). That is 127 for the shipped 127×15 image.
+  - The fill is `IMAGE_HEALTHBAR` at widget (10, h − 3), where `h` is the widget height `+0x3c` (160 for the boss). It is clipped to the width `_ftol(barW · health(+0x1f0) / max(+0x1f8))`, clamped to 0..barW.
+  - `IMAGE_HEALTHBARTUBE` is drawn over the fill at the same point.
+  - At 3000 of 4875 the fill is trunc(78.15) = 78 px wide, as in the frames.
+- Shadows (`0x00544800`, the alien case at `0x0054485b`): shadow type 2 unless the kind is 0x14, which gets type 0 (the fish shadow). So the boss has a type-2 shadow and each mini has a type-0 shadow. Read statically; the frames match with it. `0x00544370` only adds a shadow while fewer than 40 exist.
+- Draw order with the boss in: pets, fish pets, missiles, the boss, the aliens, the minis, the shots. This is the update order from the implementation notes. The frames have no overlap that would show a different order, so the order is `static`.
+- No "Tank %d-%d" label on tank 5: `Board::Draw` skips it when `+0x3c8 == 5` (`0x0053fcd8`).
+- The loss shows the generic board dialog 0x11 with the pets text (§10), as in frames 4–9. Dismissing it goes to the main menu, like GAME OVER (`framework/dialog.md`). The dismissal is `static`.
 
-The app's `--boss` flag starts 5-1 directly (an unsaved profile with the 19 pets of tanks 1–4), because normal play still stops at the preview end after 3-5. The test `renders_boss_and_minis` (`crates/insaniquarium-app/tests/render.rs`) checks that the boss, the health bar and a mini are drawn and that the all-pets-died dialog renders. It does not compare frames with the original.
+The app's `--boss` flag starts 5-1 directly (an unsaved profile with the 19 pets of tanks 1–4), because normal play still stops at the preview end after 3-5. `renders_boss_and_minis` (`crates/insaniquarium-app/tests/render.rs`) is a smoke test that the boss, the bar, a mini and the dialog draw.
 
 ## 14. Open questions
 
@@ -222,7 +228,6 @@ The app's `--boss` flag starts 5-1 directly (an unsaved profile with the 19 pets
 - What does `0x0053db80(1)` do on the loss path?
 - The exact meaning of `profile+0x54` (it counts lost fights with > 1000 damage, traced; whether anything else writes it is not known).
 - The boss's music and the arrival sample.
-- The health-bar geometry.
 - What `+0x2a5` and `+0x3af` gate in the egg reveal.
 - `profile+0x59` replays: the `0x0053dc10` completion path.
 - What the 5-1 record (`0x00514510`) stores in `profile+0x108`: 16 = pets alive in `tank5-1_win_01`.

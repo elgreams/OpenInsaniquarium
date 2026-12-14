@@ -693,6 +693,14 @@ impl Fish {
             }
         }
         self.swim_tail(2, 19, 1);
+        // The lantern glow (pet-gumbo.md#animation): steps on the animation's
+        // not-turning branch while an alien or worm is in; drawing only.
+        if self.turn_timer == 0 && !(aliens.is_empty() && worms.is_empty()) {
+            self.glow += 0.1;
+            if self.glow >= 1.0 {
+                self.glow = -1.0;
+            }
+        }
         PetFishOut::default()
     }
 

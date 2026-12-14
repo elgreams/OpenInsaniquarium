@@ -156,6 +156,8 @@ fn tank_game(t: &Trace) -> Option<Game> {
                 },
             ),
             0x10 => Some(Dialog::LastFishDied),
+            // Dialog 0x11 on the boss tank is the all-pets-died game over.
+            0x11 if board.tank == 5 => Some(Dialog::AllPetsDied),
             0x11 => Some(Dialog::GameOver),
             0x13 => Some(Dialog::OutOfMoney),
             _ => None,
@@ -471,5 +473,14 @@ fn tank_2_5_dead_starcatcher_frames_match_original() {
 #[test]
 fn tank_2_5_destructor_frames_match_original() {
     let failures = check("tank25_destructor_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 5-1: the boss with a damaged health bar (health pushed to 3000 of
+/// 4875), its minis (one warping in, frame 1), a summoned Gus (frames 0–3),
+/// then the all-pets-died dialog over the fight (frames 4–9).
+#[test]
+fn tank_5_1_boss_frames_match_original() {
+    let failures = check("tank51_boss_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

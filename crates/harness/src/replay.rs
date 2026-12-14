@@ -160,6 +160,11 @@ pub fn fish_from_raw(b: &[u8]) -> Fish {
         missile: (b.len() > 0x9c && rd_i32(b, 0x98) != 0).then_some(0),
         crosshair: rd_i32(b, 0x90),
         age: rd_i32(b, 0x28),
+        glow: if rd_i32(b, 0x8c) == 0x15 && rd_i32(b, 0x234) == 12 && b.len() >= 0x260 {
+            rd_f64(b, 0x258)
+        } else {
+            0.0
+        },
         // Meryl's blink flag `+0x244`; Wadsworth's sheltering flag `+0x250`.
         blink: rd_i32(b, 0x8c) == 0x15
             && match rd_i32(b, 0x234) {

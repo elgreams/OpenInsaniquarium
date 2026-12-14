@@ -104,7 +104,7 @@ Facing follows vx (guppy rule). No RNG.
 
 Then, **while an alien (`+0xb8`) or Bilaterus (`+0xf4`) exists**, the same cel and row of `IMAGE_GUMBOLIGHT` (`0x005e8bcc`, 10 × 2) with colourised images, additive mode and colour (255, 255, 0, `trunc(|+0x258| · 255)`): a yellow lantern glow pulsing with a 20-tick period. A type-0 shadow follows him.
 
-`static`.
+Row 0 and the glow are `traced` (`tank_5_1_boss_frames_match_original`, frames 0–1 of `tank51_boss_01`): a summoned Gus is in `+0xb8`, so the glow is drawn. On tank 5 the phase stays at 0.4 between frames, since the animation sees no aliens there (`boss.md#pets-on-tank-5`), so these frames check the draw at one alpha (102) and not the pulse. The turning row is `static`.
 
 ## Open questions
 

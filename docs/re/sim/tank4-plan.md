@@ -206,6 +206,13 @@ Level 5-1 is the final boss fight. It is structurally a normal level with specia
 
 **Test:** `tank_5_1_boss` replays the whole board window (ticks 1365–4723) exactly. The replay found: aliens update after the boss while it is in; same-tick updates for summoned warps and new missiles; missiles target pets; a submerged kind 7 neither heals nor warns with the boss in; the prey centre uses half the prey's size; the lockout check runs before the boss click (all in `objects/boss.md#implementation-notes`).
 
+**Frames** (2026-12-14): `tank51_boss_01`, ten frames of 5-1 with the boss at 3000 of 4875 HP, five or six minis, a summoned Gus and Gumbo's lantern, then the all-pets-died dialog. `tank_5_1_boss_frames_match_original` (`crates/insaniquarium-app/tests/frames.rs`) matches all ten with no mask (`boss.md#13-drawing`). Fixes found:
+- no "Tank 5-1" label on tank 5;
+- Gumbo was drawn with Vert's sheet, and is now IMAGE_GUMBO plus the GUMBOLIGHT glow (`Fish::glow`, `+0x258`);
+- stretched draws (the warp-in) sample the source at the destination pixel's centre.
+
+Recorder addition: the `/proc` publisher writes the boss and minis (X/N lines) so autoplay can aim at them, and `orig_mem.py gpos=PATH` picks the output path.
+
 ### 8. Open static claims and integration
 
 `static` (a plan).
