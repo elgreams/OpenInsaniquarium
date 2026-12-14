@@ -149,6 +149,12 @@ BOSS_DAMAGE = int(sys.argv[sys.argv.index("--boss-damage") + 1]) if "--boss-dama
 # Wait S seconds after the boss dies before buying the egg (`--egg-delay S`),
 # to watch what the cleanup left (a summoned Bilaterus, boss.md#11).
 EGG_DELAY = float(sys.argv[sys.argv.index("--egg-delay") + 1]) if "--egg-delay" in sys.argv else 0
+# Tank 3 Larvae (`--larva`): act on each new Larva in turn by LARVA_PLAN:
+# "early" clicks it while still mouse-invisible (below y 320, no effect; it
+# then escapes at the top), "single" catches it once revealed, "double"
+# double-clicks it, "skip" leaves it to escape (larva.md#mouse-down).
+LARVA = "--larva" in sys.argv
+LARVA_PLAN = ["early", "single", "double", "skip", "single", "double", "early", "single"]
 WORM_ZONES = [(15, 15), (15, 40), (15, 65), (40, 15), (65, 65), (65, 15), (65, 40), (40, 65), (40, 40)]
 
 
@@ -218,6 +224,8 @@ def read_state():
             st["worms"].append(tuple(map(int, p[1:5])) if len(p) >= 5 else tuple(map(int, p[1:4])) + (0,))
         elif p[0] == "U" and len(p) >= 4:
             st.setdefault("ultras", []).append(tuple(map(int, p[1:4])))
+        elif p[0] == "L" and len(p) >= 5:
+            st.setdefault("larvae", []).append(tuple(map(int, p[1:5])))
         elif p[0] == "B" and len(p) >= 4:
             st["breeders"].append(tuple(map(int, p[1:4])))
         elif p[0] == "M" and len(p) >= 5:
@@ -264,6 +272,8 @@ def main():
     worm_shots = 0
     boss_hp0 = 0
     boss_gone_at = 0.0
+    larvae = []
+    larva_n = 0
     while time.time() - start < MAX_S:
         st = read_state()
         if st is None:
@@ -387,6 +397,48 @@ def main():
             click(win, dx + dw // 2, dy + dh - 36 - 16)
             time.sleep(0.4)
             continue
+        if LARVA and not st["paused"]:
+            # Match each Larva to a tracked one: same x (rising), or the
+            # tracked one is caught (flying) and the list order is kept.
+            # The list keeps board order; entries are [x, y, action, clicked,
+            # visible, caught]. A new Larva is one that no old entry matches.
+            tracked = []
+            for lx, ly, vis, caught in st.get("larvae", []):
+                m = next((t for t in larvae if not any(t is u for u in tracked)
+                          and ly <= t[1] + 2 and (abs(t[0] - lx) <= 2 or caught)), None)
+                if m is None and ly < 328:
+                    # Born high (a jumping Guppycruncher): too late for "early".
+                    m = [lx, ly, "skip", False, 0, 0]
+                    print("larva (high) skip at", lx, ly, flush=True)
+                elif m is None:
+                    m = [lx, ly, LARVA_PLAN[larva_n % len(LARVA_PLAN)], False, 0, 0]
+                    print("larva", larva_n, m[2], "at", lx, ly, flush=True)
+                    larva_n += 1
+                m[0], m[1], m[4], m[5] = lx, ly, vis, caught
+                tracked.append(m)
+            larvae = tracked
+            act = None
+            for t in tracked:
+                lx, ly, what, done, vis, caught = t
+                if done or caught:
+                    continue
+                if what == "early" and not vis and 330 <= ly <= 352:
+                    act = (t, 1)
+                elif what in ("single", "double") and vis and ly < 290:
+                    act = (t, 2 if what == "double" else 1)
+                if act:
+                    break
+            if act:
+                t, n = act
+                w, ox, oy = win
+                subprocess.run(["xdotool", "windowactivate", "--sync", w])
+                subprocess.run(["xdotool", "mousemove", str(ox + t[0] + 36), str(oy + t[1] + 30),
+                                "click", "--repeat", str(n), "--delay", "90", "1"])
+                subprocess.run(["xdotool", "mousemove", str(ox - 200), str(oy + 100)])
+                t[3] = True
+                print("larva click", t[2], t[0], t[1], flush=True)
+                time.sleep(0.2)
+                continue
         if BOSS:
             if "boss" in st:
                 boss_gone_at = now

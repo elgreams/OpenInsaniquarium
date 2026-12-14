@@ -88,7 +88,7 @@ Called from the Guppycruncher's Larva drop timer (`guppycruncher.md#larva-drop-t
 0. Return if the board's app pointer (`[board+0x730]`) is null or paused (`+0x94 != 0`).
 1. **PreUpdate** `0x004f22c0` (generic timers).
 2. **Auto-reveal**: if `+0x55 == 0` (mouse-invisible) and y < **320.0** (constant at `0x00598f88`) and `+0x175 == 0`: set `+0x55 = 1` (mouse-visible), `+0x7c = 1`.
-`static`.
+`traced` by `tank_3_larva_click` (`+0x55` compared every tick: a Larva clicked at y 342 stayed rising and only became clickable at y < 320).
 
 3. Branch on **caught flag** `+0x174`:
 
@@ -99,7 +99,7 @@ Called from the Guppycruncher's Larva drop timer (`guppycruncher.md#larva-drop-t
 6. If `x > 530.0` (constant at `0x00598f80`): clamp `x = 530.0`.
 7. Fall through to **post-update**.
 
-`static`.
+`traced` by `tank_3_larva_click` (rise of 1 px a tick; three Larvae escaped at the top).
 
 ### Caught state (`+0x174 != 0`)
 
@@ -115,16 +115,16 @@ Entered when the player clicks the Larva (see **Mouse-down** below). The Larva d
 
 The widget test reads `+0x34`, which the previous tick's post-update set, not this tick's new y. So the Larva banks on the update after its synced widget y first drops below 40.
 
-`static`. An earlier version of this section had `y = y + 7 / (30 − y)` and "x accelerates past 550". The disassembly (`0x004f2a38..0x004f2a84`: `(y − 30) / 7` subtracted, and the mirrored form below 30) says both axes ease by a seventh; the decompiler's `dVar5` there is the 7.0 loaded before the branch.
+`traced` by `tank_3_larva_click` (two caught Larvae eased to (550, 30) and banked: $150 each, `board+0x4a8` 0 → 1 → 2, both compared). An earlier version of this section had `y = y + 7 / (30 − y)` and "x accelerates past 550". The disassembly (`0x004f2a38..0x004f2a84`: `(y − 30) / 7` subtracted, and the mirrored form below 30) says both axes ease by a seventh; the decompiler's `dVar5` there is the 7.0 loaded before the branch.
 
 ### Post-update (both states)
 
 8. **Widget position**: truncate x and y to ints, call slot 41 (widget SetPosition).
 9. **Animation**: `+0x170 = (+0x170 + 1) % 10` (via `0x004d7e80`).
 
-**Implementation status:** the sim implements every step (`Larva::update`, returning keep / escaped / banked; the board removes the Larva and, when banked, bumps `Board::larvae_caught` and adds $150). It runs after the carnivores and before the Beetlemunchers; the app draws `Larva::cel()`. A Larva dropped this tick by a Guppycruncher updates in the same tick (the original also updates objects on their creation tick, `board.md#update-order`), so its first drawn cel is 1. The sim has no Virtual Tank yet, so it always banks $150. `static`: no capture compares Larva fields, and no recording of the original shows a Larva being clicked.
+**Implementation status:** the sim implements every step (`Larva::update`, returning keep / escaped / banked; the board removes the Larva and, when banked, bumps `Board::larvae_caught` and adds $150). It runs after the carnivores and before the Beetlemunchers; the app draws `Larva::cel()`. A Larva dropped this tick by a Guppycruncher updates in the same tick (the original also updates objects on their creation tick, `board.md#update-order`), so its first drawn cel is 1. The sim has no Virtual Tank yet, so it always banks $150.
 
-`static` (Update bytecode at `0x004f2930` fully decoded; constants 320.0, 64.0, 530.0, 550.0, 30.0, 7.0 all read from the PE `.rdata` section at their referenced addresses; the rise-speed 1.0 from `+0x168`, removal threshold at y < 64.0, x clamp at 530.0, caught-state formulas, and the $150/$7 money path all verified).
+`traced` by `tank_3_larva_click` (`tank3-1_larva_01`: x, y, widget, `+0x55`, `+0x174`, the counter `+0x170` and the board's `+0x4a8` and money compared each tick over five Larvae). The x clamp at 530 and the $7 Virtual Tank amount are `static` (no Larva went past x 530; no Virtual Tank).
 
 ## Mouse-down (slot 54 @ `0x004d7ed0`)
 
@@ -140,7 +140,7 @@ Nothing clears `+0x55` after the catch, so a caught Larva still takes clicks: an
 
 Our sim (`Board::click_larva`) checks Larvae after shop, pets, pearls and coins (all in front), skips the point if a Breeder covers it (Breeders are in front), and checks them before potions and guppies (behind). With aliens present it checks them after the coins and before the shot.
 
-`static` (mouse-down at `0x004d7ed0` and `0x005383d0` read in Ghidra; the z-order from `board.md#rebuildzorder`).
+`traced` by `tank_3_larva_click`: a click on a Larva still below y 320 did nothing to it (the click went through to the tank behind); a single click and a double click (90 ms apart) each caught one, with the points-sound draw in the app stream compared every tick. The z-order against Breeders, pets and potions, and clicks during an alien attack are `static` (not in the recording).
 
 ## Remove (slot 75 @ `0x004ec5f0`)
 

@@ -1951,11 +1951,12 @@ impl DeadFish {
             return false;
         }
         // Kind 6 (Ultravore) counts its life below y 300 and clamps at
-        // 310 (ultravore.md#death). Kind 8 (Starcatcher) counts below y 365
-        // (starcatcher.md). `static` for kind 6.
+        // 310 (ultravore.md#death). Kinds 8 and 9 (Starcatcher,
+        // Guppycruncher) count below y 365 (starcatcher.md,
+        // guppycruncher.md#starvation). `static` for kind 6.
         let floor = match self.kind {
             6 => 300.0,
-            8 => 365.0,
+            8 | 9 => 365.0,
             _ => 370.0,
         };
         if self.y > floor || self.life > 105 {
@@ -1973,7 +1974,7 @@ impl DeadFish {
         self.x += self.vx / self.divisor;
         let max_y = match self.kind {
             6 => 310.0,
-            8 => 370.0,
+            8 | 9 => 370.0,
             _ => 380.0,
         };
         self.y = self.y.clamp(85.0, max_y);

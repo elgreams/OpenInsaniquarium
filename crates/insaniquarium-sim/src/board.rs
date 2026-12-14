@@ -1335,6 +1335,31 @@ impl Board {
         self.show_message("Warning! Your starcatcher has died!", false, 0x22);
     }
 
+    /// The 3-1 chain when a Guppycruncher is removed (`0x004f2740`, for
+    /// starving and being eaten alike, unlike the Starcatcher's): each
+    /// line shows if its one-time byte is clear, in this order.
+    /// guppycruncher.md#remove.
+    fn guppycruncher_removed(&mut self) {
+        if (self.tank, self.level) != (3, 1) {
+            return;
+        }
+        if self.hints[0x26] {
+            self.show_message(
+                "Try luring small guppies down to your guppycrunchers!",
+                false,
+                0x27,
+            );
+        }
+        if self.hints[0x25] {
+            self.show_message(
+                "Guppycrunchers and carnivores share the same diet!",
+                false,
+                0x26,
+            );
+        }
+        self.show_message("Warning! Your guppycruncher has died!", false, 0x25);
+    }
+
     /// The Breeders (`+0xc0`, between Starcatchers and Guppycrunchers in
     /// z-order; breeder.md#per-tick-update). `static`.
     fn update_breeders(&mut self) {
@@ -1399,23 +1424,32 @@ impl Board {
     fn update_guppycrunchers(&mut self) {
         let mut i = 0;
         while i < self.guppycrunchers.len() {
-            let has_aliens = !self.aliens.is_empty();
-            let out = self.guppycrunchers[i].update(has_aliens, &self.guppies, &mut self.rng);
+            let aliens_in = self.aliens_in();
+            let mut out = crate::guppycruncher::GrubOut::default();
+            let busy = self.guppycrunchers[i].behave(aliens_in, &self.guppies, &mut out);
             if let Some(gi) = out.ate {
+                // Eat (guppycruncher.md#eat): chomp and gore at the victim,
+                // then the victim's eaten hook (removed, no corpse).
+                let (wx, wy) = (self.guppies[gi].widget_x, self.guppies[gi].widget_y);
+                self.chomp_and_gore(wx, wy);
                 self.guppies.remove(gi);
-                // TODO(spec): gore draws (r%3+2 sprites, each with RNG).
-                // TODO(spec): eat sound.
+                self.fed = true;
             }
+            // Dying doesn't end the update: the move step still runs.
+            self.guppycrunchers[i].move_step(busy, aliens_in, &mut self.rng, &mut out);
             if let Some((lx, ly)) = out.drop_larva {
                 // Larva ctor: 1 phantom app draw (larva.md#spawn).
                 self.rng.next_u31();
                 self.larvae.push(Larva::new(lx, ly));
             }
             if out.died {
-                let mut g = self.guppycrunchers.remove(i);
-                (g.x, g.y, g.vx) = out.died_at;
                 self.play(0x117, Sound::Die);
-                let d = crate::fish::DeadFish::guppycruncher(&g);
+                let mut g = self.guppycrunchers.remove(i);
+                self.guppycruncher_removed();
+                (g.x, g.y, g.vx) = out.died_at;
+                // Like the Starcatcher's, the corpse updates this tick.
+                let mut d = crate::fish::DeadFish::guppycruncher(&g);
+                d.update();
                 self.dead_fish.push(d);
                 continue;
             }
@@ -2302,6 +2336,7 @@ impl Board {
             }
             6 => {
                 self.guppycrunchers.remove(i);
+                self.guppycruncher_removed();
             }
             _ => {
                 self.remove_pet_prey(i);

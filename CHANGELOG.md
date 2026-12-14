@@ -33,6 +33,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The GAME OVER button lights up with a white label when the pointer is over it.
 - A dead Guppycruncher now shows its own death frames instead of the wrong row of its sheet.
 - A Guppycruncher with a missile on its way shows the crosshair.
+- Guppycrunchers now swim, hunt and eat as in the original: they open their mouth when a small guppy comes near, jump off the floor at guppies above them, chomp with the gore burst, and warn you on 3-1 when one dies.
 - The pet screen's descriptions of Clyde, Vert, Rufus, Meryl and Wadsworth now use the original's wording, and Clyde's and Vert's icons animate at the original's speed and direction.
 
 ## [0.1.0] - 2026-10-29

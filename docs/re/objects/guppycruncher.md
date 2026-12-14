@@ -52,7 +52,7 @@ Based on the Starcatcher's field layout (both are direct `GameObject` subclasses
 | `+0xa4` | int | hunger-warning threshold | 300 |
 | `+0xac` | int | Virtual Tank state (`< 0` in normal play) | −1 |
 | `+0xf0` | int | prey-finding mode | 0 (`static`) |
-| `+0xf8` | int | eat cooldown counter | 0; set to 100 on eat |
+| `+0xf6`, `+0xf8` | byte, int | divisor-override byte and its timer | 0; `+0xf8` = 100 on eat, on a jump and when prey is within 100 px. No effect: `+0xf6` stays 0 (`confirmed` in `tank3-1_larva_01`) |
 | `+0x104` | byte | chomp variant | `static` |
 | `+0x11c` | int | hunger-decrement gate | −1 (decrement when −1) |
 | `+0x158` | double | **x** | spawn x |
@@ -66,7 +66,7 @@ Based on the Starcatcher's field layout (both are direct `GameObject` subclasses
 | `+0x194` | int | chase-steer timer | 40 |
 | `+0x198` | int | mode-reroll timer | 0 |
 | `+0x19c`, `+0x1a0` | int | animation counter / cel | 0 |
-| `+0x1a4` | int | unknown | 0 |
+| `+0x1a4` | int | **mouth-open countdown**: 20 when prey comes near, 12 on a bite; counts down in the animation; blocks the mode reroll while > 0 | 0 |
 | `+0x1a8` | int | **Larva drop counter** | 0 |
 | `+0x1ac` | int | **Larva drop interval** | `r % 200 + 300` (300..499); VT: `grand() % 200 + 4320` |
 
@@ -115,24 +115,23 @@ Callers: shop slot 7 (`0x00549380`).
 
 0. Return if the board is missing or paused.
 1. PreUpdate `0x004f22c0` (generic timers).
-2. **Behaviour** `0x004f8f60`: colour fade, hunger countdown (no aliens), starving check, prey chase.
+2. **Behaviour** `0x004f8f60`, which returns "busy":
    1. Colour-fade step (`0x004d6c50`, as for Starcatcher/Carnivore).
-   2. Check aliens list and bilaterus list at `board+0x730`: if both empty, call hunger countdown (`0x004d6ef0`).
-   3. **Starving check** (`0x004d69d0`): if true, call die (`0x004f2890` with arg 1), return.
-   4. If **hunger >= 900**: return (no chasing, the Grubber is well fed).
-   5. If **hunger < 900**: call the **guppy chase** (`0x004efad0`).
-3. **Swim mode** (only when chase returned "not busy"): same 10-mode table as Starcatcher. Damping toward target vx.
-4. **Reroll**: chase timer += 1; reroll timer += 1. If reroll timer > 20, or x ≤ 10.0, or x ≥ 540.0: reroll timer = 0, **RNG** `r % 10`; on 0, **RNG** `mode = r % 9`.
-5. **Clamps**: x ≤ 550, x ≥ 10. If y > 359: y = 359, vy = 0 (the floor).
-6. **Splash timer**: same pattern as Starcatcher (bubbles while timer ≥ 1; ceiling clamp when < 1).
-7. **Edge steering**: vx -= 0.1 at x > 535, vx += 0.1 at x < 15 (`static`, same as Starcatcher).
-8. **Gravity**: if y < 359: vy += 0.4 (`static`, same as Starcatcher).
-9. **Larva drop timer** `0x004d7ae0`: `+0x1a8 += 1`; when `+0x1a8 >= +0x1ac` (interval): reset counter; in challenge mode, check hunger > 0; drop a Larva at `(widget_x + 4, widget_y − 10)` via `0x005445a0`.
-10. **Animation** (`0x004d8f10`, shared with Starcatcher): cel from vx.
-11. **Integrate**: x += vx / divisor, y += vy / divisor.
+   2. If the alien list (`board+0xb8`) and the Bilaterus list (`+0xf4`) are both empty: hunger countdown (`0x004d6ef0`).
+   3. **Starving check** (`0x004d69d0`): if true, die (`0x004f2890(1)`), not busy. **The update goes on** with the removed object (steps 3–12).
+   4. Hunger ≥ 900: not busy. Below 900: the **guppy chase** (`0x004efad0`), busy while there is prey.
+3. **Swim mode**, only when not busy. Target vx (`+0x188`) by mode: 0 → −0.5, 1 → 0.5, 2 → −1.0, 3 → 1.0, 4 and 5 → 0.0, 6 → −2.5, 7 → 2.5; 8 and 9 leave it unchanged. Then vx −= 0.1 if target < vx; vx += 0.1 if vx < target. (This table differs from the Starcatcher's.)
+4. **Reroll**: chase timer `+0x194` += 1, reroll timer `+0x198` += 1. If (reroll timer > 20, or x ≤ 10, or x ≥ 540) **and the mouth timer `+0x1a4` is 0**: reroll timer = 0, **RNG** `r % 10`; on 0, **RNG** `mode = r & 7` (so modes 8 and 9 come only from the ctor).
+5. **Larva drop timer** `0x004d7ae0`, only while no alien is in (`0x004da780`: `+0xb8` or `+0xf4` non-empty). See below.
+6. **Clamps**: x > 560 → 560; x < 10 → 10. If y > **355**: y = 355, vy = 0 (the floor).
+7. **Splash timer** `+0x180`: if > 0, n = 8 while > 35, else 5; **RNG** `r % n`; on 0, **RNG** `r % 60` twice and a bubble at (wx + 55 − r1, wy + 55 − r2) (`0x00538ac0`); then timer −= 1. When the timer is 0: y < 95 → y = 95.
+8. **Edge steering**: x > 535 and vx > 0.1 → vx −= 0.1; x < 15 and vx < −0.1 → vx += 0.1.
+9. **Gravity**: if y < 355: vy += 0.4.
+10. **Animation** `0x004d7b40`: if the mouth timer > 0: timer −= 1, cel = 9 − timer / 2. Else as the Starcatcher: vx ≥ 1 → counter (+1) mod 20, cel = counter / 2; vx ≤ −1 → (−1) mod 20, cel / 2; otherwise (+1 if vx > 0, else −1) mod 40, cel = counter / 4. Then `+0x108 > 100` → cel 4 (never for a Guppycruncher); a missile on it steps the crosshair (`0x004d7020`).
+11. **Integrate**: div = `+0x178` (with byte `+0xf6` set: 1.5 while `+0xf8` ≠ 0, else 0.3; never set). x += vx / div, y += vy / div.
 12. Widget position update.
 
-`static` (Update structure verified from bytecode; behaviour step at `0x004f8f60` decoded: colour fade → alien/bilaterus empty check at `[board+0x730]+0xb8`/`+0xf4` → hunger countdown; starving check → chase at hunger < 900 (0x384); chase threshold 900 verified from the `cmp` instruction).
+`traced` by `tank_3_larva_click` (`tank3-1_larva_01`: two Guppycrunchers swimming, chasing, eating guppies and one starving, 5929 ticks with the app RNG compared every tick). The first replay diverged on the reroll while the mouth was open (the old sim had no `+0x1a4`) and on the `r & 7` mode. The swim-mode table, the 560/355 clamps and the jump are `static`: the recording doesn't single them out, but it stays exact with them.
 
 ### Hunger countdown (`0x004d6ef0`)
 
@@ -150,19 +149,28 @@ If `+0x11c == −1`: hunger −= 1. If hunger equals `threshold + 4` (= 304 with
 
 ### Guppy chase (`0x004efad0`)
 
-1. `FindPrey` (`0x004ea840`): nearest **small guppy** (via guppy list at `board+0x730→+0xa0`). The find-prey function checks `guppy+0x1a0 == 0` (filtering out spawning/hidden guppies). Centre-to-centre distance.
-2. Load constant 40.0 (from `0x005965d8`).
-3. If chase timer `+0x194` < 5: skip steering.
-4. If no prey: skip.
-5. Hungry threshold: hunger ≤ 300 (`0x12c`).
-6. Steer x/y toward prey (steering constants are `static` — need decompilation of the chase body to confirm exact values).
-7. **Bite**: the first small guppy in the bite box. On a bite → call Eat (slot 77).
+1. **FindPrey** `0x004ea840` (with `+0xf0` = 0): over the guppy list (`board+0xa0`), guppies with stage `+0x1a0` == 0, `+0xac` < 0 and `+0x120` ≤ 0 (the respawn grace). d = dx² + dy² with dx = trunc((gx + 40) − (x + 40)), dy likewise; the first with the strictly smallest d wins. If d < 10000: `0x004d6b00(150)` (does nothing: byte `+0x104` is 0) and `+0xf8` = 100. **No RNG.**
+2. If chase timer `+0x194` ≥ 5 and there is prey: timer = 0 and **x steering** with fx = x + 40 against the prey's widget x (gx):
+   - hunger > 300: fx > gx + 48 → vx −= 0.8 while vx > −2.5; fx < gx + 24 → vx += 0.8 while vx < 2.5; else fx > gx + 36 → vx −= 0.6 while vx > −1.5; fx < gx + 36 → vx += 0.6 while vx < 1.5.
+   - hunger ≤ 300: the outer zones step 1.5 up to ±4.0; the inner ones step 0.8 up to ±2.5.
+   There is **no y steering**.
+3. No prey: not busy, done.
+4. **Jump**: if y + 40 < gy + 160 (240 for prey taller than 80), y + 40 > gy − 20, gx < x + 40 < gx + 80, and y ≥ 355 (on the floor): `+0xf8` = 100, `0x004d6cc0` (cosmetic), **vy = −14.0**.
+5. **Bite** `0x004ea9f0`. Busy.
 
-`static` (chase function entry at `0x004efad0` verified; threshold 300 for desperate mode confirmed; steering constants within the chase body are `static` — need decompilation to confirm exact values).
+`traced` by `tank_3_larva_click` (FindPrey and the non-hungry steering: two Guppycrunchers hunting guppies). The hungry steering (hunger ≤ 300) and the jump are `static`.
+
+### Bite (`0x004ea9f0`)
+
+With `+0xf0` = 0, over the guppy list in order, for guppies with `+0xac` < 0 and `+0x120` ≤ 0. The mouth is (x + 40, y + 40):
+- **Eat box** gx < mx < gx + 80, gy + 10 < my < gy + 70, and stage 0: Eat (slot 77) with the guppy, then the guppy's slot 87 (`1`: removed, no corpse). If the mouth timer is 0: `0x004d6cc0`, timer = **12**. Stop.
+- Otherwise, if the mouth timer is 0 and the **approach box** gx < mx < gx + 80, gy − 20 < my < gy + 160 holds, stage 0: timer = **20** (the mouth opens), `0x004d6cc0`. Stop.
+
+`traced` by `tank_3_larva_click` (eats and the mouth timer gating the reroll). The hungry steering branch and the jump are `static` (not singled out).
 
 ### Larva drop timer (`0x004d7ae0`)
 
-Counter `+0x1a8` increments each tick. When it reaches interval `+0x1ac`:
+Runs only while no alien is in (step 5 above). Counter `+0x1a8` increments; when it reaches interval `+0x1ac` (`0x004d7100`; in Virtual Tank other rules):
 1. Reset counter to 0.
 2. Gate (`0x004d6bd0`): in challenge mode, only drop if hunger > 0. In normal Adventure, always pass.
 3. Drop a Larva (`0x005445a0`) at `(widget_x + 4, widget_y − 10)`.
@@ -175,26 +183,33 @@ The `AddBeetle` function (`0x005445a0`) allocates `0x178` bytes, calls the Beetl
 
 ## Eat (slot 77 @ `0x004d7ca0`)
 
-Called with the eaten guppy as argument.
+Called with the eaten guppy as argument, from the bite, before the swim and reroll steps.
 
-1. Fade recovery (`0x004d6f30`).
-2. `0x004d6a30` with arg 0 (`static` — possibly sound or state reset).
-3. `+0xf8 = 100` (eat cooldown counter).
-4. VT: extra call (`0x004d6f90`).
-5. Push byte `+0x104` and call `0x00538560` (`static` — possibly statistics or sound).
-6. **hunger += 1000**, cap at **1400**.
-7. If `board+0x882 ≠ 0` (gore enabled?) and the eaten object's type ≠ `0x1c` (Beetle): **RNG** `n = r % 3 + 2` gore sprites (2–4), each with at least 1 app draw (`r % 20`, etc.).
-8. If the eaten type is `0x1c` (Beetle), skip gore.
+1. `was_hungry_look = 0x004d6f30()` (hunger < 301, fade 0).
+2. `0x004d6a30(0)`: `+0xf8` = 0, `board+0x4ee` = 1 (a fish has eaten). Its hunger floor applies only in Virtual Tank/challenge.
+3. `+0xf8` = 100. VT: `0x004d6f90`.
+4. **Chomp** `0x00538560(byte +0x104 = 0)`: if `CHOMP` is off its 3-tick gap, **RNG** `r % 3` (0 → `CHOMP2`).
+5. **hunger += 1000**, cap **1400**.
+6. If gore is on (`app+0x882`) and the victim isn't type `0x1c`: **RNG** n = `r % 3 + 2`, then per piece **RNG** y = `r % 20 + 15 + gy`, **RNG** x = `r % 20 + 15 + gx`, and an effect shot of kind 1 at (x, y) (`0x005436f0`, which draws too), the same burst as the Carnivore's.
 
-`static` (hunger increment +1000 and cap 1400 verified from bytecode; gore draws partially decoded — exact draw count per sprite still `static`).
+`traced` by `tank_3_larva_click` (eats at hunger < 900, the chomp/gore draws in the app stream). The hungry-look recovery is `static`.
 
 ## Death
 
 ### Starvation
 
-The behaviour step calls `0x004f2890` with arg 1 when the starving check returns true. This is the die-with-corpse routine: `DIE` sample, `DeadFish` corpse of **kind 9**. No RNG.
+The behaviour step calls `0x004f2890` with arg 1 when the starving check returns true: the `DIE` sample, **Remove** `0x004f2740(0)` (below, shadow kept), then `AddDeadFish` of **kind 9** with the x, y and vx of that moment and vy 0.0, as for the Starcatcher. The corpse is updated in the same tick (life 124 in the first snapshot). It follows the kind-8 rules: life counts down below y **365**, y clamps at **370**. No RNG.
 
-`static`.
+`traced` by `tank_3_larva_click` (one Guppycruncher starves at tick 5325: corpse life, the 365 floor and the 370 clamp).
+
+### Remove (`0x004f2740`)
+
+Used by starving (`false`), being eaten (slot 75, `true`: shadow deleted) and Shrapnel. Detach the missile, remove from the WM, registry and `board+0xc4`, `board+0x47c += 1`. Then, on **3-1** (`0x00537bb0(3, 1)`), whatever the hunger (unlike the Starcatcher's chain), `ShowMessage` in this order:
+1. if one-time byte `0x26` is set: "Try luring small guppies down to your guppycrunchers!", id `0x27`;
+2. if byte `0x25` is set: "Guppycrunchers and carnivores share the same diet!", id `0x26`;
+3. "Warning! Your guppycruncher has died!", id `0x25`.
+
+`traced` by `tank_3_larva_click` for the first death's warning (id `0x25`). The later lines and the counter are `static`.
 
 ### Remove (slot 75 @ `0x004f3ef0`)
 
@@ -245,9 +260,9 @@ The hungry fade overlay, missile overlay and hungry marker follow the same patte
 | When | Stream | Draws |
 |---|---|---|
 | Purchase tick | app | x, y, divisor, hunger, mode, interval, shadow, splash (8) |
-| Every 21st tick | app | `%10`; on 0, `%9` |
+| Reroll (every 21st tick, mouth shut) | app | `%10`; on 0, `& 7` |
 | Splash timer ≥ 1 | app | `% n`; on 0: `%60` x, `%60` y (+ AddBubble global) |
-| Eat (gore) | app | `% 3 + 2` sprites; each ≥ 1 draw (`static`) |
+| Eat | app | chomp `%3` (when off its gap); gore `%3 + 2`, then per piece `%20` y, `%20` x and the effect shot's draw |
 | Larva drop | app | 1 phantom draw (Beetle ctor; result discarded) |
 | Hunger, chase, bite, death, remove | — | none |
 
@@ -255,11 +270,7 @@ The hungry fade overlay, missile overlay and hungry marker follow the same patte
 
 ## Open questions
 
-- The steering constants in the chase function (speeds, caps, thresholds at `0x004efad0` body). `static`.
-- Bite box dimensions. `static`.
-- The full gore draw count per sprite (partially decoded). `static`.
 - ~~Beetle ctor RNG draws~~ → **Resolved**: 1 phantom app draw (result discarded). See `larva.md#construction`.
 - ~~The exact starving threshold in normal Adventure mode~~ → **Resolved**: hunger ≤ 0 (at `0x004d6a20`).
 - Revival of a Grubber by Angie (`0x005454f0`): the exact draws. `static`.
-- What `+0xf8 = 100` controls (possibly a cooldown that prevents immediate re-eating). `static`.
 - The field `+0xf0` in FindPrey: what sets it to non-zero. `static`.

@@ -908,6 +908,7 @@ pub fn grubber_from_raw(b: &[u8]) -> insaniquarium_sim::guppycruncher::Guppycrun
         reroll_timer: rd_i32(b, 0x198),
         anim: rd_i32(b, 0x19c),
         cel: rd_i32(b, 0x1a0),
+        mouth: rd_i32(b, 0x1a4),
         drop_counter: rd_i32(b, 0x1a8),
         drop_interval: rd_i32(b, 0x1ac),
         widget_x: rd_i32(b, 0x30),
@@ -1022,6 +1023,21 @@ fn breeder_json(b: &insaniquarium_sim::breeder::Breeder) -> Value {
     })
 }
 
+/// A Larva as compared (larva.md#fields). `full`: the dump reaches the
+/// counter and the flags past `+0x170` (0x178-byte dumps).
+fn larva_json(l: &insaniquarium_sim::larva::Larva, full: bool) -> Value {
+    let mut v = json!({
+        "x": l.x, "y": l.y, "widget": [l.widget_x, l.widget_y],
+        "clickable": l.clickable, "rise": l.rise_speed,
+    });
+    if full {
+        v["counter"] = json!(l.anim_counter);
+        v["caught"] = json!(l.caught);
+        v["no_reveal"] = json!(l.no_reveal);
+    }
+    v
+}
+
 fn missile_json(m: &insaniquarium_sim::missile::Missile) -> Value {
     json!({
         "x": m.x, "y": m.y, "vx": m.vx, "vy": m.vy, "launch": m.launch, "spin": m.spin,
@@ -1083,7 +1099,14 @@ pub fn snapshot(board: &Board) -> Snapshot {
         b["boss_defeated"] = json!(i32::from(board.boss_defeated));
         b["dialog"] = json!(board.dialog.map(crate::presentation::dialog_id));
     }
+    // Larvae caught `+0x4a8` (larva.md#caught-state): compared when the
+    // capture records it (`board.larvae_caught`, since tank3-1_larva_01).
+    b["larvae_caught"] = json!(board.larvae_caught);
     state.insert("board".into(), b);
+    state.insert(
+        "larvae".into(),
+        Value::Array(board.larvae.iter().map(|l| larva_json(l, true)).collect()),
+    );
     state.insert(
         "fish".into(),
         Value::Array(board.guppies.iter().map(fish_json).collect()),
@@ -1327,6 +1350,11 @@ pub fn decode_capture(t: &Trace) -> Trace {
                     .map(|b| bilaterus_json(&bilaterus_from_raw(b)))
                     .collect();
                 s.state.insert("bilaterus".into(), Value::Array(worms));
+                let larvae = raw_list(&s, "larva")
+                    .iter()
+                    .map(|b| larva_json(&larva_from_raw(b), b.len() >= 0x176))
+                    .collect();
+                s.state.insert("larvae".into(), Value::Array(larvae));
             }
             let shots = raw_list(&s, "shot")
                 .iter()

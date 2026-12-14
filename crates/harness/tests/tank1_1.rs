@@ -1009,6 +1009,20 @@ fn tank_3_rhubarb_gekkos() {
     }
 }
 
+/// Larva clicks on tank 3-1 (`tank3-1_larva_01`): Stinky and Niko, money
+/// pushed to 5000, countdown to 9000, two Guppycrunchers. One Larva is
+/// clicked at y 342, before it is revealed (no effect; it escapes at the
+/// top), one is caught with a single click and one with a double click
+/// (each banks $150 and bumps `board+0x4a8`), two escape untouched. Compares
+/// every Larva field (x, y, widget, +0x55, +0x174, counter) and the counter
+/// (larva.md#per-tick-update, #mouse-down).
+#[test]
+fn tank_3_larva_click() {
+    if captured("tank3-1_larva_01") {
+        replay_level_tank("tank3-1_larva_01", 3, 1);
+    }
+}
+
 /// Shrapnel with a Guppycruncher on tank 3-1 (`tank3-1_shrapnel_grubber_01`):
 /// Stinky, Niko and Shrapnel; money pushed to 2000, countdown to 9000.
 /// A Guppycruncher is bought; the bomb falls past both guppies (out of

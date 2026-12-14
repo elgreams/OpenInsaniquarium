@@ -288,6 +288,11 @@ while captured < max_ticks and polls < max_ticks * 40 do
         for _, br in ipairs(vec_ptrs(u32(board + 0xc0))) do
           gf:write(string.format("B %d %d %d\n", i32(br + 0x30), i32(br + 0x34), i32(br + 0x9c)))
         end
+        -- Larvae: "L x y clickable caught" (larva.md#fields).
+        for _, l in ipairs(vec_ptrs(u32(board + 0xc8))) do
+          gf:write(string.format("L %d %d %d %d\n", i32(l + 0x30), i32(l + 0x34),
+            readBytes(l + 0x55, 1) or 0, readBytes(l + 0x174, 1) or 0))
+        end
         -- Ultravores: "U x y hunger" (160-px widget).
         for _, u in ipairs(vec_ptrs(u32(board + 0xd4))) do
           gf:write(string.format("U %d %d %d\n", i32(u + 0x30), i32(u + 0x34), i32(u + 0x9c)))
@@ -343,6 +348,8 @@ while captured < max_ticks and polls < max_ticks * 40 do
         i32(board + 0x2cc), i32(board + 0x2d0), i32(board + 0x2d4), i32(board + 0x2d8),
         i32(board + 0x45c), i32(board + 0x3e4), i32(0x5e89dc), i32(0x5df58c))
       bclock = bclock .. string.format(',"shot_x":%d,"shot_y":%d', i32(board + 0x3d0), i32(board + 0x3d4))
+      -- Larvae caught (larva.md#caught-state).
+      bclock = bclock .. string.format(',"larvae_caught":%d', i32(board + 0x4a8))
       -- Message line (MessageWidget at +0x118; board.md#message-line):
       -- timer +0xd0, flash +0xd4, hint id +0xd8, text = std::string at +0x8c.
       local mw = u32(board + 0x118)
