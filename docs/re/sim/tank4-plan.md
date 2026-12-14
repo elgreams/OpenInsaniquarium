@@ -254,6 +254,10 @@ These can be batched into focused recordings on 4-2/4-4 (Bilaterus-heavy levels)
 
 Not drawn: the Blip health bars over aliens and the Bilaterus, and the Blip marker over fish. Next: record frame sets of 4-1/4-2 (Breeders swimming, eating, hungry, a stage-up, an Ultravore hungry and dying), a Bilaterus warp-in and wave, and the 4-5 reveal, and compare them as `tank_5_1_boss_frames_match_original` does.
 
+Regression check on 732e719 (2026-12-14): `tank1_1` 73/73 pass, `tank4_1` 2/2 pass, `spec_confidence --check` and clippy (`-D warnings`, sim + app) are clean. The Breeder's new animation fields aren't in the harness's `breeder_json`, so the replays don't compare them yet.
+
+Play test (by eye, against the original): Breeder cels, turn and eat rows and the stage-up pulse on 4-1; the hungry sheet and a Breeder corpse; an Ultravore's gold hungry look and its corpse on 4-2; a Bilaterus warp-in, tail pose and bones; the 4-5 egg cracking into the boss with the laugh; the 5-1 → Presto shells line (layout `guess`) → ending.
+
 Report back after each step.
 
 `static` (a plan).
