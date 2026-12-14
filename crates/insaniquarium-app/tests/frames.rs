@@ -122,6 +122,8 @@ fn cursor_of(name: &str, i: usize) -> Option<(i32, i32)> {
         ("tank25_destructor_01", 9) => Some((310, 258)),
         // Frame 0: autoplay had just bought a guppy (`--keep`).
         ("tank35_kind7_01", 0) => Some((47, 33)),
+        // Autoplay's last click was on the egg button (shows hovered).
+        ("tank42_ultra_01" | "tank42_bilaterus_03", _) => Some((465, 33)),
         _ => None,
     }
 }
@@ -204,6 +206,9 @@ fn ignore_regions(name: &str) -> Vec<(u32, u32, u32, u32)> {
         "tank35_redirect_01" => vec![(150, 96, 50, 352)],
         // Frame 0: a guppy's breath bubbles (global stream).
         "tank35_kind7_01" => vec![(224, 96, 64, 64)],
+        // Frames 0–5: bubbles rising from the floor emitter at x ≈ 160
+        // (global stream).
+        "tank42_ultra_01" => vec![(150, 96, 50, 352)],
         _ => Vec::new(),
     }
 }
@@ -501,10 +506,11 @@ fn tank_4_2_bilaterus_gameover_frames_match_original() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Tank 4-2: a Bilaterus swimming among guppies and Breeders, shots.
+/// Tank 4-2: a Bilaterus swimming and eating the last guppies, shots, then
+/// GAME OVER (frames 8-9).
 #[test]
 fn tank_4_2_bilaterus_wave_frames_match_original() {
-    let failures = check("tank42_bilaterus_02");
+    let failures = check("tank42_bilaterus_03");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -513,5 +519,13 @@ fn tank_4_2_bilaterus_wave_frames_match_original() {
 #[test]
 fn tank_4_2_bilaterus_warp_frames_match_original() {
     let failures = check("tank42_warp_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 4-2: an Ultravore looking hungry (hunger pushed to 250), a
+/// Breeder, guppies.
+#[test]
+fn tank_4_2_ultravore_hungry_frames_match_original() {
+    let failures = check("tank42_ultra_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
