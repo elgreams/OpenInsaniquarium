@@ -545,6 +545,8 @@ fn tank_4_2_ultravore_dead_frames_match_original() {
 /// out of the egg and bobbing, its name and 4-line text.
 #[test]
 fn tank_4_5_reveal_frames_match_original() {
-    let failures = check("tank45_reveal_01");
+    // `tank45_reveal_02`: T 1720..1999, the boss bobbing from y 45 to 49.
+    let mut failures = check("tank45_reveal_01");
+    failures.extend(check("tank45_reveal_02"));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
