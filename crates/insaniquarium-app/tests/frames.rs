@@ -54,6 +54,9 @@ fn hatch_game(pres: &Value) -> Option<Game> {
     let mut hatch = Hatch::new(pet);
     hatch.t = h["t"].as_i64()? as i32;
     hatch.jitter = (h["jx"].as_i64()? as i32, h["jy"].as_i64()? as i32);
+    if let Some(y) = h["boss_y"].as_i64() {
+        hatch.boss_y = y as i32;
+    }
     let mut g = Game::new(Profile::default(), MtRand::new(1), MtRand::new(2));
     g.screen = Screen::Hatch(Box::new(HatchScreen {
         hatch,
@@ -535,5 +538,13 @@ fn tank_4_2_ultravore_hungry_frames_match_original() {
 #[test]
 fn tank_4_2_ultravore_dead_frames_match_original() {
     let failures = check("tank42_ultra_02b");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The hatch screen after 4-5: the boss reveal (pet 999), the boss risen
+/// out of the egg and bobbing, its name and 4-line text.
+#[test]
+fn tank_4_5_reveal_frames_match_original() {
+    let failures = check("tank45_reveal_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
