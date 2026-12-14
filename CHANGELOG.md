@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Beetlemunchers only eat a Larva once their mouth is over it, as in the original; before, they snapped one up from a little too far away.
 - Star guppies now glow as in the original, instead of looking like ordinary large guppies.
 - A dead Starcatcher keeps its shadow on the floor while it sinks and fades.
 - The Destructor's crosshair now sits under fish that swim in front of the targeted one, and smoke puffs cover the missiles.

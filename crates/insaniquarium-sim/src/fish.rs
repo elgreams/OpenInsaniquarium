@@ -1218,15 +1218,15 @@ impl Fish {
     /// Bite check (slot 86 @ `0x004ea590`): eat the first uncaught Larva
     /// whose box the Gekko's mouth is in. See beetlemuncher.md#bite-check.
     fn bite_larva(&mut self, w: &mut World<'_>) {
+        // Both axes use +40 here (`0x004d7740`), unlike the chase's y + 45.
         let cx = self.x + 40.0;
-        let cy = self.y + 45.0;
+        let cy = self.y + 40.0;
         for (i, l) in w.larvae.iter().enumerate() {
             if l.caught {
                 continue;
             }
             let (lx, ly) = (f64::from(l.widget_x), f64::from(l.widget_y));
-            // TODO(spec): exact bite box from `0x004d7740`.
-            if lx + 10.0 < cx && cx < lx + 70.0 && ly + 22.0 < cy && cy < ly + 58.0 {
+            if lx + 18.0 < cx && cx < lx + 54.0 && ly + 18.0 < cy && cy < ly + 54.0 {
                 w.larvae_eaten.push(i);
                 self.eat_larva(w);
                 if self.eat_timer == 0 {
@@ -1236,10 +1236,10 @@ impl Fish {
             }
             // Mouth open when a Larva is near.
             if self.eat_timer == 0
-                && lx - 7.0 < cx
-                && cx < lx + 87.0
-                && ly + 10.0 < cy
-                && cy < ly + 70.0
+                && lx - 4.0 < cx
+                && cx < lx + 76.0
+                && ly + 6.0 < cy
+                && cy < ly + 66.0
             {
                 self.eat_timer = 20;
             }

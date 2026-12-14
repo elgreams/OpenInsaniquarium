@@ -1937,6 +1937,10 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // Breeder internal state is `static`/`guess`: its update
             // drifts position, animation, spawn timing.
             s.state.remove("breeders");
+            // Larvae come from the drifting Guppycruncher's drop timer and
+            // are eaten by the uncompared Gekkos; tank_3_larva_click (no
+            // resync) is the Larva test.
+            s.state.remove("larvae");
             // Grubber raw state diverges: its hunger is pushed in the
             // recording (grubber_bomb mode) and its guessed steering
             // drifts position.

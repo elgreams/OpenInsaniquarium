@@ -170,16 +170,13 @@ Steering happens every 3rd tick. The Gekko aims (x + 40, y + 45) at the Larva's 
 
 The `+0xf0 ≠ 0` branch runs the food bite check; never for normal Gekkos.
 
-Otherwise:
-1. `cx = x + 40.0`, `cy = y + 45.0` (doubles).
-2. Iterate the **Larva list** in order. For each Larva `l`:
-   - Call `0x004d7740(l)` to check whether the Larva is within the bite box and alive.
-   - If result `== 1`: **eat** (slot 77 with `l`), then remove the Larva (slot 75 with `true`). Set `eat_timer = 8`. **Stop iterating.**
-   - If result `== 2`: `eat_timer = 20` (mouth open). Keep iterating.
+Otherwise, iterate the **Larva list** in order, skipping caught ones (byte `+0x174`), and call `0x004d7740(l)` on each. With `mx = x + 40.0` and `my = y + 40.0` (both +40 here, unlike the chase's y + 45) and `(lx, ly)` the Larva's widget position:
+- **Eat box** `lx + 18 < mx < lx + 54` and `ly + 18 < my < ly + 54`: **eat** (slot 77 with `l`), then remove the Larva (its slot 75 with `true`). If `eat_timer (+0x1c8) == 0`: `0x004d6cc0` (cosmetic), `eat_timer = 8`. Returns true and **stops iterating**.
+- Otherwise, if `eat_timer == 0` and the **mouth box** `lx − 4 < mx < lx + 76`, `ly + 6 < my < ly + 66` holds: `0x004d6cc0`, `eat_timer = 20` (the mouth opens). Keep iterating.
 
 So **at most one Larva is eaten per Gekko per tick**, first in list order. **No RNG** here; the eat (slot 77) may draw.
 
-`static` (bite-check function at `0x004ea590` decoded; the exact bite box dimensions are in the `0x004d7740` helper, `static`).
+`static` (`0x004ea590` and the box helper `0x004d7740` read from the disassembly, 2026-12-14; boxes from the int-vs-double compares, `0x005965d8` = 40.0). The old guessed boxes ate a Larva in tank3-2_rhubarb_gekko_01 at tick 4921 that the original kept; with these boxes the Larva lists match up to tick 5344, after which the uncompared Gekkos drift and the resync replays stop comparing Larvae.
 
 ## Eat (slot 77 @ `0x004e1950`)
 
@@ -302,7 +299,7 @@ Hungry is `0x004d6f30`: hunger ≤ 300 and fade == 0.
 ## Open questions
 
 - The exact steering thresholds in the chase function (the x thresholds 40/32/38/30 are reconstructed from the comparison patterns and need verification).
-- The bite box dimensions (inside `0x004d7740`).
+- The bite boxes (`0x004d7740`) are read from the disassembly but not yet under a test that compares Larvae with a Gekko up.
 - The pitch adjustment for the DIE sound with type 7.
 - Angie revival draw count (`0x005451c0`).
 - The `+0x124 == 2` path in the coin drop function (pet-linked Gekkos; not relevant for shop-bought ones).
