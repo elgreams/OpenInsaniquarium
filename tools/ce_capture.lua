@@ -288,6 +288,10 @@ while captured < max_ticks and polls < max_ticks * 40 do
         for _, br in ipairs(vec_ptrs(u32(board + 0xc0))) do
           gf:write(string.format("B %d %d %d\n", i32(br + 0x30), i32(br + 0x34), i32(br + 0x9c)))
         end
+        -- Beetlemunchers: "K x y hunger".
+        for _, gk in ipairs(vec_ptrs(u32(board + 0xcc))) do
+          gf:write(string.format("K %d %d %d\n", i32(gk + 0x30), i32(gk + 0x34), i32(gk + 0x9c)))
+        end
         -- Larvae: "L x y clickable caught" (larva.md#fields).
         for _, l in ipairs(vec_ptrs(u32(board + 0xc8))) do
           gf:write(string.format("L %d %d %d %d\n", i32(l + 0x30), i32(l + 0x34),

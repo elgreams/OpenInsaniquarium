@@ -1036,6 +1036,18 @@ fn tank_3_gekko_larva() {
     }
 }
 
+/// A Shrapnel bomb on a Beetlemuncher (`tank3-2_shrapnel_gekko_01`): 3-2,
+/// Stinky and Shrapnel, money pushed to 6000, countdown to 9000; one
+/// Guppycruncher and one Beetlemuncher bought. Shrapnel's bomb counter is
+/// pushed once while he is above the Gekko; the bomb kills it at tick 4323
+/// (clock 2649) (pet-shrapnel.md#contact, list 4).
+#[test]
+fn tank_3_shrapnel_gekko() {
+    if captured("tank3-2_shrapnel_gekko_01") {
+        replay_level_tank("tank3-2_shrapnel_gekko_01", 3, 2);
+    }
+}
+
 /// Kind-6 missiles on Guppycrunchers (`tank3-5_grubber_missile_01`): 3-5,
 /// no pets, money pushed to 30000 and the wave kind to 6; two
 /// Guppycrunchers bought. A kind-6 volley (clock 3085) targets one

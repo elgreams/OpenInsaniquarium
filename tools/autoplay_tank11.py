@@ -83,6 +83,12 @@ WALTER_PID = int(sys.argv[sys.argv.index("--walter-move") + 1]) if "--walter-mov
 # (pet-shrapnel.md#contact).
 BOMB_PID = int(sys.argv[sys.argv.index("--bomb-breeder") + 1]) if "--bomb-breeder" in sys.argv else 0
 BOMB_MAX = int(sys.argv[sys.argv.index("--bomb-breeder") + 2]) if "--bomb-breeder" in sys.argv else 0
+# `--bomb-gekko PID N`: the same, over a Beetlemuncher (gpos "K" lines).
+BOMB_KEY = "breeders"
+if "--bomb-gekko" in sys.argv:
+    BOMB_PID = int(sys.argv[sys.argv.index("--bomb-gekko") + 1])
+    BOMB_MAX = int(sys.argv[sys.argv.index("--bomb-gekko") + 2])
+    BOMB_KEY = "gekkos"
 # Tank 2 (`--star N`): buy N star potions (slot 5, position 3) once revealed
 # and drop each just above a large guppy, which turns it into a star guppy
 # (food.md, level 3). The first one goes to a small guppy instead if there
@@ -186,7 +192,7 @@ def read_state():
     except OSError:
         return None
     st = {"guppies": [], "coins": [], "aliens": [], "revealed": [0] * 12, "dialogs": [],
-          "oscars": [], "worms": [], "breeders": []}
+          "oscars": [], "worms": [], "breeders": [], "gekkos": []}
     for ln in lines:
         p = ln.split()
         if not p:
@@ -228,6 +234,8 @@ def read_state():
             st.setdefault("larvae", []).append(tuple(map(int, p[1:5])))
         elif p[0] == "B" and len(p) >= 4:
             st["breeders"].append(tuple(map(int, p[1:4])))
+        elif p[0] == "K" and len(p) >= 4:
+            st["gekkos"].append(tuple(map(int, p[1:4])))
         elif p[0] == "M" and len(p) >= 5:
             st.setdefault("missiles", []).append(tuple(map(int, p[1:5])))
         elif p[0] == "D" and len(p) >= 6:
@@ -315,12 +323,14 @@ def main():
                 time.sleep(0.35)
                 continue
         shrap = [q for q in st.get("pets", []) if q[0] == 11]
-        if (BOMB_PID and shrap and st["breeders"] and not st["aliens"] and not st["worms"]
+        if (BOMB_PID and shrap and st[BOMB_KEY] and not st["aliens"] and not st["worms"]
                 and now >= bomb_at and bombs < BOMB_MAX):
             _, sx, sy, sc, si = shrap[0]
             # A breeder right below him: the bomb falls from (sx+15, sy+10).
-            if si - sc > 30 and any(-10 < b[0] - sx < 30 and b[1] - sy > 20
-                                    for b in st["breeders"]):
+            # (> 110 so the push is a jump of more than 100, which the
+            # replay adopts.)
+            if si - sc > 110 and any(-10 < b[0] - sx < 30 and b[1] - sy > 20
+                                    for b in st[BOMB_KEY]):
                 subprocess.run(["sudo", "python3", "tools/orig_mem.py", str(BOMB_PID), "bomb"],
                                capture_output=True)
                 bombs += 1
