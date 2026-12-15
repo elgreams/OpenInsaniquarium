@@ -98,6 +98,28 @@ pub struct AlienOut {
     pub became_normal: bool,
 }
 
+/// What the firing step of kinds 5 and 6 asks of the board
+/// (alien-kind5.md#32, alien-kind6.md#32).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FireGate {
+    /// `0x004d4580`: a boss is in, or the tank has fish (`0x005392a0`).
+    pub has_prey: bool,
+    /// Kind 6's pre-fire check: `PickTarget` finds something.
+    pub has_target: bool,
+}
+
+impl FireGate {
+    /// The gate from a prey list alone (no Guppycrunchers, no shelter
+    /// beyond `hidden`), for callers that don't go through the board.
+    pub fn from_prey(prey: &[&Fish], hidden: &[bool]) -> Self {
+        FireGate {
+            has_prey: !prey.is_empty(),
+            has_target: (0..prey.len())
+                .any(|i| hidden.get(i) != Some(&true) && prey[i].missile.is_none()),
+        }
+    }
+}
+
 /// What Gus sees of a pellet (`board+0xac`, alien-kind4.md#31).
 #[derive(Debug, Clone, Copy)]
 pub struct FoodView {
@@ -219,7 +241,8 @@ impl Alien {
         rng: &mut MtRand,
         out: &mut AlienOut,
     ) {
-        self.update_with_food(guppies, hidden, prefer, &[], rng, out);
+        let gate = FireGate::from_prey(guppies, hidden);
+        self.update_with_food(guppies, hidden, prefer, &[], gate, rng, out);
     }
 
     /// [`Self::update_masked`] with the food list, which Gus (kind 4)
@@ -230,6 +253,7 @@ impl Alien {
         hidden: &[bool],
         prefer: Option<usize>,
         foods: &[FoodView],
+        gate: FireGate,
         rng: &mut MtRand,
         out: &mut AlienOut,
     ) {
@@ -264,7 +288,7 @@ impl Alien {
                 None => self.wander(rng),
             }
         }
-        self.finish_update(lunge, guppies, hidden, rng, out);
+        self.finish_update(lunge, gate, rng, out);
     }
 
     /// The warp-in step of `Alien::Update`: `None` while the alien is
@@ -295,8 +319,7 @@ impl Alien {
     pub fn finish_update(
         &mut self,
         lunge: f64,
-        guppies: &[&Fish],
-        hidden: &[bool],
+        gate: FireGate,
         rng: &mut MtRand,
         out: &mut AlienOut,
     ) {
@@ -379,9 +402,9 @@ impl Alien {
             self.eat_delay -= 1;
         }
         // Firing (alien-kind5.md#32, alien-kind6.md#32): while prey exists
-        // the timer runs; past the interval a volley (the board picks the
-        // targets), then a new interval `rand(50) + 150`.
-        if self.kind == 5 && !guppies.is_empty() {
+        // (`0x004d4580`) the timer runs; past the interval a volley (the
+        // board picks the targets), then a new interval `rand(50) + 150`.
+        if self.kind == 5 && gate.has_prey {
             self.fire_timer += 1;
             if self.fire_timer > self.fire_interval {
                 let (ix, iy) = (self.widget_x, self.widget_y);
@@ -396,14 +419,12 @@ impl Alien {
         // Kind 6 (alien-kind6.md#32): at interval−15, start the pre-fire
         // animation (fire_anim=40); postpone if turning. At interval+1,
         // the actual volley fires.
-        if self.kind == 6 && !guppies.is_empty() {
+        if self.kind == 6 && gate.has_prey {
             self.fire_timer += 1;
             if self.fire_timer <= self.fire_interval {
                 if self.fire_timer == self.fire_interval - 15 {
                     if self.turn == 0 {
-                        let has_target = (0..guppies.len())
-                            .any(|i| hidden.get(i) != Some(&true) && guppies[i].missile.is_none());
-                        if has_target {
+                        if gate.has_target {
                             self.fire_anim = 40;
                         } else {
                             self.fire_timer = 0;

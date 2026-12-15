@@ -1254,6 +1254,7 @@ impl Board {
                 // corpse, the 2-2 chain).
                 let s = self.starcatchers.remove(i);
                 self.play(0x117, Sound::Die);
+                self.release_missile(s.missile);
                 let mut d = crate::fish::DeadFish::starcatcher(&s);
                 d.update();
                 self.dead_fish.push(d);
@@ -1266,6 +1267,7 @@ impl Board {
                 // with the 3-1 chain, kind-9 corpse).
                 let g = self.guppycrunchers.remove(i);
                 self.play(0x117, Sound::Die);
+                self.release_missile(g.missile);
                 self.guppycruncher_removed();
                 let mut d = crate::fish::DeadFish::guppycruncher(&g);
                 d.update();
@@ -1284,6 +1286,7 @@ impl Board {
                     _ => &mut self.beetlemunchers[i],
                 };
                 f.dead = true;
+                let missile = f.missile.take();
                 let mut corpse = DeadFish::from_fish(f);
                 if list == 1 || list == 2 {
                     self.carnivore_died();
@@ -1293,6 +1296,8 @@ impl Board {
                 }
                 corpse.update();
                 self.dead_fish.push(corpse);
+                // The removal releases its missile (`Fish` slot 87).
+                self.release_missile(missile);
             }
         }
     }
@@ -1342,6 +1347,7 @@ impl Board {
                 let mut s = self.starcatchers.remove(i);
                 (s.x, s.y, s.vx) = out.died_at;
                 self.play(0x117, Sound::Die);
+                self.release_missile(s.missile);
                 let mut d = crate::fish::DeadFish::starcatcher(&s);
                 d.update();
                 self.dead_fish.push(d);
@@ -1481,6 +1487,7 @@ impl Board {
             if out.died {
                 self.play(0x117, Sound::Die);
                 let mut g = self.guppycrunchers.remove(i);
+                self.release_missile(g.missile);
                 self.guppycruncher_removed();
                 (g.x, g.y, g.vx) = out.died_at;
                 // Like the Starcatcher's, the corpse updates this tick.
@@ -1658,28 +1665,26 @@ impl Board {
         }
     }
 
-    /// The fish a kind-0/1 missile homes on. Returns (list_id, index):
-    /// 0 = guppy, 1 = carnivore, 2 = ultravore, 3 = Breeder.
+    /// The object a kind-0/1 missile homes on. Returns (list_id, index):
+    /// 0 = guppy, 1 = carnivore, 2 = ultravore, 3 = Breeder, 4 = pet,
+    /// 5 = fish pet, 6 = Starcatcher, 7 = Guppycruncher, 8 = Beetlemuncher.
     fn missile_target(&self, id: u32) -> Option<(u8, usize)> {
-        if let Some(j) = self.guppies.iter().position(|f| f.missile == Some(id)) {
-            return Some((0, j));
-        }
-        if let Some(j) = self.carnivores.iter().position(|f| f.missile == Some(id)) {
-            return Some((1, j));
-        }
-        if let Some(j) = self.ultravores.iter().position(|f| f.missile == Some(id)) {
-            return Some((2, j));
-        }
-        if let Some(j) = self.breeders.iter().position(|b| b.missile == Some(id)) {
-            return Some((3, j));
-        }
-        if let Some(j) = self.pets.iter().position(|p| p.missile == Some(id)) {
-            return Some((4, j));
-        }
-        self.fish_pets
-            .iter()
-            .position(|f| f.missile == Some(id))
-            .map(|j| (5, j))
+        let m = Some(id);
+        let fish = |l: &[Fish]| l.iter().position(|f| f.missile == m);
+        [
+            fish(&self.guppies),
+            fish(&self.carnivores),
+            fish(&self.ultravores),
+            self.breeders.iter().position(|b| b.missile == m),
+            self.pets.iter().position(|p| p.missile == m),
+            fish(&self.fish_pets),
+            self.starcatchers.iter().position(|s| s.missile == m),
+            self.guppycrunchers.iter().position(|g| g.missile == m),
+            fish(&self.beetlemunchers),
+        ]
+        .into_iter()
+        .zip(0u8..)
+        .find_map(|(j, c)| j.map(|j| (c, j)))
     }
 
     /// A missile target's widget position (list ids as `missile_target`).
@@ -1687,7 +1692,8 @@ impl Board {
         match list {
             3 => (self.breeders[j].widget_x, self.breeders[j].widget_y),
             4 => (self.pets[j].widget_x, self.pets[j].widget_y),
-            5 => (self.fish_pets[j].widget_x, self.fish_pets[j].widget_y),
+            6 => (self.starcatchers[j].widget_x, self.starcatchers[j].widget_y),
+            7 => (self.guppycrunchers[j].widget_x, self.guppycrunchers[j].widget_y),
             _ => {
                 let f = self.fish_by_list(list, j);
                 (f.widget_x, f.widget_y)
@@ -1700,68 +1706,93 @@ impl Board {
         match list {
             3 => self.breeders[j].missile = id,
             4 => self.pets[j].missile = id,
-            5 => self.fish_pets[j].missile = id,
+            6 => self.starcatchers[j].missile = id,
+            7 => self.guppycrunchers[j].missile = id,
             _ => self.fish_by_list_mut(list, j).missile = id,
         }
     }
 
-    /// Look up a fish by list id. 0 = guppy, 1 = carnivore, 2 = ultravore.
+    /// Look up a fish by list id: 0 guppy, 1 carnivore, 2 ultravore,
+    /// 5 fish pet, 8 Beetlemuncher.
     fn fish_by_list(&self, list: u8, j: usize) -> &Fish {
         match list {
             0 => &self.guppies[j],
             1 => &self.carnivores[j],
-            _ => &self.ultravores[j],
+            2 => &self.ultravores[j],
+            5 => &self.fish_pets[j],
+            8 => &self.beetlemunchers[j],
+            _ => unreachable!("list {list} is not a fish list"),
         }
     }
     fn fish_by_list_mut(&mut self, list: u8, j: usize) -> &mut Fish {
         match list {
             0 => &mut self.guppies[j],
             1 => &mut self.carnivores[j],
-            _ => &mut self.ultravores[j],
+            2 => &mut self.ultravores[j],
+            5 => &mut self.fish_pets[j],
+            8 => &mut self.beetlemunchers[j],
+            _ => unreachable!("list {list} is not a fish list"),
         }
     }
 
-    /// Kill a fish targeted by a missile and clean up the list.
+    /// A removed object's missile goes with it: the removal hooks (`Fish`
+    /// slot 87 `0x004df0b0`, Gekko `0x004d9e60`, Grubber `0x004f2740`,
+    /// Penta `0x004f3ad0`) start by removing the missile on `+0x98`, with
+    /// its explosion (alien-kind5.md#63).
+    fn release_missile(&mut self, missile: Option<u32>) {
+        if let Some(m) = missile.and_then(|id| self.missiles.iter().position(|m| m.id == id)) {
+            self.explode_missile(m);
+        }
+    }
+
+    /// A missile's hit (`0x004f93a0`, alien-kind5.md#62): the target's link
+    /// cleared, then its own death with argument 1.
     fn missile_kill_fish(&mut self, list: u8, j: usize) {
-        if list >= 4 {
-            // A pet (boss fight, `0x004f93a0`): the link cleared, then its
-            // slot 76 (`0x004e0e70`), no corpse and no sound (boss.md#8).
-            self.set_target_missile(list, j, None);
-            let i = if list == 4 { j } else { self.pets.len() + j };
-            self.remove_pet_prey(i);
-            return;
-        }
-        if list == 3 {
-            // The Breeder's die-with-corpse path (breeder.md#killed-by-a-missile).
-            let br = self.breeders.remove(j);
-            if self.sample_ready(0x117, 3) {
-                self.sounds.push(Sound::Die.into());
-            }
-            let mut d = crate::fish::DeadFish::breeder(&br);
-            d.update();
-            self.dead_fish.push(d);
-            return;
-        }
-        let f = self.fish_by_list_mut(list, j);
-        f.missile = None;
-        f.dead = true;
-        let corpse = crate::fish::DeadFish::from_fish(f);
-        if self.sample_ready(0x117, 3) {
-            self.sounds.push(Sound::Die.into());
-        }
-        let mut d = corpse;
-        d.update();
-        self.dead_fish.push(d);
+        self.set_target_missile(list, j, None);
         match list {
-            0 => {
-                self.guppies.remove(j);
+            4 | 5 => {
+                // A pet (boss fight): its slot 76 (`0x004e0e70`), no corpse
+                // and no sound (boss.md#8).
+                let i = if list == 4 { j } else { self.pets.len() + j };
+                self.remove_pet_prey(i);
             }
-            1 => {
-                self.carnivores.remove(j);
-                self.carnivore_died();
+            3 => {
+                // The Breeder's die-with-corpse path (breeder.md#killed-by-a-missile).
+                let br = self.breeders.remove(j);
+                if self.sample_ready(0x117, 3) {
+                    self.sounds.push(Sound::Die.into());
+                }
+                let mut d = crate::fish::DeadFish::breeder(&br);
+                d.update();
+                self.dead_fish.push(d);
             }
+            6 => self.bomb_kill((4, j)),
+            7 => self.bomb_kill((5, j)),
             _ => {
-                self.ultravores.remove(j);
+                let f = self.fish_by_list_mut(list, j);
+                f.dead = true;
+                let corpse = crate::fish::DeadFish::from_fish(f);
+                if self.sample_ready(0x117, 3) {
+                    self.sounds.push(Sound::Die.into());
+                }
+                let mut d = corpse;
+                d.update();
+                self.dead_fish.push(d);
+                match list {
+                    0 => {
+                        self.guppies.remove(j);
+                    }
+                    1 => {
+                        self.carnivores.remove(j);
+                        self.carnivore_died();
+                    }
+                    2 => {
+                        self.ultravores.remove(j);
+                    }
+                    _ => {
+                        self.beetlemunchers.remove(j);
+                    }
+                }
             }
         }
     }
@@ -1891,10 +1922,9 @@ impl Board {
             self.explode_missile(i);
             return true;
         }
-        // Friendly fish: one per list, guppies (not under Wadsworth's
-        // shelter while small), Oscars, Ultravores (150 box), Breeders.
-        // TODO(spec): Starcatchers, Grubbers and Beetlemunchers are hit
-        // too (`0x004f3c60`, `0x004f2890`, slot 88); not built.
+        // Friendly fish: one per list, in this order: guppies (not under
+        // Wadsworth's shelter while small), Oscars, Starcatchers,
+        // Ultravores (150 box), Guppycrunchers, Beetlemunchers, Breeders.
         let shelter = self.shelter.is_some();
         if let Some(j) = self.guppies.iter().position(|f| {
             !f.dead && !(shelter && f.stage < 2) && inside(f.widget_x, f.widget_y, 10.0, 70.0, 70.0)
@@ -1909,11 +1939,32 @@ impl Board {
             self.missile_kill_fish(1, j);
         }
         if let Some(j) = self
+            .starcatchers
+            .iter()
+            .position(|s| inside(s.widget_x, s.widget_y, 10.0, 70.0, 70.0))
+        {
+            self.missile_kill_fish(6, j);
+        }
+        if let Some(j) = self
             .ultravores
             .iter()
             .position(|f| !f.dead && inside(f.widget_x, f.widget_y, 10.0, 150.0, 150.0))
         {
             self.missile_kill_fish(2, j);
+        }
+        if let Some(j) = self
+            .guppycrunchers
+            .iter()
+            .position(|g| inside(g.widget_x, g.widget_y, 10.0, 70.0, 70.0))
+        {
+            self.missile_kill_fish(7, j);
+        }
+        if let Some(j) = self
+            .beetlemunchers
+            .iter()
+            .position(|f| !f.dead && inside(f.widget_x, f.widget_y, 10.0, 70.0, 70.0))
+        {
+            self.missile_kill_fish(8, j);
         }
         if let Some(j) = self
             .breeders
@@ -1928,6 +1979,7 @@ impl Board {
     /// Clear every target link to missile `id`.
     fn unlink_missile(&mut self, id: u32) {
         let fish = self.guppies.iter_mut().chain(self.carnivores.iter_mut());
+        let fish = fish.chain(self.beetlemunchers.iter_mut());
         for f in fish.chain(self.ultravores.iter_mut()) {
             if f.missile == Some(id) {
                 f.missile = None;
@@ -1941,6 +1993,16 @@ impl Board {
         for p in &mut self.pets {
             if p.missile == Some(id) {
                 p.missile = None;
+            }
+        }
+        for s in &mut self.starcatchers {
+            if s.missile == Some(id) {
+                s.missile = None;
+            }
+        }
+        for g in &mut self.guppycrunchers {
+            if g.missile == Some(id) {
+                g.missile = None;
             }
         }
         for f in &mut self.fish_pets {
@@ -2019,7 +2081,8 @@ impl Board {
                     c == 0 && f.stage < 2,
                     f.widget_x,
                     f.widget_y,
-                    (40, 40),
+                    // An Ultravore is 160×160 (`o.w/2 = 80`).
+                    f.half_size(),
                 )
             });
         let breeders = self
@@ -2027,6 +2090,23 @@ impl Board {
             .iter()
             .enumerate()
             .map(|(j, b)| (3u8, j, b.missile, false, b.widget_x, b.widget_y, (40, 40)));
+        // Types 7..9 (Gekko, Starcatcher, Grubber) are always candidates,
+        // all 80×80 (`tank3-5_grubber_missile_01`).
+        let starcatchers = self
+            .starcatchers
+            .iter()
+            .enumerate()
+            .map(|(j, s)| (6u8, j, s.missile, false, s.widget_x, s.widget_y, (40, 40)));
+        let grubbers = self
+            .guppycrunchers
+            .iter()
+            .enumerate()
+            .map(|(j, g)| (7u8, j, g.missile, false, g.widget_x, g.widget_y, (40, 40)));
+        let gekkos = self
+            .beetlemunchers
+            .iter()
+            .enumerate()
+            .map(|(j, f)| (8u8, j, f.missile, false, f.widget_x, f.widget_y, (40, 40)));
         let pets = self
             .pets
             .iter()
@@ -2053,7 +2133,12 @@ impl Board {
         let mut pick = None;
         let ties_last = self.artifacts.volley_ties_last;
         for (c, j, missile, small_guppy, wx, wy, (hw, hh)) in
-            fish.chain(breeders).chain(pets).chain(fish_pets)
+            fish.chain(starcatchers)
+                .chain(grubbers)
+                .chain(gekkos)
+                .chain(breeders)
+                .chain(pets)
+                .chain(fish_pets)
         {
             if missile.is_some() || (sheltered && small_guppy) {
                 continue;
@@ -2170,11 +2255,23 @@ impl Board {
                     level: f.level,
                 })
                 .collect();
+            // Kinds 5 and 6 fire while the tank has fish or a boss is in;
+            // kind 6's pre-fire check is a PickTarget (alien-kind6.md#32).
+            let gate = crate::alien::FireGate {
+                has_prey: self.has_fish() || self.boss.is_some(),
+                has_target: self
+                    .pick_target(
+                        self.aliens[i].widget_x.wrapping_add(80),
+                        self.aliens[i].widget_y.wrapping_add(80),
+                    )
+                    .is_some(),
+            };
             self.aliens[i].update_with_food(
                 &prey,
                 &prey_mask,
                 prefer,
                 &foods,
+                gate,
                 &mut self.rng,
                 &mut out,
             );
@@ -2224,14 +2321,22 @@ impl Board {
                 let nc = self.carnivores.len();
                 let nb = self.beetlemunchers.len();
                 let ns = self.starcatchers.len();
+                // The victim's missile, released by its removal after the
+                // alien's eat hook (`Fish` slot 75 → 87, alien-kind5.md#63).
+                let mut missile = None;
                 let victim = if g < ng {
-                    self.guppies.remove(g)
+                    let f = self.guppies.remove(g);
+                    missile = f.missile;
+                    f
                 } else if g < ng + nc {
                     let c = self.carnivores.remove(g - ng);
                     self.carnivore_died();
+                    missile = c.missile;
                     c
                 } else if g < ng + nc + nb {
-                    self.beetlemunchers.remove(g - ng - nc)
+                    let f = self.beetlemunchers.remove(g - ng - nc);
+                    missile = f.missile;
+                    f
                 } else if g < ng + nc + nb + ns {
                     // A Starcatcher eaten (slot 75 → remove(true): no
                     // corpse; messages only if it was starving).
@@ -2240,11 +2345,12 @@ impl Board {
                     if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
                         self.starcatcher_died_messages();
                     }
+                    missile = s.missile;
                     stand_ins[si].clone()
                 } else if g < ng + nc + nb + ns + self.breeders.len() {
                     // A Breeder eaten.
                     let bi = g - ng - nc - nb - ns;
-                    self.breeders.remove(bi);
+                    missile = self.breeders.remove(bi).missile;
                     stand_ins[ns + bi].clone()
                 } else {
                     // A pet eaten while the boss is in (boss.md#8).
@@ -2253,6 +2359,7 @@ impl Board {
                     stand_ins[ns + self.breeders.len() + pi].clone()
                 };
                 self.chomp_and_gore(victim.widget_x, victim.widget_y);
+                self.release_missile(missile);
             }
             if out.died {
                 // A corpse made during the object pass joins the end of the
@@ -2347,37 +2454,36 @@ impl Board {
             let x = self.rng.next_range(20) as i32 + off + wx;
             self.add_effect_shot(x, y, 1);
         }
-        match list {
-            0 => {
-                self.guppies.remove(i);
-            }
+        // The victim's removal releases its missile (alien-kind5.md#63).
+        let missile = match list {
+            0 => self.guppies.remove(i).missile,
             1 => {
-                self.carnivores.remove(i);
+                let c = self.carnivores.remove(i);
                 self.carnivore_died();
+                c.missile
             }
-            2 => {
-                self.beetlemunchers.remove(i);
-            }
-            3 => {
-                self.ultravores.remove(i);
-            }
+            2 => self.beetlemunchers.remove(i).missile,
+            3 => self.ultravores.remove(i).missile,
             4 => {
                 let s = self.starcatchers.remove(i);
                 if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
                     self.starcatcher_died_messages();
                 }
+                s.missile
             }
-            5 => {
-                self.breeders.remove(i);
-            }
+            5 => self.breeders.remove(i).missile,
             6 => {
-                self.guppycrunchers.remove(i);
+                let g = self.guppycrunchers.remove(i);
+                self.release_missile(g.missile);
                 self.guppycruncher_removed();
+                None
             }
             _ => {
                 self.remove_pet_prey(i);
+                None
             }
-        }
+        };
+        self.release_missile(missile);
     }
 
     /// A Bilaterus head dies (`0x004fb4c0`, alien-kind8.md#12). Returns
@@ -2692,7 +2798,8 @@ impl Board {
                 self.minis.push(mini);
             }
             boss.boss_steer(&mut self.rng);
-            boss.finish_update(lunge, &[], &[], &mut self.rng, &mut AlienOut::default());
+            let gate = crate::alien::FireGate::default();
+            boss.finish_update(lunge, gate, &mut self.rng, &mut AlienOut::default());
         }
         self.boss = Some(boss);
     }
@@ -4283,8 +4390,18 @@ impl Board {
                 self.larvae.remove(i);
             }
         }
-        // Dead beetlemunchers leave a kind-7 corpse (beetlemuncher.md#death).
+        // Dead beetlemunchers leave a kind-7 corpse (beetlemuncher.md#death);
+        // the removal releases a missile on one (Gekko slot 87).
+        let orphans: Vec<u32> = self
+            .beetlemunchers
+            .iter()
+            .filter(|f| f.dead)
+            .filter_map(|f| f.missile)
+            .collect();
         self.beetlemunchers.retain(|f| !f.dead);
+        for id in orphans {
+            self.release_missile(Some(id));
+        }
         for s in stage_ups {
             self.on_stage_up(s);
         }
@@ -4375,9 +4492,7 @@ impl Board {
         self.carnivores.retain(|f| !f.dead);
         self.ultravores.retain(|f| !f.dead);
         for id in orphans {
-            if let Some(m) = self.missiles.iter().position(|m| m.kind == 0 && m.id == id) {
-                self.explode_missile(m);
-            }
+            self.release_missile(Some(id));
         }
         for _ in 0..carnivore_died {
             self.carnivore_died();

@@ -37,6 +37,10 @@ pub struct Starcatcher {
     pub widget_y: i32,
     /// The shadow's floor y (cosmetic).
     pub shadow_y: i32,
+    /// `+0x98`: the kind-0/1 missile on it (alien-kind5.md#61).
+    pub missile: Option<u32>,
+    /// `+0x90`: the crosshair counter (0..19) while a missile is on it.
+    pub crosshair: i32,
 }
 
 /// What a Starcatcher's update asks the board to do.
@@ -85,6 +89,8 @@ impl Starcatcher {
             widget_x: x,
             widget_y: 65,
             shadow_y: 410,
+            missile: None,
+            crosshair: 0,
         }
     }
 
@@ -193,6 +199,10 @@ impl Starcatcher {
                 (self.anim + 39) % 40
             };
             self.cel = self.anim / 4;
+        }
+        // The animation ends on the crosshair step (`0x004d7020`).
+        if self.missile.is_some() {
+            self.crosshair = (self.crosshair + 1) % 20;
         }
         self.x += self.vx / self.divisor;
         self.y += self.vy / self.divisor;

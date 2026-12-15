@@ -879,6 +879,8 @@ pub fn starcatcher_from_raw(b: &[u8]) -> insaniquarium_sim::starcatcher::Starcat
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
         shadow_y: 410,
+        missile: (rd_i32(b, 0x98) != 0).then_some(0),
+        crosshair: rd_i32(b, 0x90),
     }
 }
 
