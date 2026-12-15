@@ -61,14 +61,52 @@ The smallest real game, provably 1:1.
 
 Mostly content now; the hard problems are solved.
 
-- [ ] All fish types: Carnivore, Ultravore, Starcatcher, Guppycruncher, Beetlemuncher, Breeder. *(Status 2026-10-28: Carnivore (tank 1) and Starcatcher (tank 2) traced. Ultravore and Breeder specs static from Ghidra analysis, `objects/ultravore.md`, `objects/breeder.md`.)*
-- [ ] All aliens + Cyrax boss; shots/missiles; boss-specific mechanics. *(Status 2026-11-17: kinds 1–3 (tank 1), Gus (kind 4) and the Destructor (kind 5) with its missiles traced; Stanley's shoot-down traced. Tank 2 levels 2-1..2-5 replayed. Tank 4 planning complete: `docs/re/sim/tank4-plan.md` covers levels 4-1–4-5 + boss (5-1), with Bilaterus (kind 8), pair kinds 10/11, re-roll formulas, and the economy chain all specced at static/confirmed confidence; ready for replay work.)*
-- [ ] All 24 pets and their unlock flow. *(Status 2026-10-27: All 24 pets built and replayed exactly against the original (`docs/re/INDEX.md`): the 20 Adventure pets incl. Presto, and the bonus pets Brinkley, Nostradamus, Stanley and Walter. The bonus pets' unlock (bought with shells on the Bonus screen) is specced, `screens/bonus-screen.md`, not built.)*
-- [ ] Store, upgrades, egg pieces, per-level config for tanks 1–4. *(Tank 4 shop layout, egg prices, wave kinds, stage-up reveals, and re-roll formulas documented in `sim/tank4-plan.md` and `sim/shop-bar.md`.)*
-- [ ] Screens: title, menu, story/interlude, hatch, bonus, game over, help, options. *(Status 2026-10-29, v0.1.0: main menu (Adventure / Quit), the tank's Options dialog with Leave Game?, Game Paused on focus loss, GAME OVER → menu; built from `screens/game-selector.md`, `screens/options-dialog.md`, `framework/dialog.md`. Hatch and pet screens done earlier. Title, Instructions, help, bonus, story: not yet.)*
-- [ ] Profiles and save data — format compatible with the original if feasible. *(Status 2026-12-11: our own text save format plus an importer for the original's `userdata/*.dat` (`assets/save-format.md`); the app saves at the original's save points (confirmed). NEW USER, WHO ARE YOU? and the welcome bubble are frame-checked (`profile_dialogs_match_original`). WHO ARE YOU?'s Rename (RENAME USER) and Delete ("Are You Sure?") are built from Ghidra (`screens/game-selector.md#profiles`, static, not recorded). Still open: the list doesn't scroll; board saves (Continue Game?) aren't written.)*
+Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title screen through 1-1 … 5-1 and the ending, with saved progress. Replays: `crates/harness/tests/tank1_1.rs` (every level except 4-3, all pets, the boss) and `tank4_1.rs`; drawing: `crates/insaniquarium-app/tests/frames.rs` (38 frame sets) and `screens.rs`. Per-claim confidence is in each spec; `docs/re/INDEX.md` sums it up. "Traced" below means a named test compares it with a recording of the original; "static" means read from the code only, not observed.
 
-**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet.
+**Fish**
+- [x] Guppy, food, coins (`objects/fish-guppy.md`, `food.md`, `coin.md`): traced. A guppy eating level-2 food is static.
+- [x] Carnivore (`carnivore.md`): traced, eating included (`tank_1_3_carnivore_eats`).
+- [x] Starcatcher (`starcatcher.md`): traced (`tank_2_2_starcatcher`, `tank_2_3_nopets`). Virtual Tank and the 2-2 death messages static.
+- [x] Guppycruncher and Larva (`guppycruncher.md`, `larva.md`): update, chase, bite, eat, death, Larva drop and click traced (`tank_3_larva_click`, `tank_3_shrapnel_grubbers`, `tank_3_angie_revivals`, `tank_3_grubber_missiles`).
+- [x] Beetlemuncher (`beetlemuncher.md`): chase, find-prey, bite, eat, coin, starvation traced with no RNG resync (`tank_3_gekko_larva`).
+- [x] Ultravore (`ultravore.md`): spawn, bite boxes, prey chase, pets on it traced (`tank_4_2_ultravore`, `tank_4_pets`, `tank_4_shrapnel_breeder`, `tank_4_walter_ultra`, `tank_4_gumbo_lure`). Some sections static; eat, turn and fade drawing static.
+- [ ] Breeder (`breeder.md`): purchase, swim, eat, stage advance traced (`tank4_1_clean_header`, `tank_4_pairs`). **Open:** its guppy spawn (`0x004f4030` → `0x00546ef0`) diverges at tick 15129 of `tank4-1_full_02` (the new guppy's `growth_needed` and a sound), so `fish` and `sounds` stay masked there; `tank4_1_matches_original` passes only with per-tick app-stream resync.
+
+**Aliens, missiles, boss**
+- [x] Kinds 1–3 (`alien-sylvester.md`), Gus (kind 4), Destructor (kind 5) and its missiles, kinds 6 and 7: traced (tank 1–3 replays, `gus_*`, `destructor_missiles`, `tank_3_3`, `tank_3_4`, `kind7_panic_dive`). Stanley's shoot-down traced.
+- [x] Missile targets: guppies, Breeders (`tank_4_pairs`), Guppycrunchers (`tank_3_grubber_missiles`). **Static:** Ultravore, Starcatcher and Beetlemuncher targets, and the redirected kind-1 hit on them.
+- [x] Bilaterus (kind 8, `alien-kind8.md`): spawn, chase, follow, flips, clicks, deaths, debris and wave restart traced (`tank_4_bilaterus`, `tank_4_gumbo_lure`). **Static:** wander, pet and Stanley damage on it, the warp stretch at counters 1–6.
+- [x] Pair waves 10 and 11 (`alien-pairs.md`): traced on 4-4 (`tank_4_pairs`). **Static:** pair 12 (Challenge only) and the 4-3 and 4-5 re-rolls.
+- [x] Cyrax, the 5-1 boss (`boss.md`): setup, summons 4–9, minis, pets eaten, missiles on pets, death, egg, loss, completion traced (`tank_5_1_boss`, `tank_5_1_boss_loss`, `tank_5_1_completion`); boss, minis, health bar and hit flash frame-checked. **Static:** step 5 (`+0x59` path), the draw order, the Presto unlock and the +5000 shells themselves (only their result is seen).
+- Still not observed: a kind-4 wave on 2-5; the re-roll's 4↔5 swap and its pair branch.
+
+**Pets**
+- [x] All 24 pets built and traced (`zoo_*`, the per-pet tests; tank-3/4 interactions in `tank_3_*` and `tank_4_pets`, `tank_4_gumbo_lure`, `tank_4_shrapnel_breeder`, `tank_4_walter_ultra`). **Static:** Shrapnel's bombs on Beetlemunchers and Starcatchers; the drawing of Presto, Brinkley, Stanley and Walter. **Not in the sim:** Angie reviving Beetlemunchers and Starcatchers.
+- [x] Unlock flow: hatch screen and pet award (`hatch-screen.md`, traced after 1-1 and 4-5 and on 5-1), pet screen (traced), bonus screen selling pets 20–23 (`bonus_screen`, layout and overlay static).
+
+**Store and levels**
+- [x] Tanks 1–3: every level replayed (1-1 … 3-5). Shop traced on 1-1/1-2, 2-1 and the 2-3 slots; other layouts static (`sim/shop-bar.md`).
+- [ ] Tank 4 and 5-1: 4-1, 4-2, 4-4, 4-5 and 5-1 replayed, but the tank-4 replays need per-tick app-stream resync. **4-3 has never been recorded** (its wave kinds and re-roll are static). Level-to-level transitions: 1-1 → 1-2 → 1-3 confirmed, 5-1 → 5-2 traced, the rest static (`hatch-screen.md`).
+- [ ] **Bonus rounds** (level 6 of tanks 1–3, `Board::Update` `0x00547b6e`) are not built: the app skips straight to the bonus screen (`Game::next_level`).
+
+**Screens**
+- [x] Title/loading (`title-screen.md`): built; logic static, layout confirmed by screenshot.
+- [x] Main menu (`game-selector.md`): Adventure, Help and Quit work; the other buttons are drawn and inactive. **Open:** no trophy, no mermaid blink/tail, no hint cross-fade, no tank line under the Adventure label; not frame-checked.
+- [x] Instructions and Help pages 1–8 (`help-screen.md`): matched to the original (`help_pages_match_original`). **Open:** the wave line `0x500d40`, the BubbleMgr.
+- [x] Hatch and pet screens: traced and frame-checked. 4-5 boss reveal (settled) frame-checked; the boss rising out of the egg is static.
+- [x] Bonus screen: traced (`bonus_screen`); layout and overlay static.
+- [x] Ending (`story-screens.md`): layout traced (`ending_matches_original`); cast and credits static. Presto's 5000-shell line after 5-1: layout is a guess.
+- [ ] Story pages: built but unreachable (the original opens them from Challenge, M5).
+- [x] In-tank dialogs: Options with Leave Game?, Game Paused, GAME OVER, the all-pets-died loss (`options-dialog.md`, `framework/dialog.md`). **Open:** the Options sliders and checkboxes are inactive (no settings stored).
+
+**Profiles and saves** (`assets/save-format.md`)
+- [x] Our own text save format, plus an importer for the original's `userdata/*.dat`. The app saves at the original's save points (confirmed by watching the files).
+- [x] NEW USER, WHO ARE YOU? and the welcome bubble frame-checked (`profile_dialogs_match_original`).
+- [ ] Rename (RENAME USER) and Delete ("Are You Sure?"): built from Ghidra, static, not recorded.
+- [ ] The WHO ARE YOU? list doesn't scroll (8 rows at most); the edit box's caret doesn't blink.
+- [ ] Board saves (`adv1.dat`, Continue Game?) aren't written or read.
+
+**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds, 4-3, the Breeder's guppy spawn and the app-stream resync on tank 4 are the gaps.
 
 ## M5 — Other modes
 
@@ -101,7 +139,7 @@ Turn the faithful engine into a foundation for other games. Modding works in lay
 
 ## M8 — Release
 
-- [ ] Packaging for Windows, Linux, and macOS; first-run setup that points the engine at a user install. *(Status 2026-10-29: data folder from `--data` / `INSANIQUARIUM_DATA` / config file `<config>/openinsaniquarium/data-path.txt` / usual Steam paths (remembered); a message (box on Windows) when not found. Release pipeline: next.)*
+- [ ] Packaging for Windows, Linux, and macOS; first-run setup that points the engine at a user install. *(Status 2026-10-29: data folder from `--data` / `INSANIQUARIUM_DATA` / config file `<config>/openinsaniquarium/data-path.txt` / usual Steam paths (remembered); a message (box on Windows) when not found. Release pipeline: `.github/workflows/release.yml`; v0.1.0 (Linux and Windows, x86-64) released 2026-10-29, see `CHANGELOG.md`. macOS not yet.)*
 - [x] Decide the license: MIT OR Apache-2.0, like Bevy.
 - [ ] User docs, contributor docs, a public spec index.
 
@@ -109,8 +147,11 @@ Turn the faithful engine into a foundation for other games. Modding works in lay
 
 ## Open questions
 
-- Tick rate and RNG algorithm (M0).
-- Is the demo recording functional? If not, how much CE instrumentation will capture need?
-- Does the screensaver build's sim differ from `Insaniquarium.exe`, or is it the same code?
-- Save-file compatibility: worth it, or import-only?
+Settled:
+- Tick rate and RNG algorithm: 28 ms ticks (~35.7 Hz) with a 200 ms catch-up cap (`framework/timing.md`, confirmed); MT19937 with an app stream, a global stream and a store stream (`framework/rng.md`, traced).
+- Demo recording: `-record` works and is parsed, but the original's `-play` is broken in this build (`framework/demo-recording.md`). Capture is CE polling (`tools/ce_capture.lua`, `tools/record.sh`, `dynamic-analysis.md`).
+- Save files: import-only. We write our own text format and import the original's `userdata/*.dat` on first start (`assets/save-format.md`).
+
+Open:
+- Does the screensaver build's sim differ from `Insaniquarium.exe`? `WinFish_Scr.exe` has the same section layout and `.text` size but ~179 KB of different bytes (`framework/drm-wrapper.md`); not analysed yet (M6).
 - Scripting for mods: maybe never needed (see M7). Lua if so.
