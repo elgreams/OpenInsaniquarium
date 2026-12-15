@@ -76,7 +76,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 - [x] Kinds 1–3 (`alien-sylvester.md`), Gus (kind 4), Destructor (kind 5) and its missiles, kinds 6 and 7: traced (tank 1–3 replays, `gus_*`, `destructor_missiles`, `tank_3_3`, `tank_3_4`, `kind7_panic_dive`). Stanley's shoot-down traced.
 - [x] Missile targets: guppies, Breeders (`tank_4_pairs`), Guppycrunchers (`tank_3_grubber_missiles`). **Static:** Ultravore, Starcatcher and Beetlemuncher targets, and the redirected kind-1 hit on them.
 - [x] Bilaterus (kind 8, `alien-kind8.md`): spawn, chase, follow, flips, clicks, deaths, debris and wave restart traced (`tank_4_bilaterus`, `tank_4_gumbo_lure`). **Static:** wander, pet and Stanley damage on it, the warp stretch at counters 1–6.
-- [x] Pair waves 10 and 11 (`alien-pairs.md`): traced on 4-4 (`tank_4_pairs`). **Static:** pair 12 (Challenge only) and the 4-3 and 4-5 re-rolls.
+- [x] Pair waves 10 and 11 (`alien-pairs.md`): traced on 4-4 (`tank_4_pairs`); the 4-3 re-roll traced (`tank_4_3`). **Static:** pair 12 (Challenge only) and the 4-5 re-roll.
 - [x] Cyrax, the 5-1 boss (`boss.md`): setup, summons 4–9, minis, pets eaten, missiles on pets, death, egg, loss, completion traced (`tank_5_1_boss`, `tank_5_1_boss_loss`, `tank_5_1_completion`); boss, minis, health bar and hit flash frame-checked. **Static:** step 5 (`+0x59` path), the draw order, the Presto unlock and the +5000 shells themselves (only their result is seen).
 - Still not observed: a kind-4 wave on 2-5; the re-roll's 4↔5 swap and its pair branch.
 
@@ -86,7 +86,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 
 **Store and levels**
 - [x] Tanks 1–3: every level replayed (1-1 … 3-5). Shop traced on 1-1/1-2, 2-1 and the 2-3 slots; other layouts static (`sim/shop-bar.md`).
-- [ ] Tank 4 and 5-1: 4-1, 4-2, 4-4, 4-5 and 5-1 replayed, but the tank-4 replays other than 4-1 (`tank4_1.rs`) still need per-tick app-stream resync. **4-3 has never been recorded** (its wave kinds and re-roll are static). Level-to-level transitions: 1-1 → 1-2 → 1-3 confirmed, 5-1 → 5-2 traced, the rest static (`hatch-screen.md`).
+- [ ] Tank 4 and 5-1: every level replayed. 4-1 (`tank4_1.rs`) and 4-3 (`tank_4_3`, recorded 2026-12-15: Gus → pair 10 → Gus) run with no app-stream resync; the 4-2, 4-4 and 4-5 replays still use it. Level-to-level transitions: 1-1 → 1-2 → 1-3 confirmed, 5-1 → 5-2 traced, the rest static (`hatch-screen.md`).
 - [ ] **Bonus rounds** (level 6 of tanks 1–3, `Board::Update` `0x00547b6e`) are not built: the app skips straight to the bonus screen (`Game::next_level`).
 
 **Screens**
@@ -106,7 +106,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 - [ ] The WHO ARE YOU? list doesn't scroll (8 rows at most); the edit box's caret doesn't blink.
 - [ ] Board saves (`adv1.dat`, Continue Game?) aren't written or read.
 
-**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds, 4-3, and the app-stream resync on the tank-4 replays after 4-1 are the gaps.
+**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds, and the app-stream resync on the 4-2, 4-4 and 4-5 replays, are the gaps.
 
 ## M5 — Other modes
 

@@ -75,7 +75,7 @@ Inferred from the Grubber's field layout (both are direct `GameObject` subclasse
 | `+0x1a8` | int | **growth_needed** | ctor Draw #4: `(r & 1) + 4` (4–5); on the advance to stage 1 redrawn `r % 5 + 5` (5–9); kept on the advance to stage 2 (see [Eating and growth](#eating-and-growth)). `traced` (`tank4_1_clean_header`) |
 | `+0x1ac` | int | **pulse_timer** | set to 10 on stage advance (Ghidra), decrements 1/tick; the capture shows 9 after the same tick's decrement, which is what the sim stores. `confirmed` |
 | `+0x1b0` | int | **swim mode** | ctor Draw #5: `r % 10` (0–9); rerolled every 21 ticks. `confirmed` |
-| `+0x1b4` | int | **mode_timer** | increments 1/tick. `confirmed` |
+| `+0x1b4` | int | **mode_timer** | increments 1/tick. `confirmed`. `Breeder::Init` sets it to 40 (`0x4dcd7e`), so a new Breeder's patrol mode steps on its first update: `traced` (`tank_4_3`, a Breeder bought at replay tick 2188) |
 | `+0x1b8` | int | **reroll_timer** | 21-tick cycle. `confirmed` |
 | `+0x1d0` | int | **spawn counter** | guppy spawn counter (`0x004f4030`); set to 900 on the advance to stage 1 (`0x4e4787`), before that tick's increment (so 901 at the end of the tick). `traced` (`tank4_1_clean_header`, `tank4_1_guppy_spawn`) |
 | `+0x1d4` | int | **spawn interval** | ctor Draw #6: `r % 400 + 1000` (1000–1399); redrawn `r % 200 + 500` (500–699) on the advance to stage 2. `traced` (`tank4_1_clean_header`: five spawns in tank4-1_full_02, at board clocks 1021, 2079, 3137, 4195, 4844) |

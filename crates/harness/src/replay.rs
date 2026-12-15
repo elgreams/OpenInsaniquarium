@@ -2864,12 +2864,13 @@ fn artifact_plan(
         return ArtifactPlan::default();
     };
     let target = t.snapshots.iter().find(|s| s.tick == target_tick);
-    let fits = |b: &Board| {
+    let fits = |b: &Board, carried: &[i64]| {
         let snap = snapshot(b);
         target.is_none_or(|e| {
             // The pets too: their swim re-rolls draw after a click's
-            // sparks, so on 5-1 (no fish) they tell the plans apart.
-            ["fish", "foods", "shots", "fish_pets", "pets"]
+            // sparks, so on 5-1 (no fish) they tell the plans apart. So do
+            // the Breeders' rerolls (`tank_4_3`, tick 6746).
+            ["fish", "foods", "shots", "fish_pets", "pets", "breeders"]
                 .iter()
                 .all(|k| match (e.state.get(*k), snap.state.get(*k)) {
                     (Some(x), Some(y)) => x == y,
@@ -2878,30 +2879,49 @@ fn artifact_plan(
                 // The ambient bubbles' roll comes after the sparks: two
                 // plans can land on the same position, one through a burst
                 // (`0x110`). The sounds tell them apart (less the shot
-                // sounds the capture masks).
+                // sounds the capture masks). A dirty tick's sounds are
+                // carried into the next, as `Inferred::clean` does.
                 && {
-                    let ids = |v: Option<&Value>| -> Vec<i64> {
-                        v.and_then(Value::as_array)
+                    let ids = |v: Option<&Value>, extra: &[i64]| -> Vec<i64> {
+                        let mut v: Vec<i64> = v
+                            .and_then(Value::as_array)
                             .into_iter()
                             .flatten()
                             .filter_map(Value::as_i64)
+                            .chain(extra.iter().copied())
                             .filter(|x| !matches!(x, 0x145 | 0x132))
-                            .collect()
+                            .collect();
+                        v.sort();
+                        v.dedup();
+                        v
                     };
                     !e.state.contains_key("sounds")
-                        || ids(e.state.get("sounds")) == ids(snap.state.get("sounds"))
+                        || ids(e.state.get("sounds"), &[])
+                            == ids(snap.state.get("sounds"), carried)
                 }
         })
+    };
+    let sound_ids = |b: &Board| -> Vec<i64> {
+        snapshot(b)
+            .state
+            .get("sounds")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+            .collect()
     };
     let run = |plan: &ArtifactPlan| {
         let mut b = board.clone();
         b.artifacts = plan.clone();
         b.step(inputs);
+        let mut carried = Vec::new();
         if let Some(next) = then {
+            carried = sound_ids(&b);
             b.artifacts = ArtifactPlan::default();
             b.step(next);
         }
-        b
+        (b, carried)
     };
     // How many effect shots this tick makes (without artifacts).
     let n = {
@@ -2927,9 +2947,9 @@ fn artifact_plan(
             delay_draws: (0..n).map(|i| m & (1 << i) != 0).collect(),
             ..ArtifactPlan::default()
         };
-        let b = run(&plan);
+        let (b, carried) = run(&plan);
         if b.rng.state().1 == want {
-            if fits(&b) {
+            if fits(&b, &carried) {
                 return plan;
             }
             first.get_or_insert(plan);

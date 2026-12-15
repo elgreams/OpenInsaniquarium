@@ -145,7 +145,15 @@ Sim fixes from the recording:
 - The breeder swim re-roll runs inside the breeder's Update, not in a later pass.
 - 4-4 now has the FOURTEEN / JUST KIDDING joke.
 
-Not covered: 4-3 itself (its re-roll `(r & 1) ? 4 : 10` is `static`) and pair 12 (Challenge only).
+Not covered: pair 12 (Challenge only).
+
+**4-3 recorded 2026-12-15:** `tank4-3_full_01` (Stinky, Itchy, Zorf; MONEY 20000, CD 1500; autoplay `--breeders 4 --feed-first --no-egg`). The setup's Gus wave spawned at board clock 1768 and re-rolled to pair 10; pair 10 (kind 7 + Balrog) spawned at 5104 and re-rolled back to 4. **Test:** `tank_4_3` passes with no app-stream resync and nothing masked beyond the usual dirty ticks and debris-tick resyncs: aliens, breeders, fish, money and sounds are compared on every tick. So the 4-3 re-roll `(r & 1) ? 4 : 10` is `traced` (one outcome of each branch).
+
+Sim fixes from the recording:
+- `Breeder::Init` sets the mode timer `+0x1b4` to 40 (`0x4dcd7e`), so a new Breeder's patrol mode steps on its first update (breeder.md).
+- Itchy's stab skips a kind-7 alien that is invulnerable (`+0x204`), which it can become earlier in the same tick (`0x004fe740`, pet-itchy.md).
+- An alien's ate hook (`0x004d45a0`: chomp, gore, victim removal) runs inside the chase, before the kind-7 state toggle's `rand(100)` (alien-sylvester.md §4).
+- Replay only: `artifact_plan` searches both ticks' delay plans for a late click whose next tick has its own gore sparks, and its fit check compares the Breeders and carries the dirty tick's sounds.
 
 ### 6. 4-5 (re-roll, all wave kinds possible)
 

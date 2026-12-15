@@ -81,7 +81,7 @@ For each Bilaterus (`+0xf4`, not on tank 1), then each alien in **list order**: 
 
 There is no cooldown, no knockback and no death check here: the alien dies in its own update on the next tick, when it sees health ≤ 0 (`alien-sylvester.md` §3 step 10). With 130 HP, a kind-3 alien that Itchy keeps overlapping dies in 130 ticks (3.6 s) without help. When his stab finishes an alien, it dies in its own update the next tick, and the corpse updates in that same tick (`board.md`: objects created during the object pass update in it).
 
-`traced` for the 1.0 damage and the kill (`tank_1_4_from_start`: 52 stabs, one kill by a stab at tick 980954). The `PUNCH` throttle is `traced` by the sample table. Kinds 4/5 (0.25) are `static`.
+`traced` for the 1.0 damage and the kill (`tank_1_4_from_start`: 52 stabs, one kill by a stab at tick 980954). The `PUNCH` throttle is `traced` by the sample table. Kinds 4/5 (0.25) are `static`. The `+0x204` skip is `traced` (`tank_4_3`, board clock 5309): a kind-7 alien that submerged earlier in the same tick is not stabbed (the sim used to stab it, giving hp 129 vs 130).
 
 ## Animation (`0x004dfc50`), id 2
 

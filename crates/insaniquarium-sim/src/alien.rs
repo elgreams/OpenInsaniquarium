@@ -258,9 +258,28 @@ impl Alien {
         rng: &mut MtRand,
         out: &mut AlienOut,
     ) {
-        let Some(lunge) = self.warp_step() else {
-            return;
-        };
+        if let Some(lunge) = self.chase(guppies, hidden, prefer, foods, rng, out) {
+            self.finish_update(lunge, gate, rng, out);
+        }
+    }
+
+    /// The first half of [`Self::update_with_food`]: the warp step, then
+    /// the chase or wander and the eat test. `None` while frozen in the
+    /// warp, else the lunge for [`Self::finish_update`]. The original's
+    /// eat hook (`0x004d45a0`: chomp, gore, victim removal) runs here,
+    /// before the kind-7 state toggle's draw (`tank_4_3`, clock 5309), so
+    /// a caller that handles `out.ate` must do it before `finish_update`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn chase(
+        &mut self,
+        guppies: &[&Fish],
+        hidden: &[bool],
+        prefer: Option<usize>,
+        foods: &[FoodView],
+        rng: &mut MtRand,
+        out: &mut AlienOut,
+    ) -> Option<f64> {
+        let lunge = self.warp_step()?;
         // Chase the nearest guppy, else wander.
         // TODO(spec): candidates come from the master set in object-address
         // order; we use list order (ties are rare: equal squared distance).
@@ -289,7 +308,7 @@ impl Alien {
                 None => self.wander(rng),
             }
         }
-        self.finish_update(lunge, gate, rng, out);
+        Some(lunge)
     }
 
     /// The warp-in step of `Alien::Update`: `None` while the alien is

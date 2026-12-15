@@ -159,7 +159,7 @@ Initial countdown `+0x2c0` is not overridden for tank 4: stays at the InitLevel 
 |---|---|---|---|
 | 4-1 | none | 3 (Balrog) | – |
 | 4-2 | none | 8 (Bilaterus) | – |
-| 4-3 | `(r & 1) ? 4 : 10` | 4 (Gus, 50 %) or **pair kind 10** (kind 7 + Balrog, 50 %) | 1 app |
+| 4-3 | `(r & 1) ? 4 : 10` | 4 (Gus, 50 %) or **pair kind 10** (kind 7 + Balrog, 50 %) — `traced` (`tank_4_3`: first wave Gus, re-rolled to 10, then back to 4) | 1 app |
 | 4-4 | `(r & 1) ? 8 : 11` | 8 (Bilaterus, 50 %) or **pair kind 11** (kind 5 + kind 6, 50 %) | 1 app |
 | 4-5 | `r % 5` | **pair kind 10** (40 %), **pair kind 11** (40 %), kind 8 (Bilaterus, 20 %) | 1 app |
 

@@ -1,6 +1,6 @@
 # Pair-kind aliens (wave kinds 9–12)
 
-Status: per section below. Pair kinds 10 and 11 are `traced` by `tank_4_pairs` (capture `tank4-4_pairs_01`: 4-4 with the wave kind pushed to 11, then to 10; both pairs fought to the end with aliens, missiles, waves and the message line compared every tick). Pair 12 (Challenge only) and the 4-3/4-5 re-rolls are `static`.
+Status: per section below. Pair kinds 10 and 11 are `traced` by `tank_4_pairs` (capture `tank4-4_pairs_01`: 4-4 with the wave kind pushed to 11, then to 10; both pairs fought to the end with aliens, missiles, waves and the message line compared every tick). The 4-3 re-roll is `traced` by `tank_4_3` (capture `tank4-3_full_01`). Pair 12 (Challenge only) and the 4-5 re-roll are `static`.
 
 Notation: same as `alien-sylvester.md`. Addresses are inner-PE VAs.
 
@@ -16,7 +16,7 @@ A "pair kind" is a wave kind that spawns two aliens in a single wave. `AddAlien(
 | Pair kind | Component A (pos A) | Component B (pos B) | First Adventure appearance | PUSH addresses |
 |---|---|---|---|---|
 | 9 | 1 (Sylvester) | 3 (Balrog) | 1-5 (`traced`) | `0x545673`/`0x54568b` |
-| 10 | 7 (kind 7) | 3 (Balrog) | 4-3 (`traced` on 4-4) | `0x5456a7`/`0x5456bf` |
+| 10 | 7 (kind 7) | 3 (Balrog) | 4-3 (`traced`: `tank_4_3`, and on 4-4) | `0x5456a7`/`0x5456bf` |
 | 11 | 5 (Destructor) | 6 (kind 6) | 4-4 (`traced`) | `0x5456db`/`0x5456f3` |
 | 12 | 3 (Balrog) | 8 (Bilaterus) | mode 4 only | `0x54570f`/`0x545727` |
 
@@ -114,7 +114,7 @@ Each component alien plays its own roar during its recursive `AddAlien` call. Th
 
 ## 5. Re-roll formulas for tank 4
 
-4-4 `traced` (`tank_4_pairs`: both pair spawns re-rolled to 11, and the wave kind is compared); 4-3 and 4-5 `static` (from assembly at `0x548d35`–`0x548dea` in `Board::Update`; verified against the x86 encoding, matches `shop-bar.md`).
+4-4 `traced` (`tank_4_pairs`: both pair spawns re-rolled to 11, and the wave kind is compared); 4-3 `traced` (`tank_4_3`, capture `tank4-3_full_01`: the Gus wave at board clock 1768 re-rolls to 10, the pair-10 wave at 5104 re-rolls to 4, and the replay compares every modelled field with no app-stream resync); 4-5 `static` (from assembly at `0x548d35`–`0x548dea` in `Board::Update`; verified against the x86 encoding, matches `shop-bar.md`).
 
 After each wave spawns, `Board::Update` re-rolls the kind for the next wave. 4-1 and 4-2 keep their kind. Tank 4 levels 3–5:
 

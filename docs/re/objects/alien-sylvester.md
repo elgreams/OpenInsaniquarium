@@ -207,6 +207,8 @@ Then, **only if eat delay `+0x1a0` < 1** (for a fresh Sylvester that is about ti
 
 `traced` for kind 1 (`full_tank_1_2_replays`, including fish eaten).
 
+The hook's draws all come inside step 3, so they come before anything later in the update that draws: a kind-7 alien that eats and toggles its state in the same tick makes the chomp and gore draws first, then the toggle's `rand(100)` (alien-kind7.md). `traced` (`tank_4_3`, board clock 5309: the capture's state timer 59 is the tick's last draw `% 100`).
+
 ### 3.3 Wander (`0x004f03d0` returned false)
 
 1. Wander mode `+0x1d0`:

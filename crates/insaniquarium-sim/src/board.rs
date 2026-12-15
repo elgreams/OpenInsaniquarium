@@ -2263,6 +2263,18 @@ impl Board {
                     level: f.level,
                 })
                 .collect();
+            let lunge =
+                self.aliens[i].chase(&prey, &prey_mask, prefer, &foods, &mut self.rng, &mut out);
+            drop(prey);
+            if let Some(g) = out.ate.take() {
+                // The ate hook (`0x004d45a0`) runs inside the chase, before
+                // the kind-7 state toggle's draw (`tank_4_3`, clock 5309).
+                self.alien_ate(g, &stand_ins);
+            }
+            let Some(lunge) = lunge else {
+                i += 1;
+                continue;
+            };
             // Kinds 5 and 6 fire while the tank has fish or a boss is in;
             // kind 6's pre-fire check is a PickTarget (alien-kind6.md#32).
             let gate = crate::alien::FireGate {
@@ -2274,15 +2286,7 @@ impl Board {
                     )
                     .is_some(),
             };
-            self.aliens[i].update_with_food(
-                &prey,
-                &prey_mask,
-                prefer,
-                &foods,
-                gate,
-                &mut self.rng,
-                &mut out,
-            );
+            self.aliens[i].finish_update(lunge, gate, &mut self.rng, &mut out);
             // Kind 7 inv→normal: clear the "Stop shooting!" message
             // and play the transition roar.  The original's PlaySample
             // fires inside Alien::Update, so the sound lands on the
@@ -2324,51 +2328,6 @@ impl Board {
                 }
                 self.foods.remove(fi);
             }
-            if let Some(g) = out.ate {
-                let ng = self.guppies.len();
-                let nc = self.carnivores.len();
-                let nb = self.beetlemunchers.len();
-                let ns = self.starcatchers.len();
-                // The victim's missile, released by its removal after the
-                // alien's eat hook (`Fish` slot 75 → 87, alien-kind5.md#63).
-                let mut missile = None;
-                let victim = if g < ng {
-                    let f = self.guppies.remove(g);
-                    missile = f.missile;
-                    f
-                } else if g < ng + nc {
-                    let c = self.carnivores.remove(g - ng);
-                    self.carnivore_died();
-                    missile = c.missile;
-                    c
-                } else if g < ng + nc + nb {
-                    let f = self.beetlemunchers.remove(g - ng - nc);
-                    missile = f.missile;
-                    f
-                } else if g < ng + nc + nb + ns {
-                    // A Starcatcher eaten (slot 75 → remove(true): no
-                    // corpse; messages only if it was starving).
-                    let si = g - ng - nc - nb;
-                    let s = self.starcatchers.remove(si);
-                    if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
-                        self.starcatcher_died_messages();
-                    }
-                    missile = s.missile;
-                    stand_ins[si].clone()
-                } else if g < ng + nc + nb + ns + self.breeders.len() {
-                    // A Breeder eaten.
-                    let bi = g - ng - nc - nb - ns;
-                    missile = self.breeders.remove(bi).missile;
-                    stand_ins[ns + bi].clone()
-                } else {
-                    // A pet eaten while the boss is in (boss.md#8).
-                    let pi = g - ng - nc - nb - ns - self.breeders.len();
-                    self.remove_pet_prey(pi);
-                    stand_ins[ns + self.breeders.len() + pi].clone()
-                };
-                self.chomp_and_gore(victim.widget_x, victim.widget_y);
-                self.release_missile(missile);
-            }
             if out.died {
                 // A corpse made during the object pass joins the end of the
                 // update list and updates this tick (`tank1-4_full_01`: life
@@ -2379,6 +2338,57 @@ impl Board {
                 continue;
             }
             i += 1;
+        }
+    }
+
+    /// An alien's ate hook (`0x004d45a0`): the victim (an index into the
+    /// alien pass's prey list) is removed, then chomp and gore at it, then
+    /// its missile is released.
+    fn alien_ate(&mut self, g: usize, stand_ins: &[Fish]) {
+        {
+            let ng = self.guppies.len();
+            let nc = self.carnivores.len();
+            let nb = self.beetlemunchers.len();
+            let ns = self.starcatchers.len();
+            // The victim's missile, released by its removal after the
+            // alien's eat hook (`Fish` slot 75 → 87, alien-kind5.md#63).
+            let mut missile = None;
+            let victim = if g < ng {
+                let f = self.guppies.remove(g);
+                missile = f.missile;
+                f
+            } else if g < ng + nc {
+                let c = self.carnivores.remove(g - ng);
+                self.carnivore_died();
+                missile = c.missile;
+                c
+            } else if g < ng + nc + nb {
+                let f = self.beetlemunchers.remove(g - ng - nc);
+                missile = f.missile;
+                f
+            } else if g < ng + nc + nb + ns {
+                // A Starcatcher eaten (slot 75 → remove(true): no
+                // corpse; messages only if it was starving).
+                let si = g - ng - nc - nb;
+                let s = self.starcatchers.remove(si);
+                if s.hunger <= 0 && (self.tank, self.level) == (2, 2) {
+                    self.starcatcher_died_messages();
+                }
+                missile = s.missile;
+                stand_ins[si].clone()
+            } else if g < ng + nc + nb + ns + self.breeders.len() {
+                // A Breeder eaten.
+                let bi = g - ng - nc - nb - ns;
+                missile = self.breeders.remove(bi).missile;
+                stand_ins[ns + bi].clone()
+            } else {
+                // A pet eaten while the boss is in (boss.md#8).
+                let pi = g - ng - nc - nb - ns - self.breeders.len();
+                self.remove_pet_prey(pi);
+                stand_ins[ns + self.breeders.len() + pi].clone()
+            };
+            self.chomp_and_gore(victim.widget_x, victim.widget_y);
+            self.release_missile(missile);
         }
     }
 
