@@ -813,6 +813,7 @@ impl Board {
         f.coin_interval += 200;
         f.coin_timer = -20;
         f.clicks = 0;
+        f.glow = 0.0;
     }
 
     /// `Board::AddGuppyAt` (`0x00546ef0`): constructed in place, plus shadow.

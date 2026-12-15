@@ -127,7 +127,7 @@ Kind 0x11 is accepted like a coin: `collected = 1`, flight starts, and the sound
 
 `IMAGE_MISCITEMS` (`0x005e8bc4`, 3 cels) cel 0 at (0, 0); then, in additive draw mode, `IMAGE_SPARKS` (`0x005e8d04`, 5 cels) cel `+0x174` (0..4) at (10, −10): the lit fuse. (Kind 16, the rising note, uses `MISCITEMS` cel 1.) No expiry fade (the countdown is never set).
 
-`traced` (`zoo_c_seymour_shrapnel_gumbo`).
+The bomb's state is `traced` (`zoo_c_seymour_shrapnel_gumbo`); the drawing (bomb and fuse cel) is `traced` by frames (`tank21_ampshrap_01`, `tank_2_1_shrapnel_pulse_frames_match_original`, bombs falling in frames 5–17; the app didn't draw kind 0x11 before this set). Kind 16 is `static`.
 
 ## Animation (`0x004dfc50`), id 11
 
@@ -151,7 +151,7 @@ Facing follows vx (guppy rule). No RNG.
 
 Then, **while `+0x220 > +0x224 − 50`** (the last 49 ticks before a drop), the same cel again with colourised images, additive mode and colour (255, 255, 255, `trunc(|+0x258| · 255)`): a white pulse with a ~20-tick period. No alien rows. A type-0 shadow follows him.
 
-Rows 0 and 1 (turning): `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The pre-drop white pulse is `static`: on tank 5 his drop timer doesn't run, so the frames never show it.
+Rows 0 and 1 (turning): `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The pre-drop white pulse: `traced` (frame set `tank21_ampshrap_01`, `tank_2_1_shrapnel_pulse_frames_match_original`: counter in the last 49 ticks in frames 0–4 and 8–11, phases −1.0..0.8; dropping the pulse fails frames 1–3 and 8–10).
 
 ## Open questions
 

@@ -180,6 +180,8 @@ pub const SHEETS: &[&str] = &[
     // The ending (`story-screens.md#interlude-the-ending`).
     "IMAGE_HALO",
     "IMAGE_AMPCHARGE",
+    "IMAGE_MISCITEMS",
+    "IMAGE_SPARKS",
     "IMAGE_EGGBRINKLEY",
     "IMAGE_EGGNOSTRADAMUS",
     "IMAGE_EGGSTANLEY",
@@ -1340,7 +1342,7 @@ fn fish_pet_cel(f: &Fish, z: f32) -> Cel {
         FishKind::Nostradamus => ("IMAGE_NOSTRADAMUS", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Gumbo => ("IMAGE_GUMBO", f.cel, i32::from(f.turn_timer != 0)),
         // The generic two-row pets (pet-seymour/-shrapnel/-blip/-nimbus.md
-        // #drawing); Shrapnel's pre-drop pulse isn't drawn yet.
+        // #drawing); Shrapnel's pre-drop pulse is drawn by the caller.
         FishKind::Seymour => ("IMAGE_SEYMOUR", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Shrapnel => ("IMAGE_SHRAPNEL", f.cel, i32::from(f.turn_timer != 0)),
         FishKind::Blip => ("IMAGE_BLIP", f.cel, i32::from(f.turn_timer != 0)),
@@ -1349,8 +1351,8 @@ fn fish_pet_cel(f: &Fish, z: f32) -> Cel {
         FishKind::Gash if f.turn_timer != 0 => ("IMAGE_GASH", f.cel, 1),
         FishKind::Gash if f.eat_timer > 0 => ("IMAGE_GASH", f.cel, 2),
         FishKind::Gash => ("IMAGE_GASH", f.cel, 0),
-        // Amp: 160 × 60 cels (pet-amp.md#drawing); the charge glow isn't
-        // drawn yet.
+        // Amp: 160 × 60 cels (pet-amp.md#drawing); the charge glow is drawn
+        // by the caller.
         FishKind::Amp => ("IMAGE_AMP", f.cel, i32::from(f.turn_timer != 0)),
         _ => ("IMAGE_VERT", f.cel, i32::from(f.turn_timer != 0)),
     };
@@ -2607,6 +2609,43 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                 .alpha((f.glow.abs() * 255.0) as i32),
             );
         }
+        // Amp's charge glow (pet-amp.md#drawing): the same cel of
+        // IMAGE_AMPCHARGE, additive, coloured by the clicks, alpha
+        // min(255, 510·|phase|); also just after a zap with no alien or worm.
+        let calm = b.aliens.is_empty() && b.bilaterus.is_empty();
+        if f.kind == FishKind::Amp && (f.amp_charged() || (f.coin_timer < 0 && calm)) {
+            let tint = match (f.amp_charged(), f.clicks) {
+                (true, 1) => [255, 200, 100],
+                (true, 2..) => [255, 100, 100],
+                _ => [255, 255, 200],
+            };
+            let body = cels.last().unwrap().clone();
+            cels.push(
+                Cel {
+                    sheet: "IMAGE_AMPCHARGE",
+                    z: z + 0.0001,
+                    ..body
+                }
+                .additive()
+                .tint(tint)
+                .alpha((510.0 * f.glow.abs()).min(255.0) as i32),
+            );
+        }
+        // Shrapnel's pulse in the last 49 ticks before a drop
+        // (pet-shrapnel.md#drawing): the same cel again, additive white,
+        // alpha |phase|·255.
+        if f.kind == FishKind::Shrapnel && f.coin_timer > f.coin_interval - 50 {
+            let body = cels.last().unwrap().clone();
+            cels.push(
+                Cel {
+                    z: z + 0.0001,
+                    ..body
+                }
+                .additive()
+                .tint([255, 255, 255])
+                .alpha((f.glow.abs() * 255.0) as i32),
+            );
+        }
         // Walter's glove, behind him (pet-walter.md#drawing): the arm and
         // fist from row 2 of his sheet. `static`, not frame-checked.
         if let Some(g) = f.glove
@@ -2716,6 +2755,25 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                 c.widget_y,
                 3.0 + i as f32 * 0.001,
             ));
+            continue;
+        }
+        // Shrapnel's bomb (kind 0x11, pet-shrapnel.md#drawing-0x004dd7a0-kind-0x11):
+        // IMAGE_MISCITEMS cel 0, then the lit fuse, IMAGE_SPARKS cel
+        // `+0x174` additive at (10, −10).
+        if c.kind == 0x11 {
+            let z = 3.0 + i as f32 * 0.001;
+            cels.push(Cel::new("IMAGE_MISCITEMS", 0, 0, c.widget_x, c.widget_y, z));
+            cels.push(
+                Cel::new(
+                    "IMAGE_SPARKS",
+                    c.cel,
+                    0,
+                    c.widget_x + 10,
+                    c.widget_y - 10,
+                    z + 0.0001,
+                )
+                .additive(),
+            );
             continue;
         }
         let row = match c.kind {

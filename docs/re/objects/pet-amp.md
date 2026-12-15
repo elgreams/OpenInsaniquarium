@@ -117,7 +117,7 @@ Turning is Itchy's (turn ±20, cel `9 − turn/2` / `turn/2 + 9`). When not turn
 
 Facing follows vx (guppy rule). No RNG.
 
-`traced` (`amp_zap`).
+`traced` (`amp_zap`). The glow phase steps: `confirmed` (the captured `+0x258` in `tank21_ampshrap_01` steps 0.1 charged and 0.5 uncharged, wrapping to −1.0, no step while turning); the sim keeps it for drawing only.
 
 ## Drawing (`0x004df2f0`)
 
@@ -140,7 +140,7 @@ Then a glow, `IMAGE_AMPCHARGE` (`0x005e8ce8`, 10 × 2) with the same source rect
 
 His shadow is type 2.
 
-The body (160 × 60 cels, rows 0 and 1, both mirror states): `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The charge glow and its colours are `static`: on tank 5 the charge clock doesn't run (300 of 3000 in the frames, so there's no glow).
+The body (160 × 60 cels, rows 0 and 1, both mirror states): `traced` (frame set `tank51_hit_01`, `tank_5_1_boss_hit_flash` in `crates/insaniquarium-app/tests/frames.rs`). The charge glow, its alpha `min(255, 510·|phase|)` and all three colour rows, and the just-zapped glow with no alien: `traced` (frame set `tank21_ampshrap_01`, `tank_2_1_amp_charge_glow_frames_match_original`: charged with 0, 1 and 2 clicks, clock −12 and −4 after a zap, then no glow; each of these fails the test if changed, and so does alpha `255·|phase|`). The glow during a wave (an alien or worm in while charged) is not in the frames.
 
 ## Open questions
 

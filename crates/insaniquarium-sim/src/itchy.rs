@@ -667,7 +667,20 @@ impl Fish {
             }
         }
         self.swim_tail(6, 59, 2);
+        // The pre-drop pulse phase (pet-shrapnel.md#animation): steps on the
+        // animation's not-turning branch; drawing only.
+        if self.turn_timer == 0 {
+            self.step_glow(0.1);
+        }
         out
+    }
+
+    /// The `+0x258` glow phase: up by `by`, wrapping to −1.0 at 1.0.
+    fn step_glow(&mut self, by: f64) {
+        self.glow += by;
+        if self.glow >= 1.0 {
+            self.glow = -1.0;
+        }
     }
 
     /// Gumbo (pet-gumbo.md): with an alien or a Bilaterus in he flees to
@@ -696,10 +709,7 @@ impl Fish {
         // The lantern glow (pet-gumbo.md#animation): steps on the animation's
         // not-turning branch while an alien or worm is in; drawing only.
         if self.turn_timer == 0 && !(aliens.is_empty() && worms.is_empty()) {
-            self.glow += 0.1;
-            if self.glow >= 1.0 {
-                self.glow = -1.0;
-            }
+            self.step_glow(0.1);
         }
         PetFishOut::default()
     }
@@ -1412,6 +1422,10 @@ impl Fish {
         self.clamp_pet();
         self.edge_steer();
         self.animate_pet(true);
+        // The charge glow phase (pet-amp.md#animation): slow while charged.
+        if self.turn_timer == 0 {
+            self.step_glow(if self.amp_charged() { 0.1 } else { 0.5 });
+        }
         self.update_facing();
         self.integrate();
         out

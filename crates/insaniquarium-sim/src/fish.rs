@@ -204,7 +204,9 @@ pub struct Fish {
     /// Used by the boxing glove: a Presto-flagged pet younger than 30 updates
     /// can't be hit (pet-walter.md#the-boxing-glove, `0x004e0ed0`).
     pub age: i32,
-    /// `+0x258`: Gumbo's lantern glow phase, −1..1 (pet-gumbo.md#animation).
+    /// `+0x258`: the glow phase, −1..1, of Gumbo's lantern, Shrapnel's
+    /// pre-drop pulse and Amp's charge glow (pet-gumbo/-shrapnel/-amp.md
+    /// #animation). Drawing only.
     pub glow: f64,
 }
 

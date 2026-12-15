@@ -215,6 +215,7 @@ Recorder addition: the `/proc` publisher writes the boss and minis (X/N lines) s
 
 **Hit flash frames** (2026-12-14): `tank51_hit_01` has 16 frames of 5-1, 3 ticks apart, with autoplay clicking the boss (cooldown 4/8/9/8 in frames 0/3/7/14). `tank_5_1_boss_hit_flash` matches them all, with the rising bubbles masked per frame. The boss's white hit flash (alpha 25·cooldown) is now `traced` (boss.md §13). Fixes from this set:
 - Seymour, Shrapnel, Blip, Nimbus, Gash and Amp were drawn with Vert's sheet, and Rhubarb with Stinky's. Each now has its own sheet (the pet-*.md drawing sections).
+- Amp's charge glow (all three click colours and the just-zapped glow), Shrapnel's pre-drop pulse and his bomb (coin kind 0x11, not drawn by the app before) are frame-traced by `tank21_ampshrap_01` (`tank_2_1_amp_charge_glow_frames_match_original`, `tank_2_1_shrapnel_pulse_frames_match_original`; 2-1, frame 0 a tick off and skipped, one ambient bubble masked in frames 1–9).
 - Stretched draws are bilinear (a mini warping in at 56 px only matches that way).
 
 ### 8. Open static claims and integration

@@ -234,6 +234,17 @@ fn ignore_frame_regions(name: &str, i: usize) -> Vec<(u32, u32, u32, u32)> {
         ("tank51_hit_01", 8) => vec![(251, 113, 22, 22), (435, 113, 35, 32)],
         ("tank51_hit_01", 9) => vec![(252, 95, 22, 22), (438, 91, 32, 33)],
         ("tank51_hit_01", 15) => vec![(129, 163, 21, 52)],
+        // Frames 1–9: one ambient bubble rising at x 161–178 from the floor
+        // emitter (global stream).
+        ("tank21_ampshrap_01", 1) => vec![(160, 233, 20, 43)],
+        ("tank21_ampshrap_01", 2) => vec![(160, 207, 20, 48)],
+        ("tank21_ampshrap_01", 3) => vec![(160, 182, 20, 53)],
+        ("tank21_ampshrap_01", 4) => vec![(160, 157, 20, 57)],
+        ("tank21_ampshrap_01", 5) => vec![(160, 132, 20, 61)],
+        ("tank21_ampshrap_01", 6) => vec![(160, 107, 20, 66)],
+        ("tank21_ampshrap_01", 7) => vec![(160, 134, 20, 18)],
+        ("tank21_ampshrap_01", 8) => vec![(160, 113, 20, 18)],
+        ("tank21_ampshrap_01", 9) => vec![(160, 92, 20, 18)],
         _ => Vec::new(),
     }
 }
@@ -250,6 +261,10 @@ fn skipped_frames(name: &str) -> &'static [usize] {
         // the screenshot (the swim cels one step on); the other nine
         // frames match.
         "tank25_dead8_01" => &[8],
+        // Frame 0, the first of the burst: every moving object (guppies,
+        // Amp, Shrapnel) is ~2 px along its path in the screenshot, a tick
+        // off the state; frames 1–23 match.
+        "tank21_ampshrap_01" => &[0],
         _ => &[],
     }
 }
@@ -534,6 +549,25 @@ fn tank_5_1_boss_hit_flash() {
 #[test]
 fn tank_1_4_gumbo_glow_frames_match_original() {
     let failures = check("tank14_gumbo_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Tank 2-1 with Amp and Shrapnel (`tank21_ampshrap_01`, ticks 9707–9770,
+/// no aliens): Amp charged with 0 clicks (frames 0–5), 1 (6–12) and 2
+/// (13–17), just zapped (clock −12, −4: frames 18–19), then uncharged with
+/// no glow (20–23); turning in frames 9–10 and 23.
+#[test]
+fn tank_2_1_amp_charge_glow_frames_match_original() {
+    let failures = check("tank21_ampshrap_01");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The same frame set seen for Shrapnel: his drop counter in the last 49
+/// ticks before a bomb in frames 0–4 and 8–11 (the white pulse), not in the
+/// others; turning in frame 23.
+#[test]
+fn tank_2_1_shrapnel_pulse_frames_match_original() {
+    let failures = check("tank21_ampshrap_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
