@@ -247,6 +247,7 @@ impl Alien {
 
     /// [`Self::update_masked`] with the food list, which Gus (kind 4)
     /// chases and eats (alien-kind4.md#3-alienupdate-0x004fd560-kind-4).
+    #[allow(clippy::too_many_arguments)]
     pub fn update_with_food(
         &mut self,
         guppies: &[&Fish],

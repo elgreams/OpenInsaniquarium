@@ -1694,7 +1694,10 @@ impl Board {
             3 => (self.breeders[j].widget_x, self.breeders[j].widget_y),
             4 => (self.pets[j].widget_x, self.pets[j].widget_y),
             6 => (self.starcatchers[j].widget_x, self.starcatchers[j].widget_y),
-            7 => (self.guppycrunchers[j].widget_x, self.guppycrunchers[j].widget_y),
+            7 => (
+                self.guppycrunchers[j].widget_x,
+                self.guppycrunchers[j].widget_y,
+            ),
             _ => {
                 let f = self.fish_by_list(list, j);
                 (f.widget_x, f.widget_y)
@@ -2133,13 +2136,13 @@ impl Board {
         let mut best = 0;
         let mut pick = None;
         let ties_last = self.artifacts.volley_ties_last;
-        for (c, j, missile, small_guppy, wx, wy, (hw, hh)) in
-            fish.chain(starcatchers)
-                .chain(grubbers)
-                .chain(gekkos)
-                .chain(breeders)
-                .chain(pets)
-                .chain(fish_pets)
+        for (c, j, missile, small_guppy, wx, wy, (hw, hh)) in fish
+            .chain(starcatchers)
+            .chain(grubbers)
+            .chain(gekkos)
+            .chain(breeders)
+            .chain(pets)
+            .chain(fish_pets)
         {
             if missile.is_some() || (sheltered && small_guppy) {
                 continue;
