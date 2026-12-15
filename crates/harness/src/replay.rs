@@ -1273,6 +1273,14 @@ pub fn decode_capture(t: &Trace) -> Trace {
                     })
                     .collect();
                 s.state.insert("gekkos".into(), Value::Array(gekkos));
+                // Grubber hunger (`+0x9c`), for the recorder's pushes only
+                // (the sim side has no such key, so it isn't compared).
+                let grubber_hunger = raw_list(&s, "grubber")
+                    .iter()
+                    .map(|b| json!(rd_i32(b, 0x9c)))
+                    .collect();
+                s.state
+                    .insert("grubber_hunger".into(), Value::Array(grubber_hunger));
                 if raw_ultra {
                     let ultravores = raw_list(&s, "ultra")
                         .iter()
@@ -3738,6 +3746,24 @@ fn replay_resync_impl(
                         || (pushes.ultravore_hunger_1200 && h >= 1190 && h > i64::from(f.hunger)))
                 {
                     f.hunger = h as i32;
+                }
+            }
+        }
+        // A Grubber's hunger held at 1400 by the recorder (`orig_mem.py
+        // grubber_bomb`, so it lives until a bomb hits it): the same
+        // more-than-100 gap rule as the Ultravores.
+        if let Some(Value::Array(hs)) = t
+            .snapshots
+            .iter()
+            .find(|s| s.tick == board.tick)
+            .and_then(|s| s.state.get("grubber_hunger"))
+            && hs.len() == board.guppycrunchers.len()
+        {
+            for (g, h) in board.guppycrunchers.iter_mut().zip(hs) {
+                if let Some(h) = h.as_i64()
+                    && (i64::from(g.hunger) - h).abs() > 100
+                {
+                    g.hunger = h as i32;
                 }
             }
         }

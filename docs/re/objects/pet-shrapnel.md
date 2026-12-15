@@ -94,14 +94,14 @@ Stinky's and Clyde's coin search skips kinds 0x11/0x12 (`pet-stinky.md#coin-chas
    3. Ultravores `+0xd4` → slot 88 (1)
    4. Gekkos (beetlemunchers) `+0xcc` → slot 88 (1)
    5. Pentas (starcatchers) `+0xd0` → `0x004f3c60(1)`
-   6. Grubbers (Guppycrunchers) `+0xc4` → `0x004f2890(1)` — `traced` (`tank_3_shrapnel_grubbers`)
+   6. Grubbers (Guppycrunchers) `+0xc4` → `0x004f2890(1)` — `traced` (`tank_3_shrapnel_grubbers`, capture tick 8171: the Grubber list, its kind-9 corpse, the 3-1 message and the Larvae it no longer drops are compared)
    7. Breeders `+0xc0` → `0x004dd5d0(1)` — `traced` (`tank_4_shrapnel_breeder`, tick 5231: the Breeder count; the corpse appearing is `confirmed` in the capture)
 
-   Pets (`+0xb0`, `+0xb4`), aliens and the `+0xf8` fish are never hit. The victim dies through its own death routine with argument 1: for a guppy or carnivore that is the starvation death (`fish-guppy.md#dead-fish`, `carnivore.md#starvation-slot-88-fishdie-0x004d5f90-shared`: `DIE` sample `0x117` gap 3, a `DeadFish` corpse, no RNG); the Penta/Grubber/Breeder routines also play `DIE` and add a corpse (`0x004f3c60` read; the Breeder's is `breeder.md#die-0x004dd5d0`, and `tank4-2_shrapnel_01` shows its corpse in the same tick; the Grubber's is traced). Then, still in the bomb's update:
+   Pets (`+0xb0`, `+0xb4`), aliens and the `+0xf8` fish are never hit. The victim dies through its own death routine with argument 1: for a guppy or carnivore that is the starvation death (`fish-guppy.md#dead-fish`, `carnivore.md#starvation-slot-88-fishdie-0x004d5f90-shared`: `DIE` sample `0x117` gap 3, a `DeadFish` corpse, no RNG); the Penta/Grubber/Breeder routines also play `DIE` and add a corpse (`0x004f3c60` and `0x004f2890` read, the same shape: `DIE` when the argument is set, the remove routine (`0x004f3ad0` / `0x004f2740`, guppycruncher.md#remove), then a kind-8 / kind-9 corpse at the int position, i.e. each one's starvation death; the Breeder's is `breeder.md#die-0x004dd5d0`, and `tank4-2_shrapnel_01` shows its corpse in the same tick; the Grubber's is traced). Then, still in the bomb's update:
    - remove the bomb (`0x004d5510`) → **explosion** (below);
    - **one more effect shot**: `s = r % 3 + 3`, then `EffectShot(trunc x, trunc y, s)` (`0x005436f0`) at the bomb's top-left.
 
-`traced` (`zoo_c_seymour_shrapnel_gumbo`; Grubber kill `traced` via `tank_3_shrapnel_grubbers`; Breeder kill `traced` via `tank_4_shrapnel_breeder`, which replays 4-2 `tank4-2_shrapnel_01`: the bomb lands on a Breeder at tick 5231, after the Ultravores in list order). The Gekko and Penta victims are `static`.
+`traced` (`zoo_c_seymour_shrapnel_gumbo`; Grubber kill `traced` via `tank_3_shrapnel_grubbers`; Breeder kill `traced` via `tank_4_shrapnel_breeder`, which replays 4-2 `tank4-2_shrapnel_01`: the bomb lands on a Breeder at tick 5231, after the Ultravores in list order). The Gekko and Penta victims are in the sim (Gekko: slot 88, a corpse from the fish; Penta: its starvation death) but `static`: no capture has a bomb on either. Until 2026-12-14 the sim skipped Gekkos, Pentas and Grubbers; the Grubber test passed only because the Grubber list and Larvae were masked.
 
 ### Explosion (`0x004d5510`, coin removal)
 

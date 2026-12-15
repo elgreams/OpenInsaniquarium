@@ -72,8 +72,17 @@ impl Guppycruncher {
     /// overwritten to 65. `static`.
     pub fn bought(rng: &mut MtRand) -> Self {
         let x = rng.next_range(520) as i32 + 20;
-        // Init (0x004d7970): 5 draws.
-        let _ctor_y = rng.next_range(5); // R1: y = r%5+360, discarded.
+        let mut g = Self::new(x, rng);
+        g.y = 65.0;
+        g.widget_y = 65;
+        g
+    }
+
+    /// `Grubber::Grubber(x)` (`0x004ea740`): Init's 5 draws (y, divisor,
+    /// hunger, mode, interval), then x. guppycruncher.md#construction.
+    pub fn new(x: i32, rng: &mut MtRand) -> Self {
+        // R1: y = r%5+360.
+        let y = rng.next_range(5) as i32 + 360;
         // R2: divisor.
         let divisor = [2.7, 2.5, 2.6][rng.next_range(3) as usize];
         // R3: hunger = r%200+900.
@@ -84,7 +93,7 @@ impl Guppycruncher {
         let drop_interval = rng.next_range(200) as i32 + 300;
         Guppycruncher {
             x: f64::from(x),
-            y: 65.0,
+            y: f64::from(y),
             vx: 0.0,
             vy: 0.0,
             divisor,
@@ -102,7 +111,7 @@ impl Guppycruncher {
             drop_counter: 0,
             drop_interval,
             widget_x: x,
-            widget_y: 65,
+            widget_y: y,
             shadow_y: 410,
             missile: None,
             crosshair: 0,

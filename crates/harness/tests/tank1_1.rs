@@ -1644,6 +1644,14 @@ fn compares_aliens(name: &str) -> bool {
     name.contains("pairs") || name.starts_with("tank4-5")
 }
 
+/// The resync replays that compare Larvae and the raw Grubber list.
+fn compares_grubbers(name: &str) -> bool {
+    matches!(
+        name,
+        "tank3-1_shrapnel_grubber_01" | "tank3-1_angie_grubber_01"
+    )
+}
+
 fn captured(name: &str) -> bool {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join(format!("../../traces/original/{name}.trace.jsonl"));
@@ -1911,17 +1919,15 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // Food drops involve an app-stream draw for the motion
             // direction, and a dirty tick can shift a click by one tick.
             s.state.remove("foods");
-            // Guppycruncher death position/timing diverges.
-            s.state.remove("dead_fish");
-            // The Grubber dying from a bomb produces a "Warning! Your
-            // guppycruncher has died!" message the sim can't replicate
-            // (the Grubber is unmodelled). Mask it.
-            if !compares_aliens(name) {
+            // Corpses of drifting fish (the Grubber replays keep them).
+            if !compares_grubbers(name) {
+                s.state.remove("dead_fish");
+            }
+            // Hint messages follow the drifting deaths.
+            if !compares_aliens(name) && !compares_grubbers(name) {
                 s.state.remove("message");
             }
-            // Bomb explosion shots differ: the sim's bomb doesn't hit
-            // the unmodelled Grubber, so it continues past and creates
-            // explosion effects at a different position/tick.
+            // Effect shots take app draws the resync rewrites.
             s.state.remove("shots");
             // The alien's prey selection includes unmodelled Gekkos: its
             // velocity, target and eat timing diverge. Mask aliens,
@@ -1951,15 +1957,17 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // Breeder internal state is `static`/`guess`: its update
             // drifts position, animation, spawn timing.
             s.state.remove("breeders");
-            // Larvae come from the drifting Guppycruncher's drop timer and
-            // are eaten by the uncompared Gekkos; tank_3_larva_click (no
-            // resync) is the Larva test.
-            s.state.remove("larvae");
-            // Grubber raw state diverges: its hunger is pushed in the
-            // recording (grubber_bomb mode) and its guessed steering
-            // drifts position.
+            // Larvae and the raw Grubber are compared on the two 3-1
+            // Grubber replays (Angie's kind-9 revival, the Shrapnel bomb
+            // kill, the held hunger adopted, compares_grubbers); elsewhere
+            // they follow drifting droppers and Gekkos.
+            if !compares_grubbers(name) {
+                s.state.remove("larvae");
+            }
             if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
-                raw.remove("grubber");
+                if !compares_grubbers(name) {
+                    raw.remove("grubber");
+                }
                 raw.remove("breeder");
             }
         };

@@ -225,9 +225,15 @@ Types 5–10 are always prey (`alien-sylvester.md#31-nearest-prey-0x004e8b60`). 
 
 ### Killed by Shrapnel
 
-A Shrapnel bomb iterates `board+0xc4` (Grubbers) and calls `0x004f2890(1)` on each in the bomb's box (`pet-shrapnel.md#bomb-update`). This is the Grubber's die-with-corpse routine. **`DIE`** sample, then a `DeadFish` corpse.
+A Shrapnel bomb walks `board+0xc4` (Grubbers) after the guppies, Oscars, Ultravores, Gekkos and Pentas, and calls `0x004f2890(1)` on the first one whose widget box (70 px) holds the bomb centre (`pet-shrapnel.md#contact`). That is the starvation death with the argument set: **`DIE`** (`0x117`), remove (`0x004f2740(0)`, with the 3-1 chain), then the kind-9 `DeadFish` corpse at the int position, which updates the same tick.
 
-`static`.
+`traced` (`tank_3_shrapnel_grubbers`: the bomb kills the Grubber at capture tick 8171; the Grubber list, its corpse, the 3-1 message and the Larvae are compared).
+
+### Revived by Angie
+
+`0x005454f0(wx)` builds `new Grubber(wx)` through the same ctor (`0x004ea740`, 5 draws, see Construction: its y is a fresh `r % 5 + 360` and isn't set to 65 as in a purchase), adds it to `+0xc4` and the widget list, gives it a shadow (`0x00544800`, 1 draw) and rebuilds the z-order. 6 app draws in total, no facing.
+
+`traced` (`tank_3_angie_revivals`).
 
 ## Clicks
 
@@ -249,7 +255,7 @@ The hungry fade overlay, missile overlay and hungry marker follow the same patte
 
 ## Interactions
 
-- **Pets**: Shrapnel bombs kill Grubbers (`0x004f2890`). Angie can revive (`0x005454f0`). Gumbo's lure and Wadsworth's shelter interactions with Grubbers are unknown.
+- **Pets**: Shrapnel bombs kill Grubbers (`0x004f2890`, traced above). Angie revives them (`0x005454f0`, traced above). Gumbo's lure and Wadsworth's shelter interactions with Grubbers are unknown.
 - **Food**: Grubbers never look at the food list.
 - **Aliens**: always valid prey (types 5–10, `alien-sylvester.md`). Hunger frozen with aliens present.
 
@@ -272,5 +278,5 @@ The hungry fade overlay, missile overlay and hungry marker follow the same patte
 
 - ~~Beetle ctor RNG draws~~ → **Resolved**: 1 phantom app draw (result discarded). See `larva.md#construction`.
 - ~~The exact starving threshold in normal Adventure mode~~ → **Resolved**: hunger ≤ 0 (at `0x004d6a20`).
-- Revival of a Grubber by Angie (`0x005454f0`): the exact draws. `static`.
+- ~~Revival of a Grubber by Angie (`0x005454f0`): the exact draws~~ → **Resolved**: 5 ctor + 1 shadow (see Revived by Angie).
 - The field `+0xf0` in FindPrey: what sets it to non-zero. `static`.

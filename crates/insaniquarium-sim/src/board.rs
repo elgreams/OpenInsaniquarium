@@ -1212,65 +1212,89 @@ impl Board {
         }
     }
 
-    /// The first fish a bomb centred at (`cx`, `cy`) touches: guppies, then
-    /// Shrapnel bomb victim scan (pet-shrapnel.md#contact): guppies →
-    /// carnivores → ultravores → Breeders (Gekkos, Pentas and Grubbers sit
-    /// between in the original and aren't modelled). Ultravores use a 150-px
-    /// box (160-px widget). Returns a flat index across the four lists.
-    fn bomb_victim(&self, cx: f64, cy: f64) -> Option<usize> {
-        let touches = |f: &Fish, hi: f64| {
-            let (fx, fy) = (f64::from(f.widget_x), f64::from(f.widget_y));
-            !f.dead && fx + 10.0 < cx && cx < fx + hi && fy + 10.0 < cy && cy < fy + hi
+    /// Shrapnel bomb victim scan (pet-shrapnel.md#contact): the first fish
+    /// whose widget box holds the bomb centre (`cx`, `cy`), walking guppies
+    /// → carnivores → Ultravores → Gekkos → Pentas → Grubbers → Breeders.
+    /// Ultravores use a 150-px box (160-px widget). Returns the list (0..=6
+    /// in that order) and the index in it.
+    fn bomb_victim(&self, cx: f64, cy: f64) -> Option<(u8, usize)> {
+        let inside = |wx: i32, wy: i32, hi: f64| {
+            let (fx, fy) = (f64::from(wx), f64::from(wy));
+            fx + 10.0 < cx && cx < fx + hi && fy + 10.0 < cy && cy < fy + hi
         };
-        if let Some(i) = self.guppies.iter().position(|f| touches(f, 70.0)) {
-            return Some(i);
-        }
-        let ng = self.guppies.len();
-        if let Some(i) = self.carnivores.iter().position(|f| touches(f, 70.0)) {
-            return Some(ng + i);
-        }
-        let nc = self.carnivores.len();
-        if let Some(i) = self.ultravores.iter().position(|f| touches(f, 150.0)) {
-            return Some(ng + nc + i);
-        }
-        let nu = self.ultravores.len();
-        self.breeders
-            .iter()
-            .position(|b| {
-                let (bx, by) = (f64::from(b.widget_x), f64::from(b.widget_y));
-                bx + 10.0 < cx && cx < bx + 70.0 && by + 10.0 < cy && cy < by + 70.0
-            })
-            .map(|i| ng + nc + nu + i)
+        let fish = |l: &[Fish], hi: f64| {
+            l.iter()
+                .position(|f| !f.dead && inside(f.widget_x, f.widget_y, hi))
+        };
+        let found = [
+            fish(&self.guppies, 70.0),
+            fish(&self.carnivores, 70.0),
+            fish(&self.ultravores, 150.0),
+            fish(&self.beetlemunchers, 70.0),
+            self.starcatchers
+                .iter()
+                .position(|s| inside(s.widget_x, s.widget_y, 70.0)),
+            self.guppycrunchers
+                .iter()
+                .position(|g| inside(g.widget_x, g.widget_y, 70.0)),
+            self.breeders
+                .iter()
+                .position(|b| inside(b.widget_x, b.widget_y, 70.0)),
+        ];
+        (0u8..).zip(found).find_map(|(l, i)| i.map(|i| (l, i)))
     }
 
-    /// The bomb's victim dies the starvation death (slot 88, argument 1):
-    /// DIE (gap 3) and a corpse that updates this tick (board.md).
-    fn bomb_kill(&mut self, victim: usize) {
-        let ng = self.guppies.len();
-        let nc = self.carnivores.len();
-        let nu = self.ultravores.len();
-        if victim >= ng + nc + nu {
-            // A Breeder: the same die-with-corpse path as a missile hit.
-            self.missile_kill_fish(3, victim - ng - nc - nu);
-            return;
+    /// The bomb's victim dies through its own death routine with argument 1
+    /// (pet-shrapnel.md#contact): DIE (gap 3) and a corpse that updates this
+    /// tick.
+    fn bomb_kill(&mut self, (list, i): (u8, usize)) {
+        match list {
+            4 => {
+                // Penta `0x004f3c60(1)`: as when starving (DIE, kind-8
+                // corpse, the 2-2 chain).
+                let s = self.starcatchers.remove(i);
+                self.play(0x117, Sound::Die);
+                let mut d = crate::fish::DeadFish::starcatcher(&s);
+                d.update();
+                self.dead_fish.push(d);
+                if (self.tank, self.level) == (2, 2) {
+                    self.starcatcher_died_messages();
+                }
+            }
+            5 => {
+                // Grubber `0x004f2890(1)`: as when starving (DIE, remove
+                // with the 3-1 chain, kind-9 corpse).
+                let g = self.guppycrunchers.remove(i);
+                self.play(0x117, Sound::Die);
+                self.guppycruncher_removed();
+                let mut d = crate::fish::DeadFish::guppycruncher(&g);
+                d.update();
+                self.dead_fish.push(d);
+            }
+            6 => {
+                // A Breeder: the same die-with-corpse path as a missile hit.
+                self.missile_kill_fish(3, i);
+            }
+            _ => {
+                // Slot 88 (`Fish::Die`); the list cleanup removes the fish.
+                let f = match list {
+                    0 => &mut self.guppies[i],
+                    1 => &mut self.carnivores[i],
+                    2 => &mut self.ultravores[i],
+                    _ => &mut self.beetlemunchers[i],
+                };
+                f.dead = true;
+                let mut corpse = DeadFish::from_fish(f);
+                if list == 1 || list == 2 {
+                    self.carnivore_died();
+                }
+                if self.sample_ready(0x117, 3) {
+                    self.sounds.push(Sound::Die.into());
+                }
+                corpse.update();
+                self.dead_fish.push(corpse);
+            }
         }
-        let f = if victim < ng {
-            &mut self.guppies[victim]
-        } else if victim < ng + nc {
-            &mut self.carnivores[victim - ng]
-        } else {
-            &mut self.ultravores[victim - ng - nc]
-        };
-        f.dead = true;
-        let mut corpse = DeadFish::from_fish(f);
-        if victim >= ng {
-            self.carnivore_died();
-        }
-        if self.sample_ready(0x117, 3) {
-            self.sounds.push(Sound::Die.into());
-        }
-        corpse.update();
-        self.dead_fish.push(corpse);
     }
 
     /// A bomb removed without being banked (`0x004d5510`): EXPLODE, then
@@ -4069,6 +4093,12 @@ impl Board {
                 f.facing = f.vx;
                 self.ultravores.push(f);
                 self.rng.next_range(5);
+            } else if kind == 9 {
+                // `0x005454f0(wx)`: Grubber ctor (5 draws, its own y),
+                // shadow (1 draw); no facing.
+                let mut g = crate::guppycruncher::Guppycruncher::new(x, &mut self.rng);
+                g.shadow_y = self.rng.next_range(5) as i32 + 410;
+                self.guppycrunchers.push(g);
             } else if (10..=12).contains(&kind) {
                 // `0x00547270`: Breeder 4-arg ctor (6 draws), shadow (1
                 // draw). `static`.
@@ -4692,6 +4722,7 @@ impl Board {
         }
         self.guppies.retain(|f| !f.dead);
         self.carnivores.retain(|f| !f.dead);
+        self.beetlemunchers.retain(|f| !f.dead);
         self.ultravores.retain(|f| !f.dead);
         self.pearls.retain_mut(|c| match c.update(long_rest) {
             CoinStep::Keep => true,
