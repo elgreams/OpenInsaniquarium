@@ -204,7 +204,7 @@ The earlier claim of a `(r & 7) + 4` redraw on every advance (from two data poin
 
 The Breeder produces baby guppies, replacing the guppy buy in tank 4. Spawn routine `0x004f4030` (no arguments; `this` = the Breeder), called from Update.
 
-Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). The Adventure path (steps 1, 2, 4, 5, 7, 9, AddGuppyAt, the `Fish::Init` draws, the sound) is `traced` by `tank4_1_guppy_spawn` (first spawn at tick 15129 of tank4-1_full_02) and over the rest of `tank4_1_clean_header`; the warning hook, the Virtual Tank branch and the 40-shadow cap stay `static`.
+Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). The Adventure path (steps 1, 2, 4, 5, 7, 9, AddGuppyAt, the `Fish::Init` draws, the sound) is `traced` by `tank4_1_guppy_spawn` (first spawn at tick 15129 of tank4-1_full_02; `fish` and `sounds` compared up to that tick only). `tank4_1_clean_header` still masks `fish` and `sounds` for its whole run, because they diverge after the first spawn, so later spawns are not traced. The warning hook, the Virtual Tank branch and the 40-shadow cap stay `static`.
 
 ### Where it runs in Update
 
@@ -417,7 +417,7 @@ The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+
 | Guppy spawn | app | 6 (`Fish::Init`) + 1 (shadow) = 7, inside the Breeder's Update after the swim re-roll (`traced`, `tank4_1_guppy_spawn`; see [Spawn RNG order](#spawn-rng-order)) |
 | Die, remove, hunger | — | none |
 
-`confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim, eat and stage-advance draws `traced` (`tank4_1_clean_header`); spawn draws open).
+`confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim, eat and stage-advance draws `traced` (`tank4_1_clean_header`); the first spawn's draws `traced` (`tank4_1_guppy_spawn`, to tick 15129); later spawns open, since `fish` and `sounds` are still masked in `tank4_1_clean_header`).
 
 ## Deviations
 
