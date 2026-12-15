@@ -269,6 +269,7 @@ struct DumpDir(Option<PathBuf>);
 const ALL_SOUNDS: &[Sound] = &[
     Sound::Hatch,
     Sound::EvilLaff,
+    Sound::BonusCollect,
     Sound::SplashBig,
     Sound::Rattle,
     Sound::Bubbles,

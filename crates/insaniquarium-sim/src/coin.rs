@@ -37,6 +37,10 @@ pub fn rise_step(y: f64) -> f64 {
     }
 }
 
+/// Where a bonus-round shell flies to: the round total's draw point
+/// (260, 265) + (30, 50) (bonus-round.md#shells-coin-in-bonus-mode).
+const BONUS_TOTAL: (i32, i32) = (290, 315);
+
 /// A resting pearl disappears after this many ticks (`0xd9`; `static`).
 const PEARL_LIFE: i32 = 217;
 
@@ -73,7 +77,7 @@ pub struct Coin {
     pub risen: bool,
     /// Kind 16 only: floating text instead of a note (`0x005444e0`, e.g.
     /// Presto's "Recharging..."), drawn in colour `+0x1a0` (0 = the note).
-    pub text: Option<&'static str>,
+    pub text: Option<String>,
     /// `+0x1a0`: kind 16's text colour; non-zero puts the coin on the
     /// `+0xec` list and lets it rise to y −50.
     pub colour: i32,
@@ -141,6 +145,67 @@ impl Coin {
             0xf => 250,
             _ => 0,
         }
+    }
+
+    /// Value in shells when banked in a bonus round (`0x004d53a0`,
+    /// bonus-round.md#shells-coin-in-bonus-mode): base × multiplier.
+    pub fn bonus_value(&self) -> i32 {
+        let base = match self.kind {
+            1 => 1,
+            2 => 2,
+            3 => 3,
+            4 | 5 => 5,
+            6 | 0xf => 10,
+            7 => 20,
+            _ => 0,
+        };
+        base * self.multiplier
+    }
+
+    /// `Coin::Update` (`0x004f5050`) in a bonus round
+    /// (bonus-round.md#shells-coin-in-bonus-mode): the shell falls at its
+    /// own speed, vanishes 5 ticks after landing, and a collected one
+    /// glides to the round total in 5 or 15 integer-lerp steps.
+    pub fn update_bonus(&mut self) -> CoinStep {
+        self.anim += 1;
+        self.age += 1;
+        if self.anim > 79 {
+            self.anim = 0;
+        }
+        self.cel = (self.anim / 2) % 10;
+        if self.expire != 0 {
+            if self.collected {
+                self.expire = 0;
+            } else {
+                self.expire -= 1;
+                return if self.expire == 0 {
+                    CoinStep::Remove
+                } else {
+                    CoinStep::Keep
+                };
+            }
+        }
+        if self.collected {
+            self.flight += 1;
+            let (tx, ty) = BONUS_TOTAL;
+            let (dx, dy) = (self.from_x - tx, self.from_y - ty);
+            let steps = if dx * dx + dy * dy <= 22_500 { 5 } else { 15 };
+            if self.flight >= steps {
+                return CoinStep::Bank(self.bonus_value());
+            }
+            let f = self.flight;
+            self.x = f64::from(((steps - f) * self.from_x + f * tx) / steps);
+            self.y = f64::from(((steps - f) * self.from_y + f * ty) / steps);
+        } else {
+            self.y += self.vy;
+            if self.y >= FLOOR_Y {
+                self.y = FLOOR_Y;
+                self.expire = 5;
+            }
+        }
+        self.widget_x = self.x as i32;
+        self.widget_y = self.y as i32;
+        CoinStep::Keep
     }
 
     /// Does a click at board coordinates land on this coin's widget?

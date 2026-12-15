@@ -294,6 +294,41 @@ pub struct Board {
     /// `+0x3d8..+0x3e0`: x of the three tank-light bands (cosmetic;
     /// board.md#tank-lighting).
     pub light_x: [f32; 3],
+    /// The bonus round's state (`board+0x2a5` set; bonus-round.md), or
+    /// `None` on a normal level.
+    pub bonus: Option<BonusRound>,
+}
+
+/// A bonus round's fields (bonus-round.md#setup-0x00537e20). Times are in
+/// level ticks `+0x444`; `now` is 28 ms per tick.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BonusRound {
+    /// `+0x2a4`: the shells have started falling.
+    pub started: bool,
+    /// `+0x2a8`: level ticks at setup, then at the start.
+    pub mark: i32,
+    /// `+0x3bc`: time limit in seconds.
+    pub limit: i32,
+    /// `+0x3b0`: whole seconds since the start.
+    pub elapsed: i32,
+    /// `+0x3b8`: `now` at the start, in ms.
+    pub base_ms: i32,
+    /// `+0x3f4`: shells collected (the bonus screen's reward).
+    pub total: i32,
+    /// `+0x3f8`: ticks with no coins left after the time ran out.
+    pub end: i32,
+    /// `+0x2ac`, `+0x2b0`: the kind being chained (−1: none) and its count.
+    pub chain_kind: i32,
+    pub chain_count: i32,
+    /// The round is over: the game opens the bonus screen (`0x0054bf60`).
+    pub done: bool,
+}
+
+impl BonusRound {
+    /// Seconds left for the "Time Remaining" line, never below 0.
+    pub fn remaining(&self) -> i32 {
+        (self.limit - self.elapsed).max(0)
+    }
 }
 
 impl Board {
@@ -393,7 +428,153 @@ impl Board {
             starcatchers: Vec::new(),
             next_missile_id: 1,
             light_x: [0.0; 3],
+            bonus: None,
         }
+    }
+
+    /// A bonus-round board (Adventure level 6 of tanks 1–3): the board
+    /// ctor's draws, InitLevel's values, then the bonus setup `0x00537e20`
+    /// instead of PopulateLevel (bonus-round.md#setup-0x00537e20; `static`).
+    pub fn bonus_round(rng: MtRand, global_rng: MtRand, tank: i32, level: i32) -> Self {
+        let mut b = Board::new(rng, global_rng);
+        b.tank = tank;
+        b.level = level;
+        b.money = 200;
+        b.shop = Shop::adventure(tank, level);
+        for x in &mut b.light_x {
+            *x = b.rng.next_range(640) as f32;
+        }
+        b.wave_kind = 0;
+        let base = match tank {
+            2 => 15,
+            3 => 20,
+            4 => 25,
+            _ => 10,
+        };
+        b.bonus = Some(BonusRound {
+            mark: b.level_ticks,
+            limit: base + level.clamp(1, 6) - 1,
+            base_ms: 28 * b.level_ticks,
+            chain_kind: -1,
+            ..Default::default()
+        });
+        b
+    }
+
+    /// The bonus block of `Board::Update` (`0x00547a8e`,
+    /// bonus-round.md#update-boardupdate-bonus-block-0x00547a8e), run
+    /// before the level-tick increment.
+    fn update_bonus_round(&mut self) {
+        let ticks = self.level_ticks;
+        let Some(r) = &mut self.bonus else {
+            return;
+        };
+        if !r.started {
+            if ticks - r.mark >= 160 {
+                Self::start_bonus_round(r, ticks);
+            }
+            return;
+        }
+        r.elapsed = (28 * ticks - r.base_ms) / 1000;
+        if r.limit - r.elapsed >= 0 {
+            if ticks % 10 == 0 {
+                self.spawn_shells();
+            }
+        } else if self.coins.is_empty() {
+            let old = r.end;
+            r.end += 1;
+            if old > 100 {
+                r.done = true;
+                self.paused = true;
+            }
+        }
+    }
+
+    /// `0x00537f40`: the shells start falling.
+    fn start_bonus_round(r: &mut BonusRound, ticks: i32) {
+        r.started = true;
+        r.base_ms = 28 * ticks;
+        r.elapsed = 0;
+        r.mark = ticks;
+    }
+
+    /// `0x005460f0`: 1 or 2 shells near the top, each with a kind and a
+    /// fall speed from the global stream (bonus-round.md#shell-spawn-0x005460f0).
+    fn spawn_shells(&mut self) {
+        let n = (self.rng.next_u31() & 1) + 1;
+        for _ in 0..n {
+            let y = self.rng.next_range(10) as i32 + 50;
+            let x = self.rng.next_range(520) as i32 + 20;
+            let kind = match self.global_rng.next_range(100) {
+                80.. => 2,
+                50.. => 4,
+                30.. => 6,
+                20.. => 7,
+                _ => 1,
+            };
+            let mut c = Coin::new(x, y, kind);
+            c.vy = f64::from(self.global_rng.next_range(10) as i32) / 10.0 * 3.0 + 1.0;
+            self.coins.push(c);
+        }
+    }
+
+    /// A click in a bonus round (`0x00543920` and the coin click
+    /// `0x004e51f0` → chain `0x00545e20`, bonus-round.md#clicks-and-the-chain).
+    fn click_bonus(&mut self, x: i32, y: i32) -> ClickResult {
+        let ticks = self.level_ticks;
+        if let Some(i) = self.coins.iter().rposition(|c| !c.collected && c.hit(x, y)) {
+            self.coins[i].collect();
+            self.bonus_chain(i);
+            return ClickResult::CoinCollected;
+        }
+        if let Some(r) = &mut self.bonus
+            && !r.started
+            && y >= 0
+        {
+            Self::start_bonus_round(r, ticks);
+        }
+        ClickResult::Ignored
+    }
+
+    /// `0x00545e20`: chain same-kind shells for a growing multiplier.
+    fn bonus_chain(&mut self, i: usize) {
+        let kind = self.coins[i].kind;
+        let (base, colour, sound) = match kind {
+            1 => (1, 3, Sound::Points),
+            2 => (2, 4, Sound::Points),
+            4 => (5, 5, Sound::Diamond),
+            6 => (10, 6, Sound::Pearl),
+            7 => (20, 7, Sound::BonusCollect),
+            _ => {
+                self.play_collect_sound(kind);
+                return;
+            }
+        };
+        let Some(r) = &mut self.bonus else {
+            return;
+        };
+        if kind != r.chain_kind {
+            r.chain_kind = kind;
+            r.chain_count = 0;
+        }
+        r.chain_count += 1;
+        let text = if r.chain_count < 10 {
+            self.coins[i].multiplier = r.chain_count;
+            // Straight through the sound manager (no throttle, no RNG); the
+            // pitch rise of `count − 1` is presentation and not modelled.
+            self.sounds.push(sound.into());
+            format!("+{}", base * r.chain_count)
+        } else {
+            self.coins[i].multiplier = 25;
+            r.chain_count = 1;
+            r.chain_kind = -1;
+            format!("+{} (MAX CHAIN!!)", base * 25)
+        };
+        let c = &self.coins[i];
+        let mut t = Coin::new(c.widget_x, c.widget_y, 16);
+        t.text = Some(text);
+        t.colour = colour;
+        self.pearls.push(t);
     }
 
     /// `Board::AddRandomGuppy` (`0x00546d70`): x, y, then the 6 ctor draws,
@@ -673,7 +854,7 @@ impl Board {
         // colour 2, which puts it on the `+0xec` list (`AddGameObject`
         // @ `0x00543182`). It isn't mouse-visible.
         let mut c = Coin::new(wx + w / 2 - 20, wy - 10, 16);
-        c.text = Some("Recharging...");
+        c.text = Some("Recharging...".into());
         c.colour = 2;
         self.pearls.push(c);
         false
@@ -830,6 +1011,9 @@ impl Board {
         // purchase on mouse-down (shop-bar.md#input-path).
         if let Some(slot) = self.shop.hit(x, y) {
             return self.purchase(slot);
+        }
+        if self.bonus.is_some() {
+            return self.click_bonus(x, y);
         }
         // Coins are above the pets in z-order: a coin under the cursor takes
         // the click before a charged Amp does.
@@ -4085,6 +4269,8 @@ impl Board {
             self.tick += 1;
             return;
         }
+        // The bonus block runs before the level-tick increment.
+        self.update_bonus_round();
         // Kind 7 transition roar is played inline (same tick as flip),
         // in the alien update loop when `became_normal` fires.
         self.level_ticks += 1;
@@ -4152,7 +4338,9 @@ impl Board {
         // tutorial's second-chance dialog, or game over. (Coins still on the
         // board are banked first in the original via `0x0053c2d0`; that only
         // matters once coin values on-screen are tracked separately.)
-        if self.tank == 5 {
+        // A bonus round skips it (`0x00548e05`, bonus-round.md#update).
+        if self.bonus.is_some() {
+        } else if self.tank == 5 {
             self.update_boss_fight();
         } else if !self.has_fish() && self.dialog.is_none() {
             self.paused = true;
@@ -4823,7 +5011,11 @@ impl Board {
         // explode inside its update (pet-shrapnel.md#coinupdate-0x004f5050-kind-0x11-normal-game).
         let mut i = 0;
         while i < self.coins.len() {
-            let step = self.coins[i].update_with(long_rest, seymour);
+            let step = if self.bonus.is_some() {
+                self.coins[i].update_bonus()
+            } else {
+                self.coins[i].update_with(long_rest, seymour)
+            };
             match step {
                 CoinStep::Keep => {
                     let c = &self.coins[i];
@@ -4867,8 +5059,13 @@ impl Board {
             }
             CoinStep::Explode => false,
         });
-        // `0x0053c1e0`: add money, capped at 9,999,999.
-        self.money = (self.money + banked).min(9_999_999);
+        // `0x0053c1e0`: add money, capped at 9,999,999; in a bonus round
+        // the round total instead (bonus-round.md#shells-coin-in-bonus-mode).
+        if let Some(r) = &mut self.bonus {
+            r.total += banked;
+        } else {
+            self.money = (self.money + banked).min(9_999_999);
+        }
         // Draw-phase widget sync: `Food::Draw` sets widget_x/widget_y
         // from the float position. Food::Update also syncs inline, but
         // this catch-all ensures newly created food (e.g. pet-dropped)
@@ -4956,6 +5153,42 @@ fn boss_warning(n: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// bonus-round.md#clicks-and-the-chain: same-kind shells raise the
+    /// multiplier; the 10th pays ×25 and resets the chain.
+    #[test]
+    fn bonus_chain_multiplies_and_maxes_at_ten() {
+        let mut b = Board::bonus_round(MtRand::new(1), MtRand::new(2), 1, 6);
+        b.click(300, 200);
+        assert!(b.bonus.as_ref().unwrap().started);
+        let mut mults = Vec::new();
+        for _ in 0..11 {
+            b.coins.push(Coin::new(100, 100, 2));
+            b.click(136, 136);
+            mults.push(b.coins.last().unwrap().multiplier);
+        }
+        assert_eq!(mults, [1, 2, 3, 4, 5, 6, 7, 8, 9, 25, 1]);
+        assert_eq!(
+            b.pearls[9].text.as_deref(),
+            Some("+50 (MAX CHAIN!!)"),
+            "gold base 2 × 25"
+        );
+        // Another kind starts a fresh chain.
+        b.coins.push(Coin::new(100, 100, 7));
+        b.click(136, 136);
+        let r = b.bonus.as_ref().unwrap();
+        assert_eq!((r.chain_kind, r.chain_count), (7, 1));
+        // Collected shells glide to the round total and pay into it.
+        let paid: i32 = b.coins.iter().map(Coin::bonus_value).sum();
+        for _ in 0..20 {
+            b.update();
+        }
+        assert!(
+            b.coins.iter().all(|c| !c.collected),
+            "new shells fall meanwhile"
+        );
+        assert_eq!((b.bonus.as_ref().unwrap().total, b.money), (paid, 200));
+    }
 
     fn tank() -> Board {
         let mut b = Board::new(MtRand::new(1), MtRand::new(2));
@@ -5241,7 +5474,10 @@ mod tests {
         let (x, y) = (v.widget_x + 40, v.widget_y + 40);
         b.step(&[Input::RightClick { x, y }]);
         assert!(b.pet_dialog.is_none());
-        assert_eq!(b.pearls.last().and_then(|n| n.text), Some("Recharging..."));
+        assert_eq!(
+            b.pearls.last().and_then(|n| n.text.as_deref()),
+            Some("Recharging...")
+        );
     }
 
     #[test]

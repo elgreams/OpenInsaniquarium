@@ -67,6 +67,9 @@ pub enum Sound {
     /// `SOUND_EVILLAFF` (`0x11c`): the hatch screen's boss reveal after 4-5
     /// (`hatch-screen.md#4`, `static`).
     EvilLaff,
+    /// `SOUND_BONUSCOLLECT` (`0x10f`): a treasure shell in a bonus round
+    /// (bonus-round.md#clicks-and-the-chain, `static`).
+    BonusCollect,
 }
 
 impl Sound {
@@ -127,6 +130,7 @@ impl Sound {
             Sound::SplashBig => 0x140,
             Sound::Rattle => 0x131,
             Sound::EvilLaff => 0x11c,
+            Sound::BonusCollect => 0x10f,
         }
     }
 
@@ -152,7 +156,8 @@ impl Sound {
             | Sound::TapGlass
             | Sound::Guffaw
             | Sound::Interfer
-            | Sound::SplashBig => None,
+            | Sound::SplashBig
+            | Sound::BonusCollect => None,
             s => Some(s.sample_id()),
         }
     }
@@ -213,6 +218,7 @@ impl Sound {
             Sound::SplashBig => "SOUND_SPLASHBIG",
             Sound::Rattle => "SOUND_RATTLE",
             Sound::EvilLaff => "SOUND_EVILLAFF",
+            Sound::BonusCollect => "SOUND_BONUSCOLLECT",
         }
     }
 

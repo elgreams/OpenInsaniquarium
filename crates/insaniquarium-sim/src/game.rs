@@ -460,7 +460,6 @@ impl Game {
     }
 
     fn level_board(p: &Profile, rng: MtRand, global_rng: MtRand) -> Board {
-        // TODO(spec): bonus rounds (`0x00537e20`) after each tank's 5th level.
         let mut b = Board::start_level(rng, global_rng, p.tank, p.level, &p.level_pets());
         b.owned = p.pets;
         // The boss's health and warning read the profile (boss.md#3, #5).
@@ -473,18 +472,14 @@ impl Game {
     /// pet screen when more than 3 are owned, else straight into the level.
     fn next_level(&mut self, rng: MtRand, global_rng: MtRand) {
         if self.profile.is_bonus_round() {
-            // The bonus round board isn't built yet; advance past it and
-            // show the bonus screen (`bonus-screen.md`). In the original,
-            // the profile is already advanced by the time the screen opens.
-            self.profile.advance();
-            // `ShowBonusScreen` saves the advanced profile.
-            self.save_requested = true;
-            self.screen = Screen::Bonus(Box::new(BonusScreenState {
-                screen: BonusScreen::new(&self.profile),
-                rng,
-                global_rng,
-            }));
-            self.music.bonus();
+            // Level 6: the bonus round (`App::StartLevel` with the bonus
+            // setup, bonus-round.md). No pets, no pet screen.
+            self.profile.levels_started += 1;
+            let (tank, level) = (self.profile.tank, self.profile.level);
+            self.screen = Screen::Tank(Box::new(Board::bonus_round(rng, global_rng, tank, level)));
+            // `0x0054b2d0`: stop all, then (0, 0xd) at once.
+            self.music.stop_all();
+            self.music.play_now(0, 0xd);
             return;
         }
         self.profile.chosen = Default::default();
@@ -586,6 +581,23 @@ impl Game {
         board.step(inputs);
         self.music.cue(board.music, board.tank);
         self.music.update();
+        if let Some(r) = board.bonus.as_ref().filter(|r| r.done) {
+            // `0x00547b6e`: advance the profile, then the bonus screen; its
+            // overlay adds the round's shells (bonus-round.md#reward).
+            let total = r.total;
+            self.profile.advance();
+            self.profile.add_shells(total);
+            // `ShowBonusScreen` saves the advanced profile.
+            self.save_requested = true;
+            let (rng, global_rng) = (board.rng.clone(), board.global_rng.clone());
+            self.screen = Screen::Bonus(Box::new(BonusScreenState {
+                screen: BonusScreen::new(&self.profile),
+                rng,
+                global_rng,
+            }));
+            self.music.bonus();
+            return;
+        }
         if board.level_complete {
             if board.tank == 5 {
                 self.lost_pets = board.lost_pets();
@@ -668,6 +680,62 @@ mod tests {
         let b = g.board().expect("level 1-2");
         assert_eq!((b.tank, b.level, b.money), (1, 2, 200));
         assert_eq!(b.pets.len(), 1);
+    }
+
+    /// Play a bonus round to its end, clicking every falling shell.
+    /// Returns the shells collected.
+    fn play_bonus_round(g: &mut Game) -> i32 {
+        let b = g.board().expect("the bonus round");
+        assert!(b.bonus.is_some(), "a bonus-round board");
+        for _ in 0..10_000 {
+            let Screen::Tank(b) = &g.screen else {
+                assert!(matches!(g.screen, Screen::Bonus(_)));
+                return 0;
+            };
+            let total = b.bonus.as_ref().unwrap().total;
+            let inputs: Vec<Input> = b
+                .coins
+                .iter()
+                .find(|c| !c.collected)
+                .map(|c| Input::Click {
+                    x: c.widget_x + 36,
+                    y: c.widget_y + 36,
+                })
+                .into_iter()
+                .collect();
+            g.step_tank(&inputs);
+            if matches!(g.screen, Screen::Bonus(_)) {
+                return total;
+            }
+        }
+        panic!("the bonus round didn't end");
+    }
+
+    #[test]
+    fn bonus_round_after_1_5_pays_its_shells() {
+        let mut p = Profile::default();
+        for l in 1..=5 {
+            p.finish_level(1, l);
+        }
+        let shells = p.shells;
+        let mut g = Game::new(p, MtRand::new(5), MtRand::new(6));
+        let b = g.board().expect("the bonus round");
+        let r = b.bonus.as_ref().unwrap();
+        assert_eq!((b.tank, b.level, r.limit, r.chain_kind), (1, 6, 15, -1));
+        assert!(b.guppies.is_empty() && b.pets.is_empty());
+        assert_eq!(g.music.requested, (0, 0xd));
+        // Before the start (160 ticks, or a click), nothing falls.
+        for _ in 0..100 {
+            g.step_tank(&[]);
+        }
+        assert!(g.board().unwrap().coins.is_empty());
+        g.step_tank(&[Input::Click { x: 300, y: 200 }]);
+        assert!(g.board().unwrap().bonus.as_ref().unwrap().started);
+        let total = play_bonus_round(&mut g);
+        assert!(total > 0);
+        assert_eq!((g.profile.tank, g.profile.level), (2, 1));
+        assert_eq!(g.profile.shells, shells + total);
+        assert!(g.take_save_request());
     }
 
     fn feed_until_fed(g: &mut Game) {
@@ -785,7 +853,9 @@ mod tests {
             g.step_hatch(&[]);
         }
         g.step_hatch(&[HatchInput::Continue]);
-        // After 1-5's hatch, the bonus screen appears (profile advanced to 2-1).
+        play_bonus_round(&mut g);
+        // After 1-5's hatch and the bonus round, the bonus screen appears
+        // (profile advanced to 2-1).
         assert!(matches!(g.screen, Screen::Bonus(_)));
         assert_eq!((g.profile.tank, g.profile.level), (2, 1));
         g.step_bonus(&[BonusInput::Continue]);
@@ -842,6 +912,7 @@ mod tests {
             g.step_hatch(&[]);
         }
         g.step_hatch(&[HatchInput::Continue]);
+        let won = play_bonus_round(&mut g);
         // The bonus screen is up, offering Brinkley for 20 000 shells.
         let Screen::Bonus(b) = &g.screen else {
             panic!("expected bonus screen")
@@ -851,7 +922,7 @@ mod tests {
         // Buy Brinkley.
         g.step_bonus(&[BonusInput::Buy]);
         assert!(g.profile.pets[20], "Brinkley owned");
-        assert_eq!(g.profile.shells, 30_000);
+        assert_eq!(g.profile.shells, 30_000 + won);
         assert_eq!(g.profile.bonus_purchases, 1);
     }
 
@@ -877,6 +948,7 @@ mod tests {
             g.step_hatch(&[]);
         }
         g.step_hatch(&[HatchInput::Continue]);
+        play_bonus_round(&mut g);
         assert!(matches!(g.screen, Screen::Bonus(_)));
         g.step_bonus(&[BonusInput::Continue]);
         // With 5 pets owned, the pet screen appears first.
@@ -910,6 +982,7 @@ mod tests {
             g.step_hatch(&[]);
         }
         g.step_hatch(&[HatchInput::Continue]);
+        play_bonus_round(&mut g);
         assert!(matches!(g.screen, Screen::Bonus(_)));
         g.step_bonus(&[BonusInput::Menu]);
         assert!(matches!(g.screen, Screen::Menu(_)));
@@ -952,6 +1025,7 @@ mod tests {
         }
         let mut g = Game::menu(p);
         g.start_adventure(MtRand::new(1), MtRand::new(2));
+        play_bonus_round(&mut g);
         assert!(matches!(g.screen, Screen::Bonus(_)));
         assert!(g.take_save_request(), "the bonus screen saves");
         g.step_bonus(&[BonusInput::Menu]);
