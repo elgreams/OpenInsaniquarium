@@ -61,7 +61,7 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 - stage advance at `growth >= growth_needed`, with the redraw after the slurp: `r % 5 + 5` and spawn counter 900 to stage 1, spawn interval `r % 200 + 500` to stage 2;
 - the Breeder's own mouse-down (`0x004e4870`), which drops food like a click on a guppy.
 
-`traced` (`tank4_1_clean_header`). Still masked: `fish` and `sounds`, which diverge at tick 15129, the breeder's first guppy spawn (`0x004f4030` → `0x00546ef0`; follow-up, `objects/breeder.md#guppy-spawning`).
+`traced` (`tank4_1_clean_header`). Still masked: `fish` and `sounds`, which diverge at tick 15129, the breeder's first guppy spawn (`0x004f4030` → `0x00546ef0`; the routine, its 7 app draws and the sound are now written out from Ghidra in `objects/breeder.md#spawn-rng-order`, `static`; the build follows).
 
 Since 2026-12-07 `tank4_1_clean_header` is no longer skipped in the full replay suite (`cargo test -q -p harness --test tank4_1 -- --test-threads=1`), so a regression in it fails the suite.
 
