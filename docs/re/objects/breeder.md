@@ -77,7 +77,7 @@ Inferred from the Grubber's field layout (both are direct `GameObject` subclasse
 | `+0x1b0` | int | **swim mode** | ctor Draw #5: `r % 10` (0–9); rerolled every 21 ticks. `confirmed` |
 | `+0x1b4` | int | **mode_timer** | increments 1/tick. `confirmed` |
 | `+0x1b8` | int | **reroll_timer** | 21-tick cycle. `confirmed` |
-| `+0x1d0` | int | **spawn counter** | guppy spawn counter (`0x004f4030`); set to 900 on the advance to stage 1 (`0x4e4787`). `traced` (`tank4_1_clean_header`) up to tick 15129 |
+| `+0x1d0` | int | **spawn counter** | guppy spawn counter (`0x004f4030`); set to 900 on the advance to stage 1 (`0x4e4787`), before that tick's increment (so 901 at the end of the tick). `traced` (`tank4_1_clean_header`, `tank4_1_guppy_spawn`) |
 | `+0x1d4` | int | **spawn interval** | ctor Draw #6: `r % 400 + 1000` (1000–1399); redrawn `r % 200 + 500` (500–699) on the advance to stage 2. `traced` (`tank4_1_clean_header`) up to tick 15129 |
 | `+0x1d8` | int | **vy-damp timer** | Rhubarb sets this to 50 (`pet-rhubarb.md`) |
 
@@ -198,13 +198,13 @@ An earlier version set the counter to `board clock − 35`, fitted to a single c
 
 The earlier claim of a `(r & 7) + 4` redraw on every advance (from two data points) is wrong.
 
-`traced` (`tank4_1_clean_header`) for the advance and its draws (stage 1 at tick 14972 of tank4-1_full_02); the guppy spawn that follows is not yet traced (see below).
+`traced` (`tank4_1_clean_header`) for the advance and its draws (stage 1 at tick 14972 of tank4-1_full_02); the guppy spawn that follows is `traced` too (`tank4_1_guppy_spawn`, below).
 
 ## Guppy spawning
 
 The Breeder produces baby guppies, replacing the guppy buy in tank 4. Spawn routine `0x004f4030` (no arguments; `this` = the Breeder), called from Update.
 
-Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). `static` throughout: no test compares the spawn yet.
+Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). The Adventure path (steps 1, 2, 4, 5, 7, 9, AddGuppyAt, the `Fish::Init` draws, the sound) is `traced` by `tank4_1_guppy_spawn` (first spawn at tick 15129 of tank4-1_full_02) and over the rest of `tank4_1_clean_header`; the warning hook, the Virtual Tank branch and the 40-shadow cap stay `static`.
 
 ### Where it runs in Update
 
@@ -215,7 +215,7 @@ Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not
 3. **Alien gate** (`0x4f4ccd`–`0x4f4d05`): only when the board's alien list `+0xb8` **and** its Bilaterus list `+0xf4` are both empty is `0x004f4030` called. With an alien in, the counter does not move at all that tick.
 4. Then the rest of Update: damp step (`0x4f4d0e`), drift by vx bucket, the `+0x190 ≤ 320` lift, clamps, sinking bubbles (`r % n`, `r % 30` ×2), the mode −1 ceiling re-roll (`r % 9 + 1`, `0x4f4f49`), wall deceleration, animation `0x004dd000`, integrate.
 
-So the spawn's draws come **after** this Breeder's slurp/stage-advance and swim re-roll draws and **before** its sinking-bubble and ceiling re-roll draws of the same tick. `static`.
+So the spawn's draws come **after** this Breeder's slurp/stage-advance and swim re-roll draws and **before** its sinking-bubble and ceiling re-roll draws of the same tick. `traced` (`tank4_1_guppy_spawn`: the new guppy's 7 draws and the Breeder's later draws all match at tick 15129).
 
 ### Spawn routine `0x004f4030`, step by step
 
@@ -260,7 +260,7 @@ Each `r` is `MTRand::NextNoAssert` (`0x0040aeb0`) on `app+0x7b0`; the guppy spec
 
 Then `+0x228` = the tutorial predicate `0x00537b80`, and `+0x55 = 0` if the board has any alien (`+0xb8`) or Bilaterus (`+0xf4`), else 1. Growth `+0x1a4 = 0`.
 
-`static` for this call site. The same `Fish::Init` draws are `traced` on other paths (`level_start_matches_original`, `fish-guppy.md#construction`).
+`traced` for this call site (`tank4_1_guppy_spawn`: the new guppy's fields at tick 15129). The same `Fish::Init` draws are `traced` on other paths (`level_start_matches_original`, `fish-guppy.md#construction`).
 
 ### Spawn sound `0x005382c0(1)`
 
@@ -272,7 +272,7 @@ Picks a sample from the profile's flags `[app+0x8b8]+0x84` (cheat toggles), then
 
 With argument 0 (Prego's birth, `pet-prego.md`) the default is `0x108` BABY instead; the Breeder passes 1. `PlaySample` only plays if the board clock `+0x28` is at least 3 ticks past that sample's last play (`board+0x1a4 + 4·(id − 0x106)`), and **draws no RNG**. So with default flags the Breeder's spawn sound is sample `0x136` (gap 3), the same id the sim plays now; a missing sound in a replay means the throttle or the call's timing, not the id.
 
-`static` (Ghidra `0x005382c0`, `0x00538230`).
+`traced` for the default `0x136` (`tank4_1_guppy_spawn` compares sounds); the cheat-flag branches stay `static` (Ghidra `0x005382c0`, `0x00538230`).
 
 ### Spawn RNG order
 
@@ -287,7 +287,7 @@ On a spawning tick, in order, within this Breeder's Update (all app stream `app+
 
 Total for the spawn itself: **7 app draws** (6 with the 40-shadow cap). The new guppy is appended to the guppy list; whether it also runs its own Update later in the same tick depends on where the guppy list's update falls relative to the Breeders' in the widget order, which this section doesn't settle (`guess`: the Breeder list `+0xc0` updates after the guppies `+0xa0`, so the new guppy first updates next tick).
 
-**Comparison with the sim (2026-12-15, `static`).** `Board::add_guppy_at` already makes 6 ctor + 1 shadow draws and the sound id is right, so the draw *count* matches. What differs is *when*: `Breeder::update` only records `spawn_guppy`, and `update_breeders` builds the guppy after the whole Breeder update has run, i.e. after that tick's sinking-bubble / ceiling re-roll draws instead of before them, and after anything else the board does between. The divergence at tick 15129 of tank4-1_full_02 (new guppy's `growth_needed` 5 vs 4, a one-draw shift in R4) fits a draw-order shift of this kind (`guess`; the build node should check the capture's `rng_mti` around 15129). The sim also lacks the 40-shadow cap here and the `app+0x880` checker (irrelevant in Adventure).
+**Checked against the capture (2026-12-15, `traced`, `tank4_1_guppy_spawn`).** tank4-1_full_02's raw Breeder fields: stage 0 → 1 at board clock 864 with `+0x1d0` = 901 (the eat handler's 900 plus the same tick's increment), interval `+0x1d4` = 1058; the counter reads 1057 at clock 1020 and 0 at clock 1021, the tick the guppy appears (tick 15129). The new guppy's 7 app draws are `Fish::Init` R1–R6 plus the shadow, in that order, then sound `0x136`. An earlier sim set the counter to 900 *after* the Breeder's whole update, overwriting that tick's +1, so it spawned one tick late; the draw-order guess first written here was wrong. The sim now runs, in the Breeder's slot: behaviour (eat, slurp and stage-advance draws, counter = 900), timers (swim re-roll, spawn counter), `AddGuppyAt` + sound, then motion (bubbles, ceiling re-roll, integrate). The sim's `add_guppy_at` has no 40-shadow cap (not reached in tank 4).
 
 ## Death
 
@@ -414,7 +414,7 @@ The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+
 | Per-tick (swim reroll) | app | 1 every 21 ticks (`r % 10`), +1 (`r % 9 + 1`) on a reroll |
 | Eating | app | 1 slurp draw (`r % 5`) when the sample is ready |
 | Stage advance | app | 1 after the slurp: `r % 5 + 5` (to stage 1) or `r % 200 + 500` (to stage 2) |
-| Guppy spawn | app | 6 (`Fish::Init`) + 1 (shadow) = 7, inside the Breeder's Update after the swim re-roll (`static`, see [Spawn RNG order](#spawn-rng-order)) |
+| Guppy spawn | app | 6 (`Fish::Init`) + 1 (shadow) = 7, inside the Breeder's Update after the swim re-roll (`traced`, `tank4_1_guppy_spawn`; see [Spawn RNG order](#spawn-rng-order)) |
 | Die, remove, hunger | — | none |
 
 `confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim, eat and stage-advance draws `traced` (`tank4_1_clean_header`); spawn draws open).
@@ -426,7 +426,7 @@ None. An earlier "within-tick food divergence" workaround (the harness replaced 
 ## Open questions
 
 - **Update function**: full step order (the address is `0x004f4180`).
-- **Guppy spawn**: read in Ghidra (see [Spawn RNG order](#spawn-rng-order)), not yet under test; the replay diverges at tick 15129 of tank4-1_full_02. Whether the new guppy updates in its spawn tick; what `+0xfc`/`+0x100` mean on a Breeder.
+- **Guppy spawn**: traced (`tank4_1_guppy_spawn`). Still open: what `+0xfc`/`+0x100` mean on a Breeder; the Virtual Tank branch.
 - **Drawing**: read statically (see [Drawing](#drawing)); needs frames of a Breeder (swim, turn, eat, hungry, stage-up pulse, corpse) to confirm. Which effect sets the hide point `0x5e89c0`, and what `0x004e1400` draws.
 - **Full field table**: offsets `+0x1b0`..`+0x1dc` are unidentified.
 - **Coin drop**: whether the Breeder drops coins directly (unlikely; guppies from the Breeder drop them).
