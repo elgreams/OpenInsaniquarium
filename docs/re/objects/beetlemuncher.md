@@ -216,6 +216,12 @@ The interval is `Gekko::Init` R7: `r % 250 + 200`. So **one $500 coin every 200�
 
 `traced` (`tank_3_gekko_larva`: the Gekko starves at tick 5566 and its kind-7 corpse matches in `dead_fish`).
 
+### Killed by a missile
+
+PickTarget takes Beetlemunchers (type 7) like any fish (`alien-kind5.md` §6.1), scored by the widget centre (half size 40). A hit calls `Fish::Die` (slot 88) with argument 1: DIE, the kind-7 corpse, then the remove below (missile detached first). A redirected kind-1 ball tests Beetlemunchers after Guppycrunchers (`alien-kind6.md` §6.5). The sim does all of this; its crosshair counter `+0x90` steps in the shared Fish update, as a guppy's does (where the original steps it for a Gekko is not checked). The Gekko body draw `0x004e15e0` calls the missile overlay `0x004d7040` when `+0x98` is set (at `0x004e164d` and `0x004e17af`), and the app draws the crosshair after the body; `static`.
+
+`static`: no capture has a missile on a Beetlemuncher.
+
 ### Gekko remove (slot 87 @ `0x004d9e60`)
 
 Used by both starvation (argument `false`) and being eaten (argument `true`, via slot 75).

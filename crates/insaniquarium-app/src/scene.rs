@@ -2415,6 +2415,21 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                 .alpha(s.fade.clamp(0, 5) * 255 / 5),
             );
         }
+        // The missile overlay `0x004d7040` after the body
+        // (starcatcher.md#drawing; static, no frame set has one).
+        if s.missile.is_some() {
+            cels.push(
+                Cel::new(
+                    "IMAGE_CROSSHAIR",
+                    s.crosshair / 4,
+                    0,
+                    s.widget_x,
+                    s.widget_y,
+                    z + 0.0008,
+                )
+                .additive(),
+            );
+        }
     }
     // Guppycrunchers (`+0xc4`, after Starcatcher; guppycruncher.md#drawing):
     // never mirrored; row 0 normal, row 1 hungry; the crosshair while a
@@ -2557,6 +2572,21 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
                 )
                 .mirror(mirror)
                 .alpha(f.fade.clamp(0, 5) * 255 / 5),
+            );
+        }
+        // The missile overlay `0x004d7040` (called from `0x004e15e0`;
+        // beetlemuncher.md#killed-by-a-missile; static, no frame set has one).
+        if f.missile.is_some() {
+            cels.push(
+                Cel::new(
+                    "IMAGE_CROSSHAIR",
+                    f.crosshair / 4,
+                    0,
+                    f.widget_x,
+                    f.widget_y,
+                    z + 0.0008,
+                )
+                .additive(),
             );
         }
     }

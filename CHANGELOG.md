@@ -28,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Alien missiles now target Guppycrunchers, Starcatchers and Beetlemunchers as well as guppies, as in the original, and show the crosshair on them. A missile hitting one kills it, and a missile whose target dies another way goes off. Aliens that fire missiles keep firing while only those fish are left.
 - Beetlemunchers steer toward Larvae like the original: the chase thresholds, step sizes and speed caps, and the prey distance, are now read from the game's code (`beetlemuncher.md#prey-chase`, `#find-prey`). Before, a Beetlemuncher could drift away from a Larva it should have caught.
 - Angie brings dead Guppycrunchers back, and Shrapnel's bombs hit Guppycrunchers, Beetlemunchers and Starcatchers, as in the original. Before, a Guppycruncher hit by a bomb lived on and Beetlemunchers and Starcatchers were never hit. (The Beetlemuncher and Starcatcher hits are worked out from the code only.)
 - The tank is no longer "empty" (GAME OVER) while a Guppycruncher, Beetlemuncher or Ultravore is still alive, and Amp's zap no longer adds a free guppy when one of those (or a Starcatcher or Breeder) is left.

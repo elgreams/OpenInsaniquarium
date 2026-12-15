@@ -61,10 +61,10 @@ Shared with kind 5 (`alien-kind5.md` §3.1): targets ±1.0 (modes 0/2 → −1.0
 
 `traced` (`tank_3_4`)
 
-Kind 6 uses a **pre-fire** animation: the fire_anim starts 15 ticks before the interval expires. Each tick that reaches step 8, if the kind is 6 **and prey exists** (the same `0x004d4580` check as kind 5):
+Kind 6 uses a **pre-fire** animation: the fire_anim starts 15 ticks before the interval expires. Each tick that reaches step 8, if the kind is 6 **and prey exists** (the same `0x004d4580` check as kind 5: a boss is in, or the tank has fish by `0x005392a0`, the empty-tank count of guppies, Oscars, Starcatchers, Ultravores, Guppycrunchers, Beetlemunchers and Breeders; `static` for the non-guppy lists, `tank_3_grubber_missiles` passes with it):
 
 1. `+0x1a4 += 1`. If `+0x1a4 ≤ +0x1a8`:
-   - At `+0x1a4 == +0x1a8 − 15`: if `turn == 0` and a target exists, set `fire_anim = 40` (start the pre-fire ping-pong animation, §3.3). If turning, subtract 2 from `fire_timer` to postpone.
+   - At `+0x1a4 == +0x1a8 − 15`: if `turn == 0` and a target exists (a `PickTarget` call, so Starcatchers, Guppycrunchers, Beetlemunchers and Breeders count; `static`, from `0x004fdd34`), set `fire_anim = 40` (start the pre-fire ping-pong animation, §3.3). If turning, subtract 2 from `fire_timer` to postpone.
    - Otherwise, stop.
 2. When `+0x1a4 > +0x1a8`: `PickTarget()` (`0x004e8df0`), the same farthest-fish algorithm as kind 5 (`alien-kind5.md` §6.1). If no target, skip. Otherwise:
    1. The launch points depend on facing (`vx ≥ 0`):
@@ -167,7 +167,7 @@ After redirect: flies straight at the velocity set by the click (1 to 6 per axis
 
 `traced` (`tank_3_4`)
 
-Same as kind 5 (`alien-kind5.md` §6.1): `PickTarget` picks the farthest eligible fish; steering is the same table. No change for kind 6 or kind 1. Breeder targets `traced` (`tank_4_pairs`).
+Same as kind 5 (`alien-kind5.md` §6.1): `PickTarget` picks the farthest eligible fish; steering is the same table. No change for kind 6 or kind 1. Breeder targets `traced` (`tank_4_pairs`). Guppycruncher targets, their crosshair counter and the kill (`0x004f2890(1)`: DIE, remove, kind-9 corpse) are `traced` (`tank_3_grubber_missiles`: in `tank3-5_grubber_missile_01` kind-6 volleys target and kill both Guppycrunchers, board clocks 3085 and 3589). Starcatcher and Beetlemuncher targets are built the same way but still `static`.
 
 ### 6.2 Hit test, kind 1
 
@@ -210,7 +210,7 @@ Run each tick before the move while `+0x190 ≠ 0`, with `p = x + 40`, `q = y + 
 
 1. **Aliens**, in list order: the first alien that isn't invulnerable with `wx + 30 < p < wx + 140` and `wy + 10 < q < wy + 150` (widget position) takes 30 damage (`30.0` @ `0x5966b0`) and its hit cooldown is set to 10. If its health drops to ≤ 0, it dies the usual way. Then the missile explodes (§6.3) and the update ends.
 2. **Bilaterus**: measured from `x + 25` (`25.0` @ `0x596830`) rather than the centre. If the lead head's `hx + 10 < x + 25 < hx + 70` and `hy + 10 < y + 25 < hy + 70`, the head takes 30 and flashes for 10 ticks, dies if ≤ 0 (`alien-kind8.md`), and the missile explodes.
-3. **Friendly fish**, at most one per list, in this order: guppies (skipped while Wadsworth shelters them and stage < 2; box `10..70`), Oscars (`10..70`), Ultravores (`10..150`), Breeders (`10..70`). Each victim dies as if a missile hit it (DIE, corpse). The missile **keeps flying**. Starcatchers, Grubbers and Beetlemunchers are also tested (`0x004f3c60`, `0x004f2890`, slot 88). That's `static` and not built. Pets and the boss: not checked.
+3. **Friendly fish**, at most one per list, in this order (`0x004fc070`): guppies (skipped while Wadsworth shelters them and stage < 2; box `10..70`), Oscars (`10..70`), Starcatchers (`10..70`, death `0x004f3c60(1)`), Ultravores (`10..150`), Guppycrunchers (`10..70`, death `0x004f2890(1)`), Beetlemunchers (`10..70`, `Fish::Die` slot 88), Breeders (`10..70`). Each victim dies as it would from a targeted missile (DIE, corpse), and the victim's own missile, if any, is removed first. The missile **keeps flying**. Pets and the boss: not checked. The sim builds all seven lists in this order; the Starcatcher, Guppycruncher and Beetlemuncher entries are still `static` (no capture has a redirected ball pass over one).
 
 ## 7. Drawing and sound
 
@@ -236,7 +236,7 @@ Kind 1 does **not** use `IMAGE_MISSILE`. It is an energy ball, `IMAGE_ENERGYBALL
 1. colour (100, 100, 255) at alpha 55, or (175, 175, 50) at alpha 255 once redirected (`+0x190` set); cel `+0x194` (the 0..4 spin cel);
 2. colour (100, 100, 255) at alpha 255; cel 5 (the solid core).
 
-Then draw mode and colourise are reset. The targeted fish gets the crosshair, as with kind 0 (`alien-kind5.md` §7.2). The fish's crosshair counter `+0x90` is drawn as cel `+0x90 / 4` of `IMAGE_CROSSHAIR`. Guppycrunchers are targets too (they carry `+0x90`/`+0x98`): `confirmed` in `tank35_kind6_01` frame 7, where a missile is on a Guppycruncher. The frame tests now load the Guppycruncher's `+0x98`/`+0x90` from the capture and draw the crosshair, unmasked (`tank_3_5_kind6_frames_match_original`, `tank_3_5_redirect_frames_match_original`). The sim's missiles don't pick Guppycrunchers as targets yet.
+Then draw mode and colourise are reset. The targeted fish gets the crosshair, as with kind 0 (`alien-kind5.md` §7.2). The fish's crosshair counter `+0x90` is drawn as cel `+0x90 / 4` of `IMAGE_CROSSHAIR`. Guppycrunchers are targets too (they carry `+0x90`/`+0x98`): `confirmed` in `tank35_kind6_01` frame 7, where a missile is on a Guppycruncher. The frame tests now load the Guppycruncher's `+0x98`/`+0x90` from the capture and draw the crosshair, unmasked (`tank_3_5_kind6_frames_match_original`, `tank_3_5_redirect_frames_match_original`). The sim now targets them too and steps their counter (§6.1): `traced` by `tank_3_grubber_missiles`, which compares the Guppycrunchers' `+0x98` flag and `+0x90` counter every tick.
 
 The redirected colour is `confirmed`: `tank35_redirect_01` frame 5 has a clicked ball drawn (175, 175, 50) at alpha 255, matched by `tank_3_5_redirect_frames_match_original`.
 

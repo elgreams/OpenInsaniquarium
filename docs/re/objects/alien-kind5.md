@@ -70,7 +70,7 @@ There is no wall bounce. It presses against x = −10 or 490 until the mode chan
 
 ### 3.2 Firing (`0x004fdb06`..`0x004fdd2f`)
 
-Each tick that reaches step 7, if the kind is 5 **and "has prey"** (`0x004d4580`: guppies, Oscars, Starcatchers or some pets exist, or a boss):
+Each tick that reaches step 7, if the kind is 5 **and "has prey"** (`0x004d4580`: a boss is in (board `+0x110`), else the empty-tank count `0x005392a0`: guppies, Oscars, Starcatchers, Ultravores, Guppycrunchers, Beetlemunchers or Breeders; `static`, read from the disassembly, and the sim's gate since `tank_3_grubber_missiles`; pets don't count):
 
 1. `+0x1a4 += 1`. If `+0x1a4 ≤ +0x1a8`, stop.
 2. `fired = false`. The launch points depend on the facing (`vx ≥ 0`, double compare against 0):
@@ -216,7 +216,7 @@ Speed: vx and vy each step by 0.2 up to about ±1.8–2.0 (§6.1), so through th
 **PickTarget** (`0x004e8df0`, `this` = the alien; the pushed argument 1 or 0 is ignored, `RET 4` with no read of it). It clears the alien's byte `+0x190`, then walks the board's **master set `+0x104`** (a `std::set`, so **pointer-address order**, as `NearestPrey`). An object is a candidate if:
 
 - `+0xac < 0` and `+0x120 < 1` (the same filter as `NearestPrey`), **and `+0x98 == 0`** (no missile already on it);
-- by type `+0x8c`: `0` guppy unless protected (`0x00500ff0`: Wadsworth's shelter count `0x005e89d0` ≠ 0 and the guppy's stage `+0x1a0 < 2`; `pet-wadsworth.md`); `5..10` (Oscar, Ultravore, Gekko, Starcatcher, Grubber, Breeder) always; `0x14/0x15` pets only with a boss; anything else no.
+- by type `+0x8c`: `0` guppy unless protected (`0x00500ff0`: Wadsworth's shelter count `0x005e89d0` ≠ 0 and the guppy's stage `+0x1a0 < 2`; `pet-wadsworth.md`); `5..10` (Oscar, Ultravore, Gekko, Starcatcher, Grubber, Breeder) always (Grubbers `traced` by `tank_3_grubber_missiles`, Starcatchers and Gekkos `static`; the score uses the object's own half size, so 80 for an Ultravore, `static`); `0x14/0x15` pets only with a boss; anything else no.
 
 Score: `d² = (acx − (o.ix + o.w/2))² + (acy − (o.iy + o.h/2))²` (ints), with `(acx, acy)` the **alien's widget centre** `(ix + 80, iy + 80)`. It keeps the candidate with the **largest** d² (`best < d²`, best starting at 0; ties keep the earlier one in address order). So **each missile goes to the farthest eligible fish** from the Destructor, then the next farthest, and so on. No RNG.
 
@@ -262,7 +262,7 @@ On a hit, the missile calls its own vtable `+0x134` (`0x004f93a0`, Ghidra's `vfu
 1. Clear the target's `+0x98`.
 2. **Kill the target** by its type, with argument 1 (the "real death" flag):
    - 0 guppy, 5 Oscar, 6 Ultravore, 7 Gekko: `Fish::Die` (vtable `+0x160`, `0x004d5f90` for the base class): sample `0x117` `DIE` (gap 3), a **`DeadFish` corpse**, then removal (list, widget manager, master set, shadow), `board+0x488 += 1`. No RNG (`fish-guppy.md#dead-fish`, `carnivore.md`).
-   - 8 Starcatcher: `0x004f3c60(1)`; 9 Grubber: `0x004f2890(1)`; 10 Breeder: `0x004dd5d0(1)` (their own deaths, no RNG; `pet-shrapnel.md` lists the same routines). The Breeder kill is `traced` (`tank_4_pairs`); Starcatcher and Grubber `static`.
+   - 8 Starcatcher: `0x004f3c60(1)`; 9 Grubber: `0x004f2890(1)`; 10 Breeder: `0x004dd5d0(1)` (their own deaths, no RNG; `pet-shrapnel.md` lists the same routines). The Breeder kill is `traced` (`tank_4_pairs`), the Grubber kill by a kind-1 missile `traced` (`tank_3_grubber_missiles`); Starcatcher and Gekko kills `static`. Each removal (Starcatcher `0x004f3ad0`, Grubber `0x004f2740`, Gekko slot 87 `0x004d9e60`, Fish slot 87 `0x004df0b0`) first removes a missile still on the dying object (`static`); the sim does this on every removal path (starving, eaten, bombs, missiles).
    - `0x14/0x15` pets (boss only): their slot 76 (`0x004e0e70`), removal.
 3. Remove the missile (§6.3): explosion and debris.
 

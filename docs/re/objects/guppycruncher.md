@@ -229,6 +229,12 @@ A Shrapnel bomb walks `board+0xc4` (Grubbers) after the guppies, Oscars, Ultravo
 
 `traced` (`tank_3_shrapnel_grubbers`: the bomb kills the Grubber at capture tick 8171; the Grubber list, its corpse, the 3-1 message and the Larvae are compared).
 
+### Killed by a missile
+
+PickTarget (`alien-kind5.md#61-target-choice-0x004e8df0-and-steering-0x004ff4e0`) takes Grubbers (type 9) like any other fish: farthest from the alien, `+0x98` set to the missile. While a missile is on it, the animation step (`0x004d7b40`) ends with `0x004d7020`: `+0x90 = (+0x90 + 1) % 20`, the crosshair counter. A hit calls `0x004f2890(1)`, the same death as starving or a Shrapnel bomb: `DIE`, remove (missile detached first, the 3-1 chain), kind-9 corpse. A redirected kind-1 ball tests Grubbers after Ultravores (`alien-kind6.md` §6.5).
+
+`traced` (`tank_3_grubber_missiles`: `tank3-5_grubber_missile_01`, kind-6 volleys target and kill both Guppycrunchers; the list, `+0x98`, `+0x90` and the corpses are compared). The redirected-ball hit is `static`.
+
 ### Revived by Angie
 
 `0x005454f0(wx)` builds `new Grubber(wx)` through the same ctor (`0x004ea740`, 5 draws, see Construction: its y is a fresh `r % 5 + 360` and isn't set to 65 as in a purchase), adds it to `+0xc4` and the widget list, gives it a shadow (`0x00544800`, 1 draw) and rebuilds the z-order. 6 app draws in total, no facing.

@@ -94,6 +94,8 @@ Kind 6 is a floor walker (y = 280) that fires kind-1 missiles. Kind-1 missiles a
 
 **Not yet exercised:** click-to-redirect, Wadsworth shelter check, Stanley vs kind-1 missile. These remain `static` in `alien-kind6.md`.
 
+**Missiles on Guppycrunchers** (`traced`, `tank_3_grubber_missiles`, 2026-12-15): `tank3-5_grubber_missile_01` (3-5, no pets, money 30000, wave kind 6 pushed, two Guppycrunchers bought). PickTarget takes Guppycrunchers, Starcatchers and Beetlemunchers (types 7..9) as well as guppies, Oscars, Ultravores and Breeders; the kind-6 volleys at board clocks 3085 and 3589 each put a missile on a Guppycruncher and kill it. The replay compares the Guppycruncher list (every field, `+0x98`, the `+0x90` crosshair counter), the corpses and the missiles with no masks. The firing gate is `has_fish || boss` (`0x004d4580`), and kind 6's pre-fire check is a PickTarget. Starcatcher and Beetlemuncher targets, and redirected-ball hits on them, are built but `static`.
+
 ### 5. Alien kind 7
 
 `traced` (`tank_3_3`).

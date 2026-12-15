@@ -256,6 +256,12 @@ The `DeadFish` of **kind 8** (`fish-guppy.md#dead-fish`, update `0x004f64e0`):
 
 `traced` by `tank_2_3_nopets` (`tank2-3_nopets_01`: hunger to 0, removal, the kind-8 corpse with vy 0 → −2 and the step-2.3 vx, no RNG). The corpse's draw (row 2, unmirrored, white at the fade alpha) and its kept type-1 shadow are `confirmed` by the frame diff `tank25_dead8_01` (frames.rs `tank_2_5_dead_starcatcher_frames_match_original`; `board.md#shadows`). The sound and revival are `static`.
 
+### Killed by a missile
+
+PickTarget takes Starcatchers (type 8) like any fish (`alien-kind5.md` §6.1). The animation step ends with `0x004d7020` (crosshair counter `+0x90 = (+0x90 + 1) % 20`) while `+0x98` is set, and a hit calls `0x004f3c60(1)`: DIE, remove (missile detached first), kind-8 corpse. A redirected kind-1 ball tests Starcatchers after Oscars (`alien-kind6.md` §6.5). The sim does all of this (built with `tank_3_grubber_missiles`, which traces the same path for Guppycrunchers).
+
+`static`: no capture has a missile on a Starcatcher.
+
 ### Remove (`0x004f3ad0`)
 
 Used by starvation (`false`), by being eaten (slot 75, `true`) and by Shrapnel's bomb (`pet-shrapnel.md`, which calls the die `0x004f3c60(1)`).
