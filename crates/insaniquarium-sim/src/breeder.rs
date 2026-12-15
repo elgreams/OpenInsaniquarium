@@ -77,8 +77,6 @@ pub struct Breeder {
 pub struct BreederOut {
     /// Ate food `i` (removed).
     pub ate_food: Option<usize>,
-    /// Spawn a baby guppy at these board coordinates.
-    pub spawn_guppy: Option<(i32, i32)>,
     /// Starved: die (sound, corpse).
     pub died: bool,
     /// Position and vx when it died.
@@ -218,10 +216,12 @@ impl Breeder {
         b
     }
 
-    /// `Breeder::Update` (`0x004f4180`, ~3780 bytes to `0x4f5043`).
+    /// `Breeder::Update` (`0x004f4180`, ~3780 bytes to `0x4f5043`), first
+    /// part: hunger, then the food chase / Gumbo lure / swim modes.
     ///
-    /// Binary order: hunger → food chase / swim modes → timer increments →
-    /// reroll (app RNG) → guppy spawn → damp → drift → clamps → integrate.
+    /// The board then runs the eat handler's draws (slurp, stage advance),
+    /// [`Breeder::timers`] (re-roll and spawn counter), the spawn itself,
+    /// and [`Breeder::motion`], in that order (breeder.md#guppy-spawning).
     ///
     /// Food chase and swim modes are mutually exclusive (same as guppy):
     /// when hungry (hunger < 500) with food present (and no Gus), the
@@ -230,13 +230,12 @@ impl Breeder {
     /// modes 0–4 and patrol 5–9, 40-tick mode_timer threshold).
     ///
     /// `traced` (tank4-1_full_01).
-    pub fn update(
+    pub fn behave(
         &mut self,
         has_aliens: bool,
         food_blocked: bool,
         lure: Option<(i32, i32)>,
         foods: &[Food],
-        rng: &mut MtRand,
     ) -> BreederOut {
         let mut out = BreederOut::default();
 
@@ -292,22 +291,35 @@ impl Breeder {
             _ => {}
         }
 
-        // Timer increments (binary at `0x4f4c5f`).
+        out
+    }
+
+    /// Timer increments (`0x4f4c5f`), the 21-tick re-roll, then the guppy
+    /// spawn routine's counter (`0x004f4030`, breeder.md#guppy-spawning):
+    /// returns where to spawn a guppy this tick. Stage 0 never counts; the
+    /// advance to stage 1 set the counter to 900 earlier in the same update,
+    /// so this tick's increment makes it 901. With an alien or a Bilaterus
+    /// in, the counter doesn't move. The counter is reset before the
+    /// checker `0x004d6bd0`, which always passes in Adventure.
+    /// `traced` (`tank4_1_guppy_spawn`).
+    pub fn timers(&mut self, has_aliens: bool, rng: &mut MtRand) -> Option<(i32, i32)> {
         self.mode_timer += 1;
         self.reroll(rng);
-
-        // Guppy spawn timer (`0x004f4030`, breeder.md#guppy-spawning).
-        // During stage 0 the counter stays at 0. At stage 0→1 the board
-        // sets it to 900 (`update_breeders`). After that it increments
-        // each non-alien tick.
-        if !has_aliens && self.stage >= 1 {
-            self.spawn_counter += 1;
-            if self.spawn_counter >= self.spawn_interval {
-                self.spawn_counter = 0;
-                out.spawn_guppy = Some((self.widget_x + 5, self.widget_y + 10));
-            }
+        if has_aliens || self.stage < 1 {
+            return None;
         }
+        self.spawn_counter += 1;
+        if self.spawn_counter < self.spawn_interval {
+            return None;
+        }
+        self.spawn_counter = 0;
+        // The integer widget position (`+0x30`/`+0x34`), not the doubles.
+        Some((self.widget_x + 5, self.widget_y + 10))
+    }
 
+    /// The rest of `Breeder::Update` after the spawn: damp, drift, clamps,
+    /// sinking bubbles, wall deceleration, animation, integrate.
+    pub fn motion(&mut self, rng: &mut MtRand) {
         // Damp timer (Rhubarb fling: vy decays, `0x4f4d0e`).
         if self.damp_timer > 0 {
             self.vy *= 0.9;
@@ -359,7 +371,6 @@ impl Breeder {
         self.y += self.vy / self.divisor;
         self.widget_x = self.x as i32;
         self.widget_y = self.y as i32;
-        out
     }
 
     /// Animation (`0x004dd000`, breeder.md#drawing), cosmetic: the fish

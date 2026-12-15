@@ -278,6 +278,21 @@ fn tank4_1_matches_original() {
 /// Mode diverges due to within-tick RNG drift from unmodelled consumers.
 #[test]
 fn tank4_1_clean_header() {
+    replay_full_02(None, true);
+}
+
+/// `tank4-1_full_02` up to the Breeder's first guppy (tick 15129), with fish
+/// and sounds compared: the spawn's draws, order, position and sound
+/// (breeder.md#guppy-spawning).
+#[test]
+fn tank4_1_guppy_spawn() {
+    replay_full_02(Some(15129), false);
+}
+
+/// Replays `tank4-1_full_02` (app stream re-synced per tick), comparing
+/// ticks up to `until` if given. `mask_fish_sounds` drops the fish and
+/// sounds groups, which still diverge after the first guppy spawn.
+fn replay_full_02(until: Option<u32>, mask_fish_sounds: bool) {
     let name = "tank4-1_full_02";
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join(format!("../../traces/original/{name}.trace.jsonl"));
@@ -402,7 +417,10 @@ fn tank4_1_clean_header() {
         .collect();
     drop(resync_at);
 
-    let expected = without_debris_shots(&inferred.clean(&decode_capture(&t)), &t);
+    let mut expected = without_debris_shots(&inferred.clean(&decode_capture(&t)), &t);
+    if let Some(until) = until {
+        expected.snapshots.retain(|s| s.tick <= until);
+    }
     let mut board = board_from_capture(&t).unwrap();
     drop(t);
 
@@ -425,12 +443,12 @@ fn tank4_1_clean_header() {
     mask_rng_sounds(&mut actual, &expected);
     inferred.carry_dirty_sounds(&mut actual);
 
-    // Every group is compared except two that still diverge at tick 15129
-    // (the breeder's first guppy: its growth_needed and a sound; follow-up).
     // Breeders are compared in full, with no state resync (breeder.md).
     let mask = |s: &mut harness::trace::Snapshot| {
-        s.state.remove("sounds");
-        s.state.remove("fish");
+        if mask_fish_sounds {
+            s.state.remove("sounds");
+            s.state.remove("fish");
+        }
         let remove_breeders = s
             .state
             .get("breeders")
@@ -463,7 +481,6 @@ fn tank4_1_clean_header() {
             s.state.remove("breeders");
         }
     }
-    let mut expected = expected;
     for s in &mut expected.snapshots {
         mask(s);
     }

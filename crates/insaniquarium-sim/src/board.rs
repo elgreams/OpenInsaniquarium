@@ -1418,8 +1418,10 @@ impl Board {
                 .iter()
                 .find(|f| f.kind == crate::fish::FishKind::Gumbo)
                 .map(|f| (f.widget_x, f.widget_y));
-            let out =
-                self.breeders[i].update(has_aliens, food_blocked, lure, &self.foods, &mut self.rng);
+            // `Breeder::Update` in its own slot (breeder.md#guppy-spawning):
+            // the food step with the eat handler's draws, the timers and
+            // re-roll, the spawn, then the motion.
+            let out = self.breeders[i].behave(has_aliens, food_blocked, lure, &self.foods);
             if let Some(fi) = out.ate_food {
                 if self.sample_ready(0x138, 3) {
                     let s = Sound::slurp(self.rng.next_range(5));
@@ -1434,9 +1436,10 @@ impl Board {
                 // `r % 200 + 500` and the threshold kept (breeder.md#eating).
                 let b = &mut self.breeders[i];
                 if stage == 1 {
-                    b.growth_needed = self.rng.next_range(5) as i32 + 5;
-                    // The spawn counter starts at 900 (breeder.md#eating).
+                    // The spawn counter starts at 900, before this update's
+                    // increment (breeder.md#eating).
                     b.spawn_counter = 900;
+                    b.growth_needed = self.rng.next_range(5) as i32 + 5;
                 } else {
                     b.spawn_interval = self.rng.next_range(200) as i32 + 500;
                 }
@@ -1444,13 +1447,14 @@ impl Board {
                 // on_stage_up. `traced` (tank4-1_full_01, tick 2299).
                 self.on_stage_up(stage);
             }
-            if let Some((gx, gy)) = out.spawn_guppy {
-                // The breeder spawns a baby guppy at its own widget
-                // position. The guppy ctor draws from the app RNG.
-                // `static` (spawn mechanism modelled on Prego).
+            if let Some((gx, gy)) = self.breeders[i].timers(has_aliens, &mut self.rng) {
+                // `Board::AddGuppyAt` (6 ctor draws + shadow), then the
+                // sound `0x005382c0(1)`: sample 0x136 with default flags,
+                // gap 3, no draw. `traced` (`tank4_1_guppy_spawn`).
                 self.add_guppy_at(gx, gy);
                 self.play(0x136, Sound::Sfx);
             }
+            self.breeders[i].motion(&mut self.rng);
             if out.died {
                 let br = self.breeders.remove(i);
                 self.play(0x117, Sound::Die);
