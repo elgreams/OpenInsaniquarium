@@ -177,6 +177,13 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_HELPSHELL",
     "IMAGE_HELPPETCHOOSE",
     "IMAGE_HELPSCREENSAVER",
+    // The ending (`story-screens.md#interlude-the-ending`).
+    "IMAGE_HALO",
+    "IMAGE_AMPCHARGE",
+    "IMAGE_EGGBRINKLEY",
+    "IMAGE_EGGNOSTRADAMUS",
+    "IMAGE_EGGSTANLEY",
+    "IMAGE_EGGWALTER",
 ];
 
 /// A sheet cels are cut from: the image, one cel's size and the grid

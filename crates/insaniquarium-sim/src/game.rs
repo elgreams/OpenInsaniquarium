@@ -332,7 +332,11 @@ impl Game {
             self.music
                 .play(crate::music::LULLABY, 0, crate::music::FADE_IN);
         }
-        s.fade = (s.fade + 0.01).min(1.0);
+        // A triangle wave through its absolute value: at 1.0 it wraps to -1.0.
+        s.fade += 0.01;
+        if s.fade >= 1.0 {
+            s.fade = -1.0;
+        }
         if s.counter < INTERLUDE_END {
             s.counter += 1;
         }

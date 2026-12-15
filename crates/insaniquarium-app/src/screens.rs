@@ -287,46 +287,204 @@ const PET_NAMES: [&str; 24] = [
     "WALTER",
 ];
 
-/// The ending's cast before the pets: name, sheet, row.
-const CAST: [(&str, &str, i32); 15] = [
-    ("Guppy", "IMAGE_SMALLSWIM", 0),
-    ("Carnivore", "IMAGE_SMALLSWIM", 4),
-    ("Starcatcher", "IMAGE_STARCATCHER", 0),
-    ("Guppycruncher", "IMAGE_GRUBBER", 0),
-    ("Beetlemuncher", "IMAGE_GEKKO", 0),
-    ("Breeder", "IMAGE_BREEDER", 0),
-    ("Ultravore", "IMAGE_ULTRA", 0),
-    ("Sylvester", "IMAGE_SYLV", 0),
-    ("Balrog", "IMAGE_BALROG", 0),
-    ("Gus", "IMAGE_GUS", 0),
-    ("Destructor", "IMAGE_DESTRUCTOR", 0),
-    ("Ulysses", "IMAGE_ULYSSES", 0),
-    ("Psychosquid", "IMAGE_PSYCHOSQUID", 0),
-    ("Bilaterus", "IMAGE_BILATERUS", 0),
-    ("Cyrax", "IMAGE_BOSS", 0),
+/// How a cast or dead-pet sprite picks its cel from the counter `c`
+/// (`story-screens.md#interlude-the-ending`).
+#[derive(Clone, Copy)]
+enum Anim {
+    /// `(c % 20) / 2`.
+    Swim,
+    /// `(c % 40) / 4`.
+    Slow,
+    /// 0..9 then 9..0 over 20 ticks.
+    Ping,
+}
+
+impl Anim {
+    fn cel(self, c: i32) -> i32 {
+        match self {
+            Anim::Swim => c % 20 / 2,
+            Anim::Slow => c % 40 / 4,
+            Anim::Ping if c % 20 < 10 => c % 20,
+            Anim::Ping => 19 - c % 20,
+        }
+    }
+}
+
+/// The dead-pet portraits' cels, pets 1..=14 (`0x005188f8`); the rest swim.
+const PORTRAIT_ANIM: [Anim; 14] = {
+    use Anim::*;
+    [
+        Ping, Swim, Swim, Swim, Slow, Ping, Swim, Swim, Swim, Slow, Slow, Swim, Swim, Slow,
+    ]
+};
+
+/// One cast entry: name, advance, justify, sheet, sprite x, sprite y
+/// relative to the line, row and cel. Bilaterus, Amp and Angie have extra
+/// draws, keyed on their sheet.
+type CastEntry = (u32, i32, i32, &'static str, i32, i32, i32, Anim);
+const CAST: [CastEntry; 35] = {
+    use Anim::*;
+    [
+        (0x5a4ac8, 4, 1, "IMAGE_SMALLSWIM", 160, -90, 0, Swim),
+        (0x5a4abc, 0, 2, "IMAGE_SMALLSWIM", 400, -90, 4, Swim),
+        (0x5a4ab0, 4, 1, "IMAGE_STARCATCHER", 160, -90, 0, Swim),
+        (0x5a4aa0, 0, 2, "IMAGE_GRUBBER", 400, -100, 0, Swim),
+        (0x5a4a90, 4, 1, "IMAGE_GEKKO", 160, -90, 0, Swim),
+        (0x5a4a88, 0, 2, "IMAGE_BREEDER", 400, -90, 6, Swim),
+        (0x5a4a7c, 5, 0, "IMAGE_ULTRA", 240, -170, 0, Swim),
+        (0x5a4a70, 8, 1, "IMAGE_SYLV", 120, -180, 0, Swim),
+        (0x5a4a68, 0, 2, "IMAGE_BALROG", 360, -180, 0, Swim),
+        (0x5a4a64, 6, 1, "IMAGE_GUS", 120, -180, 0, Swim),
+        (0x5a4a58, 0, 2, "IMAGE_DESTRUCTOR", 360, -180, 0, Swim),
+        (0x5a4a50, 6, 1, "IMAGE_ULYSSES", 120, -180, 0, Slow),
+        (0x5a4a44, 0, 2, "IMAGE_PSYCHOSQUID", 360, -165, 0, Swim),
+        (0x5a4a38, 6, 1, "IMAGE_BILATERUS", 45, -90, 2, Ping),
+        (0x5a4a30, 0, 2, "IMAGE_BOSS", 360, -180, 0, Swim),
+        (0x59bee4, 7, 1, "IMAGE_STINKY", 160, -90, 0, Swim),
+        (0x59bedc, 0, 2, "IMAGE_NIKO", 400, -105, 0, Ping),
+        (0x59bed4, 4, 1, "IMAGE_ITCHY", 160, -90, 0, Swim),
+        (0x59becc, 0, 2, "IMAGE_PREGO", 400, -105, 0, Swim),
+        (0x59bec4, 4, 1, "IMAGE_ZORF", 160, -105, 0, Swim),
+        (0x59bebc, 0, 2, "IMAGE_CLYDE", 400, -95, 0, Slow),
+        (0x59beb4, 4, 1, "IMAGE_VERT", 160, -90, 0, Ping),
+        (0x59beac, 0, 2, "IMAGE_RUFUS", 400, -90, 0, Swim),
+        (0x59bea4, 4, 1, "IMAGE_MERYL", 160, -105, 0, Swim),
+        (0x59be98, 0, 2, "IMAGE_WADSWORTH", 400, -90, 0, Swim),
+        (0x5a4a28, 4, 1, "IMAGE_SEYMOUR", 160, -90, 0, Slow),
+        (0x5a4a1c, 0, 2, "IMAGE_SHRAPNEL", 400, -100, 0, Slow),
+        (0x5a4a14, 4, 1, "IMAGE_GUMBO", 160, -90, 0, Swim),
+        (0x5a4a0c, 0, 2, "IMAGE_BLIP", 400, -90, 0, Swim),
+        (0x5a4a04, 4, 1, "IMAGE_RHUBARB", 160, -100, 0, Slow),
+        (0x5a49fc, 0, 2, "IMAGE_NIMBUS", 400, -90, 0, Swim),
+        (0x5a49f8, 4, 1, "IMAGE_AMP", 120, -75, 0, Swim),
+        (0x5a49f0, 0, 2, "IMAGE_GASH", 400, -100, 0, Swim),
+        (0x5a49e8, 4, 1, "IMAGE_ANGIE", 160, -100, 0, Swim),
+        (0x5a49e0, 0, 2, "IMAGE_PRESTO", 400, -90, 0, Swim),
+    ]
+};
+/// Bilaterus's other seven cels before the tail cel: x, y, col, row.
+const BILATERUS_CELS: [(i32, i32, i32, i32); 7] = [
+    (255, -90, 9, 4),
+    (225, -95, 2, 7),
+    (195, -100, 2, 6),
+    (165, -95, 2, 6),
+    (135, -85, 2, 7),
+    (105, -80, 2, 6),
+    (75, -85, 2, 7),
+];
+/// The bonus pets: id, name, justify, sheet, sprite x, egg image, egg x.
+const ENDING_BONUS: [(usize, u32, i32, &str, i32, &str, i32); 4] = [
+    (
+        20,
+        0x5a33fc,
+        1,
+        "IMAGE_BRINKLEY",
+        160,
+        "IMAGE_EGGBRINKLEY",
+        150,
+    ),
+    (
+        21,
+        0x5a49d4,
+        2,
+        "IMAGE_NOSTRADAMUS",
+        400,
+        "IMAGE_EGGNOSTRADAMUS",
+        390,
+    ),
+    (
+        22,
+        0x5a49cc,
+        1,
+        "IMAGE_STANLEY",
+        160,
+        "IMAGE_EGGSTANLEY",
+        150,
+    ),
+    (23, 0x5a49c4, 2, "IMAGE_WALTER", 400, "IMAGE_EGGWALTER", 390),
 ];
 
-/// The ending's text lines, in drawing order (`story-screens.md#interlude-the-ending`).
-const ENDING_INTRO: [u32; 10] = [
-    0x5a248c, 0x5a4e70, 0x5a4e44, 0x5a4e28, 0x5a4e04, 0x5a4df0, 0x5a4dbc, 0x5a4d9c, 0x5a4d6c,
-    0x5a4d38,
+/// The ending's intro: "Congratulations!" then nine lines, with their
+/// advances (`story-screens.md#interlude-the-ending`).
+const ENDING_INTRO: [(u32, i32); 10] = [
+    (0x5a248c, 0),
+    (0x5a4e70, 2),
+    (0x5a4e44, 2),
+    (0x5a4e28, 1),
+    (0x5a4e04, 2),
+    (0x5a4df0, 1),
+    (0x5a4dbc, 3),
+    (0x5a4d9c, 1),
+    (0x5a4d6c, 2),
+    (0x5a4d38, 1),
 ];
-/// The comment on the number of pets lost, by bracket: 0, 1, 2–3, 4–5, 6–10.
-const ENDING_COMMENTS: [&[u32]; 5] = [
+/// The comment on the number of pets lost, by bracket: 0, 1, 2–3, 4–5,
+/// 6–10; each line with its advance.
+const ENDING_COMMENTS: [&[(u32, i32)]; 5] = [
     &[
-        0x5a4d1c, 0x5a4d00, 0x5a4ce8, 0x5a4cd0, 0x5a4cb8, 0x5a4ca0, 0x5a4c84,
+        (0x5a4d1c, 0),
+        (0x5a4d00, 1),
+        (0x5a4ce8, 1),
+        (0x5a4cd0, 1),
+        (0x5a4cb8, 3),
+        (0x5a4ca0, 1),
+        (0x5a4c84, 3),
     ],
-    &[0x5a4c68, 0x5a4c50, 0x5a4c38, 0x5a4c18, 0x5a4c00],
-    &[0x5a4bec, 0x5a4bd8, 0x5a4bc4, 0x5a4bac],
-    &[0x5a4b8c, 0x5a4b70, 0x5a4b60],
-    &[0x5a4b30, 0x5a4b24],
+    &[
+        (0x5a4c68, 5),
+        (0x5a4c50, 1),
+        (0x5a4c38, 1),
+        (0x5a4c18, 2),
+        (0x5a4c00, 1),
+    ],
+    &[(0x5a4bec, 5), (0x5a4bd8, 1), (0x5a4bc4, 2), (0x5a4bac, 1)],
+    &[(0x5a4b8c, 5), (0x5a4b70, 1), (0x5a4b60, 2)],
+    &[(0x5a4b30, 7), (0x5a4b24, 1)],
 ];
-const ENDING_THANKS: [u32; 3] = [0x5a4b10, 0x5a4af4, 0x5a4ad8];
-const ENDING_SPECIAL: [u32; 6] = [0x5a48d4, 0x5a48f8, 0x5a48e4, 0x5a48c0, 0x5a48b0, 0x5a48a4];
-const ENDING_LAST: [u32; 5] = [0x5a4894, 0x5a4880, 0x5a4864, 0x5a4860, 0x5bfe98];
+/// "Thanks", "We'll see you", the title and "Cast": text, advance, font.
+const ENDING_THANKS: [(u32, i32, u8); 4] = [
+    (0x5a4b10, 8, 1),
+    (0x5a4af4, 1, 1),
+    (0x5a4ad8, 4, 0),
+    (0x5a4ad0, 4, 0),
+];
+/// The ending's credits after "Credits": roles (font 0, advance 3) each
+/// followed by their names (font 1, advance 1).
+const ENDING_CREDITS: [(u32, &[u32]); 11] = [
+    (0x5a46e8, &[0x5a46f4]),
+    (0x5a46dc, &[0x5a49ac, 0x5a499c]),
+    (0x5a46b0, &[0x5a46f4, 0x5a4990, 0x5a4980]),
+    (0x5a465c, &[0x5a4970, 0x5a4960]),
+    (0x5a462c, &[0x5a46f4]),
+    (0x5a4624, &[0x5a4950, 0x5a46f4]),
+    (0x5a45f4, &[0x5a4944]),
+    (0x5a45d0, &[0x5a45c4]),
+    (0x5a45c0, &[0x5a4938, 0x5a4928, 0x5a4918, 0x5a4908]),
+    (0x5a48f8, &[0x5a48e4]),
+    (0x5a48d4, &[0x5a48c0, 0x5a48b0, 0x5a48a4, 0x5a4894]),
+];
+/// The closing lines: text, advance, font.
+const ENDING_LAST: [(u32, i32, u8); 4] = [
+    (0x5a4880, 7, 1),
+    (0x5a4864, 1, 0),
+    (0x5a4860, 1, 1),
+    (0x5bfe98, 1, 0),
+];
 /// The ending's line spacing (`+0xb0`) and first line y (`+0xac`).
 const LINE: i32 = 35;
 const ENDING_TOP: i32 = 540;
+/// The dead-pet rows' portrait x (`0x5e1a28`, `0x5e1a3c`; row 3 = row 1)
+/// and y above the row's line (`0x5e19ec`, `0x5e1a00`, `0x5e1a14`).
+const DEAD_X: [[i32; 5]; 3] = [
+    [480, 360, 240, 120, 0],
+    [10, 130, 250, 370, 490],
+    [480, 360, 240, 120, 0],
+];
+const DEAD_DY: [[i32; 5]; 3] = [
+    [90, 70, 80, 90, 70],
+    [70, 90, 80, 70, 90],
+    [90, 70, 80, 90, 70],
+];
 
 /// The fonts these screens use and their cached layers.
 pub struct ScreenArt {
@@ -335,28 +493,13 @@ pub struct ScreenArt {
     c14: Option<ImageFont>,
     c14_outline: Option<ImageFont>,
     c12: Option<ImageFont>,
+    /// `FONT_LIDDIE18` / `FONT_LIDDIE15`: the ending's two line fonts.
+    l18: Option<ImageFont>,
+    l15: Option<ImageFont>,
     text: Option<ExeText>,
     images: HashMap<&'static str, Arc<Rgba>>,
     layers: HashMap<String, Arc<Rgba>>,
     labels: HashMap<(String, u8), Arc<Rgba>>,
-    ending: Option<(Vec<i32>, Vec<Item>)>,
-}
-
-/// One entry of the ending's scroll.
-#[derive(Clone)]
-enum Item {
-    Line {
-        y: i32,
-        text: String,
-        colour: [u8; 3],
-    },
-    Sprite {
-        y: i32,
-        x: i32,
-        sheet: &'static str,
-        row: i32,
-        amp: bool,
-    },
 }
 
 impl ScreenArt {
@@ -368,11 +511,12 @@ impl ScreenArt {
             c14: f("data/ContinuumBold14.txt"),
             c14_outline: f("data/ContinuumBold14outback.txt"),
             c12: f("data/ContinuumBold12.txt"),
+            l18: f("data/Liddie18.txt"),
+            l15: f("data/Liddie15.txt"),
             text: ExeText::load(data),
             images: HashMap::new(),
             layers: HashMap::new(),
             labels: HashMap::new(),
-            ending: None,
         }
     }
 
@@ -393,7 +537,7 @@ impl ScreenArt {
     }
 
     /// A white text image (font 0 = JF10, 1 = JF17, 2 = CB14, 3 = CB12,
-    /// 4 = CB14's outline) placed with
+    /// 4 = CB14's outline, 5 = Liddie18, 6 = Liddie15) placed with
     /// its baseline at `y`, centred on `cx` (`None`: left edge at `x`).
     fn label(
         &mut self,
@@ -409,6 +553,8 @@ impl ScreenArt {
             1 => self.f17.as_ref(),
             3 => self.c12.as_ref(),
             4 => self.c14_outline.as_ref(),
+            5 => self.l18.as_ref(),
+            6 => self.l15.as_ref(),
             _ => self.c14.as_ref(),
         }?;
         let w = f.width(text.as_bytes());
@@ -477,7 +623,7 @@ pub fn frame(
         Screen::Title(t) => title(t, cursor, down, art, img, &mut f),
         Screen::Help(h) => help(h, cursor, down, art, img, sheets, &mut f),
         Screen::Story(s) => story(s, &game.profile, cursor, down, art, img, sheets, &mut f),
-        Screen::Interlude(s) => ending(s, &game.profile, cursor, art, sheets, &mut f),
+        Screen::Interlude(s) => ending(s, &game.profile, cursor, art, &mut f),
         _ => return None,
     }
     Some(f)
@@ -1306,144 +1452,96 @@ pub fn ending_link(art: &ScreenArt) -> Option<Rect> {
     Some((630 - w, 460 - h / 2, w, h))
 }
 
-/// The scroll's items; built once per ending.
-fn ending_items(art: &ScreenArt, s: &InterludeScreen, p: &Profile) -> Vec<Item> {
-    let yellow = [255, 255, 136];
-    let white = [255; 3];
-    let mut items = Vec::new();
-    let mut y = ENDING_TOP;
-    let line = |items: &mut Vec<Item>, y: &mut i32, text: String, colour| {
-        items.push(Item::Line {
-            y: *y,
-            text,
-            colour,
-        });
-        *y += LINE;
-    };
-    let known = art.text.is_some();
-    for (i, &v) in ENDING_INTRO.iter().enumerate() {
-        let text = if known {
-            art.s(v)
-        } else if i == 0 {
-            "Well done!".into()
-        } else {
-            String::new()
-        };
-        line(
-            &mut items,
-            &mut y,
-            text,
-            if i == 0 { yellow } else { white },
-        );
-    }
-    // The pets lost in the boss fight, five a row.
-    for chunk in s.lost.chunks(5) {
-        y += LINE;
-        let n = chunk.len() as i32;
-        for (k, &id) in chunk.iter().enumerate() {
-            items.push(Item::Sprite {
-                y,
-                x: 320 + (k as i32 * 2 - (n - 1)) * 55,
-                sheet: STORY_SHEETS[id as usize],
-                row: 0,
-                amp: false,
-            });
-        }
-        y += 90;
-    }
-    let lost = s.lost.len();
-    let bracket = match lost {
-        0 => Some(0),
-        1 => Some(1),
-        2..=3 => Some(2),
-        4..=5 => Some(3),
-        6..=10 => Some(4),
-        _ => None,
-    };
-    if let Some(b) = bracket
-        && known
-    {
-        y += LINE;
-        for &v in ENDING_COMMENTS[b] {
-            line(
-                &mut items,
-                &mut y,
-                art.s(v).replace("%d", &lost.to_string()),
-                white,
-            );
-        }
-    }
-    y += LINE;
-    for v in ENDING_THANKS {
-        line(
-            &mut items,
-            &mut y,
-            if known { art.s(v) } else { String::new() },
-            yellow,
-        );
-    }
-    // The cast: name, then the animated sprite.
-    y += LINE;
-    if known {
-        line(&mut items, &mut y, art.s(0x5a4ad0), yellow);
-    }
-    let pets = PET_NAMES.iter().enumerate().map(|(id, &name)| {
-        let named = !(20..24).contains(&id) || p.pets[id];
-        let name = if named { name.to_owned() } else { "?".into() };
-        (name, STORY_SHEETS[id], 0, id == 16, named)
-    });
-    let cast = CAST
-        .iter()
-        .map(|&(n, s, r)| (n.to_owned(), s, r, false, true))
-        .chain(pets);
-    for (name, sheet, row, amp, show) in cast {
-        line(&mut items, &mut y, name, white);
-        if show {
-            items.push(Item::Sprite {
-                y,
-                x: 320,
-                sheet,
-                row,
-                amp,
-            });
-        }
-        y += 120;
-    }
-    if known {
-        y += LINE;
-        line(&mut items, &mut y, art.s(0x5a49bc), yellow);
-        for (role, name) in CREDITS {
-            if role != 0 {
-                line(&mut items, &mut y, art.s(role), yellow);
-            }
-            line(&mut items, &mut y, art.s(name), white);
-        }
-        for (i, v) in ENDING_SPECIAL.into_iter().enumerate() {
-            let c = if i == 0 || i == 3 { yellow } else { white };
-            line(&mut items, &mut y, art.s(v), c);
-        }
-        y += LINE;
-        for v in ENDING_LAST {
-            line(&mut items, &mut y, art.s(v), white);
-        }
-    }
-    items
+/// Draws the ending's lines the way `0x0051bf60` does: a cursor that moves
+/// down 35 px per advance, three justifications, two fonts.
+struct EndingLines<'a> {
+    art: &'a mut ScreenArt,
+    f: &'a mut Frame,
+    x: i32,
+    y: i32,
+    scroll: i32,
 }
 
-/// `story-screens.md#interlude-the-ending`. The text scrolls up 1 px per
-/// tick and stops with the counter (the scroll formula is unread: `guess`).
+impl EndingLines<'_> {
+    /// Font 0 = Liddie18 (215, 255, 255), 1 = Liddie15 (150, 250, 250);
+    /// justify 0 = centred on 325, 1 = the left column, 2 = the right.
+    fn line(&mut self, text: &str, adv: i32, font: u8, just: i32) {
+        self.y += LINE * adv;
+        let Some(fnt) = (if font == 0 {
+            self.art.l18.as_ref()
+        } else {
+            self.art.l15.as_ref()
+        }) else {
+            return;
+        };
+        let w = fnt.width(text.as_bytes());
+        self.x = match just {
+            0 => (650 - w) / 2,
+            1 => (395 - w) / 2,
+            2 => (885 - w) / 2,
+            _ => self.x,
+        };
+        let y = self.y - self.scroll;
+        if text.is_empty() || !(-20..HEIGHT as i32 + 40).contains(&y) {
+            return;
+        }
+        let (id, colour) = if font == 0 {
+            (5, [215, 255, 255])
+        } else {
+            (6, [150, 250, 250])
+        };
+        if let Some(mut t) = self.art.label(id, text, self.x, y, false, 1.0) {
+            t.colour = colour;
+            self.f.texts.push(t);
+        }
+    }
+
+    fn text(&mut self, va: u32, adv: i32, font: u8, just: i32) {
+        let t = self.art.s(va);
+        self.line(&t, adv, font, just);
+    }
+
+    /// A cel with its top-left at (`x`, `y`) in scroll coordinates.
+    fn cel(&mut self, sheet: &'static str, col: i32, row: i32, x: i32, y: i32) -> &mut Cel {
+        self.f
+            .cels
+            .push(Cel::new(sheet, col, row, x, y - self.scroll, 1.0));
+        self.f.cels.last_mut().unwrap()
+    }
+
+    /// Angie with her halo (`0x0051af10`): the halo is the same cel of
+    /// `IMAGE_HALO`, additive, alpha |fade|·255.
+    fn angie(&mut self, x: i32, y: i32, cel: i32, fade: f32, mirror: bool) {
+        self.cel("IMAGE_ANGIE", cel, 0, x, y).mirror = mirror;
+        let a = (fade.abs() * 255.0) as i32;
+        let c = self.cel("IMAGE_HALO", cel, 0, x, y);
+        *c = c.clone().mirror(mirror).additive().alpha(a);
+    }
+}
+
+/// The 25 dead-pet slots (`0x00518650`): the lost pets then −1; with
+/// fewer than 4, shifted one slot right.
+fn ending_slots(lost: &[i32]) -> [i32; 25] {
+    let mut slots = [-1; 25];
+    for (s, &p) in slots.iter_mut().zip(lost) {
+        *s = p;
+    }
+    if lost.len() <= 3 {
+        slots.copy_within(0..3, 1);
+        slots[0] = -1;
+    }
+    slots
+}
+
+/// `story-screens.md#interlude-the-ending`: Draw `0x00525a60` and the
+/// overlay `0x00518730`, minus the bubbles.
 fn ending(
     s: &InterludeScreen,
     p: &Profile,
     cursor: Option<(i32, i32)>,
     art: &mut ScreenArt,
-    sheets: &Sheets,
     f: &mut Frame,
 ) {
-    if art.ending.as_ref().is_none_or(|e| e.0 != s.lost) {
-        let items = ending_items(art, s, p);
-        art.ending = Some((s.lost.clone(), items));
-    }
     if let Some(bg) = art.layer("ending".into(), |_| {
         let mut out = Rgba::new_transparent(WIDTH, HEIGHT);
         fill(
@@ -1455,51 +1553,150 @@ fn ending(
     }) {
         f.texts.push(full(bg, 0.0));
     }
-    // The last item stops just above the middle of the screen.
-    let items = art.ending.as_ref().map(|e| e.1.clone()).unwrap_or_default();
-    let last = items
-        .iter()
-        .map(|i| match i {
-            Item::Line { y, .. } | Item::Sprite { y, .. } => *y,
-        })
-        .max()
-        .unwrap_or(0);
-    let scroll = s.counter.min(last - 200);
-    for item in items {
-        match item {
-            Item::Line { y, text, colour } => {
-                let y = y - scroll;
-                if (-40..HEIGHT as i32 + 40).contains(&y)
-                    && !text.is_empty()
-                    && let Some(mut t) = art.label(0, &text, 320, y, true, 1.0)
-                {
-                    t.colour = colour;
-                    f.texts.push(t);
-                }
+    let c = s.counter;
+    let (swim, slow, ping) = (Anim::Swim.cel(c), Anim::Slow.cel(c), Anim::Ping.cel(c));
+    let mut d = EndingLines {
+        art,
+        f,
+        x: 0,
+        y: ENDING_TOP,
+        scroll: c,
+    };
+    for (va, adv) in ENDING_INTRO {
+        d.text(va, adv, u8::from(va != ENDING_INTRO[0].0), 0);
+    }
+    d.y += 150;
+    let top = d.y;
+
+    // The dead pets: up to three rows of five, each led by Angie swimming
+    // across; a portrait fades in when she passes it.
+    let lost = s.lost.len() as i32;
+    let slots = ending_slots(&s.lost);
+    for row in 0..3 {
+        if lost <= row as i32 * 5 {
+            break;
+        }
+        let base = top + 150 * row as i32;
+        let (x, mirror) = match row {
+            0 => (640 - 3 * (c - (top - 535)), false),
+            1 => (3 * (c - (top - 280)) - 80, true),
+            _ => (640 - 3 * (c - (top - 25)), false),
+        };
+        d.angie(x, base - 50, swim, s.fade, mirror);
+        for i in 0..5 {
+            let pet = slots[row * 5 + i];
+            let px = DEAD_X[row][i];
+            let start = match (pet, row) {
+                (-1, _) => -100,
+                (_, 1) => ((px + 80) as f64 / 3.0 + (top - 280) as f64) as i32,
+                (_, 0) => ((640 - px) as f64 / 3.0 + (top - 535) as f64) as i32,
+                _ => ((640 - px) as f64 / 3.0 + (top - 25) as f64) as i32,
+            };
+            if start <= 0 || !(0..=23).contains(&pet) || c < start || c >= 1700 {
+                continue;
             }
-            Item::Sprite {
-                y,
-                x,
-                sheet,
-                row,
-                amp,
-            } => {
-                let y = y - scroll;
-                if !(-200..HEIGHT as i32 + 40).contains(&y) {
-                    continue;
+            let anim = PORTRAIT_ANIM
+                .get((pet as usize).wrapping_sub(1))
+                .copied()
+                .unwrap_or(Anim::Swim);
+            let (mut x, mut y) = (px, base - DEAD_DY[row][i]);
+            if pet == 1 {
+                y -= 20;
+            } else if pet == 16 {
+                x -= 40;
+                y += 40;
+            }
+            let a = (5 * (c - start)).min(255);
+            let cel = d.cel(STORY_SHEETS[pet as usize], anim.cel(c), 0, x, y);
+            *cel = cel.clone().alpha(a);
+        }
+    }
+    // The comment on the number lost doesn't move what follows.
+    let bracket = match lost {
+        0 => Some(0),
+        1 => Some(1),
+        2..=3 => Some(2),
+        4..=5 => Some(3),
+        6..=10 => Some(4),
+        _ => None,
+    };
+    if let Some(b) = bracket {
+        for &(va, adv) in ENDING_COMMENTS[b] {
+            let t = d.art.s(va).replace("%d", &lost.to_string());
+            d.line(&t, adv, 1, 0);
+        }
+    }
+    d.y = top + 150;
+    for (va, adv, font) in ENDING_THANKS {
+        d.text(va, adv, font, 0);
+    }
+
+    // The cast: two columns, name then sprite.
+    for (va, adv, just, sheet, x, dy, row, anim) in CAST {
+        d.text(va, adv, 1, just);
+        let y = d.y + dy;
+        let col = match anim {
+            Anim::Swim => swim,
+            Anim::Slow => slow,
+            Anim::Ping => ping,
+        };
+        match sheet {
+            "IMAGE_BILATERUS" => {
+                for (bx, by, bc, br) in BILATERUS_CELS {
+                    d.cel(sheet, bc, br, bx, d.y + by);
                 }
-                let Some(sh) = sheets.get(sheet) else {
-                    continue;
-                };
-                let (w, h) = (sh.cel.0 as i32, sh.cel.1 as i32);
-                let cel = (s.counter / 2) % sh.grid.0 as i32;
-                let mut c = Cel::new(sheet, cel, row, x - w / 2, y + 60 - h / 2, 1.0);
-                if amp {
-                    c = c.additive().alpha((s.fade * 255.0) as i32);
-                }
-                f.cels.push(c);
+                d.cel(sheet, col, row, x, y);
+            }
+            "IMAGE_ANGIE" => d.angie(x, y, col, s.fade, false),
+            "IMAGE_AMP" => {
+                d.cel(sheet, col, row, x, y);
+                let a = ((510.0 * s.fade.abs()) as i32).min(255);
+                let g = d.cel("IMAGE_AMPCHARGE", col, row, x, y);
+                *g = g.clone().additive().tint([255, 255, 200]).alpha(a);
+            }
+            _ => {
+                d.cel(sheet, col, row, x, y);
             }
         }
+    }
+    // The bonus pets, in pairs: named if owned, else "?" and their egg.
+    for (k, (id, va, just, sheet, x, egg, ex)) in ENDING_BONUS.into_iter().enumerate() {
+        if k % 2 == 0 {
+            d.y += 6 * LINE;
+        }
+        if p.pets.get(id).copied().unwrap_or(false) {
+            d.text(va, 0, 1, just);
+            d.cel(sheet, swim, 0, x, d.y - 100);
+        } else {
+            d.line("?", 0, 0, just);
+            d.cel(egg, 0, 0, ex, d.y - 150);
+        }
+    }
+
+    d.text(0x5a49bc, 7, 0, 0);
+    for (role, names) in ENDING_CREDITS {
+        d.text(role, 3, 0, 0);
+        for &n in names {
+            d.text(n, 1, 1, 0);
+        }
+    }
+    for (va, adv, font) in ENDING_LAST {
+        d.text(va, adv, font, 0);
+    }
+    let EndingLines { art, f, .. } = d;
+
+    // The overlay: black bars above the text, then the link.
+    if let Some(bars) = art.layer("ending bars".into(), |_| {
+        let mut out = Rgba::new_transparent(WIDTH, HEIGHT);
+        fill(&mut out, (0, 0, WIDTH as i32, 40), [0, 0, 0, 255]);
+        fill(
+            &mut out,
+            (0, HEIGHT as i32 - 40, WIDTH as i32, 40),
+            [0, 0, 0, 255],
+        );
+        Some(out)
+    }) {
+        f.texts.push(full(bars, 1.8));
     }
     if let Some(r) = ending_link(art) {
         let over = Btn::of(r, cursor, false) != Btn::Up;

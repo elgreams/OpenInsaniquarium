@@ -145,3 +145,98 @@ fn help_pages_match_original() {
         );
     }
 }
+
+/// The ending against `traces/frames/ending_01` (`story-screens.md#interlude-the-ending`).
+/// The capture has no state, so each frame's counter was fitted (set
+/// `ENDING_FIT=1` to rescan) and the lost pets read off the portraits:
+/// Niko..Clyde, Vert, Meryl, Wadsworth, Seymour, Shrapnel, Gumbo (11, so
+/// no comment). The frames from b_t40 on are the same frozen frame (the
+/// CE window took focus). Bubbles aren't drawn, so a few percent differ.
+#[test]
+fn ending_matches_original() {
+    use insaniquarium_app::framediff;
+    let Some(data) = test_data_dir() else { return };
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../traces/frames/ending_01");
+    if !dir.join("b_t40.png").exists() {
+        eprintln!("skip: no ending_01 frames");
+        return;
+    }
+    let src = std::fs::read_to_string(data.join("properties/resources.xml")).unwrap();
+    let manifest = Manifest::parse(&src).unwrap();
+    let images = GameImages::load(&data, &manifest).unwrap();
+    let sheets = scene::sheets(&images, &manifest);
+    let mut art = ScreenArt::load(&data);
+    let mut game = Game::title(Profile {
+        pets: [true; 24],
+        ..Profile::default()
+    });
+    let lost = vec![1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
+    let fit = std::env::var_os("ENDING_FIT").is_some();
+    // (frame, fitted counter)
+    let frames = [
+        ("b_t05", 224),
+        ("b_t10", 412),
+        ("b_t15", 601),
+        ("b_t20", 790),
+        ("b_t30", 1158),
+        ("b_t40", 1285),
+    ];
+    let mut render_at = |counter: i32| {
+        let mut s = InterludeScreen::new(lost.clone());
+        // The fade as Update leaves it after `counter` ticks.
+        for _ in 0..counter {
+            s.fade += 0.01;
+            if s.fade >= 1.0 {
+                s.fade = -1.0;
+            }
+        }
+        s.counter = counter;
+        game.screen = Screen::Interlude(Box::new(s));
+        let frame = screens::frame(&game, None, false, &mut art, &images, &sheets).unwrap();
+        render(&frame, &sheets)
+    };
+    // b_t40 has the CE Lua window over the bottom bar's left side.
+    let mut results = Vec::new();
+    for (name, counter) in frames {
+        let orig = framediff::load_png(&dir.join(format!("{name}.png"))).unwrap();
+        let masked = name == "b_t40";
+        let cmp = |ours: &_| framediff::compare(ours, &orig, |x, y| masked && y >= 440 && x < 485);
+        let counter = if fit {
+            let coarse = (0..1500)
+                .step_by(5)
+                .min_by_key(|&c| (cmp(&render_at(c)).bad * 1e6) as i64)
+                .unwrap();
+            let best = (coarse - 5..=coarse + 5)
+                .min_by_key(|&c| (cmp(&render_at(c)).bad * 1e6) as i64)
+                .unwrap();
+            eprintln!("fit {name}: {best}");
+            best
+        } else {
+            counter
+        };
+        let ours = render_at(counter);
+        let report = cmp(&ours);
+        eprintln!("{name} @ {counter}: {}", report.summary());
+        if std::env::var_os("RENDER_OUT").is_some() {
+            let out = format!(
+                "{}/../../target/ending-{name}-sheet.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            framediff::save_png(
+                &framediff::sheet(&ours, &orig, &report),
+                std::path::Path::new(&out),
+            )
+            .unwrap();
+        }
+        results.push((name, counter, report.bad));
+    }
+    // Bubbles and the link's antialiasing leave under 1%.
+    for (name, counter, bad) in results {
+        assert!(
+            bad < 0.015,
+            "ending {name} at counter {counter}: {:.1}% pixels differ",
+            bad * 100.0
+        );
+    }
+}
