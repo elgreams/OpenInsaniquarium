@@ -6,7 +6,7 @@ Status: tank 1 (1-1 and 1-2, owned pets ≤ 3) is `traced` (`level_start_matches
 
 `App::StartLevel` (`0x0054cbf0`):
 1. `0x0054c540` (screen setup) constructs a fresh **`Board`** (`0x00542150`). The Board constructor makes **3 app draws**: `r % 640` each, stored as floats at `board+0x3d8..0x3e0` (the light-band x positions, `board.md#backdrop`; cosmetic). Confirmed by `tank1-1_full_01`. Then **`Board::InitLevel`** (`0x00541a20`), which resets per-level state and the shop. See `shop-bar.md#level-init-and-per-level-layout`. It sets money 200, food price 5, wave countdown 3000, egg counter 1, laser 2, food level 0 and food quantity 1, then calls `Board::SetupShop`, which overrides the alien kind and countdown per level (`objects/alien-sylvester.md#level-setup`). **No RNG** on tank 1.
-2. If `0x0054b2a0` is set (the final bonus level, or `board+0x2a5`), a different path is taken. Not covered here.
+2. If `0x0054b2a0` is set (the bonus level 6, or `board+0x2a5`), the bonus setup `0x00537e20` runs instead of PopulateLevel: see `sim/bonus-round.md`.
 3. Otherwise **`Board::PopulateLevel`** (`0x005498b0`), then `0x0054b2d0`.
 
 `traced` for tank 1 (Board ctor draws and InitLevel values are restored and replayed). The bonus path (step 2) is `static`.

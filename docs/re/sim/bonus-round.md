@@ -1,6 +1,6 @@
 # Bonus round (Adventure x-6)
 
-Status: every section is `static`. No bonus round has been recorded yet: the only capture near it (`bonus_screen_01`) starts at the bonus screen. Built in the sim and app from this spec; the recording that would turn it into `traced` is still to do. Addresses are inner-PE VAs.
+Status: every section is `static`. No bonus round has been recorded yet: the only capture near it (`bonus_screen_01`) starts at the bonus screen. Built in the sim (`Board::bonus_round`, `Board::update_bonus_round`, `Coin::update_bonus`; unit tests `bonus_round_after_1_5_pays_its_shells`, `bonus_chain_multiplies_and_maxes_at_ten`) and drawn in the app (not frame-checked). The recording that would turn it into `traced` is still to do. Addresses are inner-PE VAs.
 
 After a tank's 5th level, the profile sits on level 6 (`Profile::IsBonusRound`, level == 6 in Adventure). `App::StartLevel` (`0x0054cbf0`) builds a normal Board (ctor, 3 app draws; `InitLevel`; `SetupShop`), then, because `0x0054b2a0` (mode 0 and level 6, or `board+0x2a5`) is set, calls the bonus setup `0x00537e20` instead of `PopulateLevel`, then `0x0054b2d0` (music). The player collects falling shells for a fixed time; the sum becomes the shell reward shown on the bonus screen.
 

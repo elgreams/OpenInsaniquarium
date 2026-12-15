@@ -87,7 +87,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 **Store and levels**
 - [x] Tanks 1–3: every level replayed (1-1 … 3-5). Shop traced on 1-1/1-2, 2-1 and the 2-3 slots; other layouts static (`sim/shop-bar.md`).
 - [ ] Tank 4 and 5-1: every level replayed. 4-1 (`tank4_1.rs`) and 4-3 (`tank_4_3`, recorded 2026-12-15: Gus → pair 10 → Gus) run with no app-stream resync; the 4-2, 4-4 and 4-5 replays still use it. Level-to-level transitions: 1-1 → 1-2 → 1-3 confirmed, 5-1 → 5-2 traced, the rest static (`hatch-screen.md`).
-- [ ] **Bonus rounds** (level 6 of tanks 1–3, `Board::Update` `0x00547b6e`) are not built: the app skips straight to the bonus screen (`Game::next_level`).
+- [ ] **Bonus rounds** (level 6 of tanks 1–3, `sim/bonus-round.md`): built in the sim and app from Ghidra (2026-12-15), all `static`. **Open:** record one in the original and replay it (spawn draws, chain, end timing), frame-check the overlay (pop-up colours are a guess), and the chain sound's pitch rise.
 
 **Screens**
 - [x] Title/loading (`title-screen.md`): built; logic static, layout confirmed by screenshot.
@@ -106,7 +106,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 - [ ] The WHO ARE YOU? list doesn't scroll (8 rows at most); the edit box's caret doesn't blink.
 - [ ] Board saves (`adv1.dat`, Continue Game?) aren't written or read.
 
-**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds, and the app-stream resync on the 4-2, 4-4 and 4-5 replays, are the gaps.
+**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds are built but not traced, and the app-stream resync on the 4-2, 4-4 and 4-5 replays, are the gaps.
 
 ## M5 — Other modes
 

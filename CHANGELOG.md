@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Bonus rounds.** After 1-5, 2-5 and 3-5 you now play the bonus round before the bonus screen, as in the original: after a "BONUS ROUND" intro and a 3-2-1 countdown (or a click), shells rain down for 15, 20 or 25 seconds. Click them to collect them; clicking the same kind in a row raises its multiplier, up to ×25 on the tenth. What you collect is added to your shells. This is worked out from the code only and hasn't been checked against a recording of the original yet. Start one directly with `--level 6`.
+
 ### Fixed
 
 - When Stinky or Clyde picks up a coin, the pickup and its sound now happen before the pet's turn-around choice in the same tick, as in the original. Before, the order of the random draws differed, so later events in the level could come out differently from the original.

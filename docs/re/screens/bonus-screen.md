@@ -192,7 +192,7 @@ Confirmed from disassembly of `ButtonDepress` at `0x0051e060`:
 
 ## Shells
 
-The price is far above what tank 1 pays: shells come from the Virtual Tank and from beating the final boss (+5000 with Presto, `hatch-screen.md`). For recordings, pets 20–23 are given with the CE profile edit (owned bytes `+0x14..+0x17`), as for the other pet zoos (`dynamic-analysis.md#recording-a-pet-zoo-any-pets-any-level`); nothing in the board depends on how they were obtained.
+After a bonus round, the overlay's ctor (`0x0051c8e0`, tank ≠ 5) adds the round's total (`board+0x3f4`) to the profile's shells; see `sim/bonus-round.md#reward` (`static`). Beyond that, the price is far above what tank 1 pays: shells come from the Virtual Tank and from beating the final boss (+5000 with Presto, `hatch-screen.md`). For recordings, pets 20–23 are given with the CE profile edit (owned bytes `+0x14..+0x17`), as for the other pet zoos (`dynamic-analysis.md#recording-a-pet-zoo-any-pets-any-level`); nothing in the board depends on how they were obtained.
 
 `static`.
 
