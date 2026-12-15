@@ -204,6 +204,8 @@ The earlier claim of a `(r & 7) + 4` redraw on every advance (from two data poin
 
 The Breeder produces baby guppies, replacing the guppy buy in tank 4. Spawn routine `0x004f4030` (no arguments; `this` = the Breeder), called from Update.
 
+**Confidence:** the Adventure spawn is `traced` (`tank4_1_guppy_spawn`, which covers the first guppy at tick 15129 of tank4-1_full_02; `tank4_1_clean_header` covers all five spawns of that run). Both replays compare the counter and interval, the 7 app draws, the new guppy's fields and its same-tick update, and sound `0x136`, with no resync and no mask. These stay `static`: the warning hook (step 3), the checker's false branch (step 5, non-Adventure only), the Virtual Tank branch (steps 6 and 8), the 40-shadow cap and the cheat-flag sounds.
+
 Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). The Adventure path (steps 1, 2, 4, 5, 7, 9, AddGuppyAt, the `Fish::Init` draws, the sound) is `traced` by `tank4_1_guppy_spawn` (first spawn at tick 15129 of tank4-1_full_02; `fish` and `sounds` compared up to that tick only). `tank4_1_clean_header` compares `fish` and `sounds` for its whole run, so all five spawns in tank4-1_full_02 (board clocks 1021, 2079, 3137, 4195, 4844) are traced too. The warning hook, the Virtual Tank branch and the 40-shadow cap stay `static`.
 
 ### Where it runs in Update
@@ -241,7 +243,7 @@ So the spawn's draws come **after** this Breeder's slurp/stage-advance and swim 
 5. Shadow `0x00544800`: guppy type 0 → `Board::AddShadow(0, fish)` (`0x00544370`). If the board already holds 40 shadows there is no shadow and **no draw** (`board.md#shadows`); otherwise `Shadow::Shadow` draws once (`r % 5 + 410`).
 6. `Board::RebuildZOrder` (`0x0053aa40`).
 
-`static` (Ghidra `0x00546ef0`, `0x004eef00`, `0x00544800`).
+Steps 1, 2 and 5 (below the cap) are `traced` (`tank4_1_guppy_spawn`, `tank4_1_clean_header`: the new guppy is the last entry of `fish`, and its shadow's `r % 5` is one of the 7 draws the app stream checks). The 40-shadow cap, the widget add (3), the max-guppy statistic (4) and the z-order rebuild (6) are `static` (Ghidra `0x00546ef0`, `0x004eef00`, `0x00544800`); the replays don't compare them.
 
 Unlike `Board::AddRandomGuppy` (`0x00546d70`, the shop/mercy path) there is **no** position draw before the ctor, **no** `vy = r % 5 + 18` / damp `r % 10 + 45` after it, y is not forced to 30, and there is no splash. The new guppy keeps `Fish::Init`'s `vx` (0 or −0.1), `vy = −0.5`, damp timer `+0x208 = 0`, and starts at the y passed in.
 
@@ -285,7 +287,7 @@ On a spawning tick, in order, within this Breeder's Update (all app stream `app+
 5. the sound: **no draw**;
 6. (later in the same Update) sinking bubbles and the mode −1 ceiling re-roll, if they fire.
 
-Total for the spawn itself: **7 app draws** (6 with the 40-shadow cap). The new guppy is appended to the guppy list; whether it also runs its own Update later in the same tick depends on where the guppy list's update falls relative to the Breeders' in the widget order, which this section doesn't settle (`guess`: the Breeder list `+0xc0` updates after the guppies `+0xa0`, so the new guppy first updates next tick).
+Total for the spawn itself: **7 app draws** (6 with the 40-shadow cap). The new guppy is appended to the guppy list, and it **does** run its own `Fish::Update` later in the same tick: it joins the end of the widget list, so the same update pass reaches it after the Breeders (like Prego's newborns, `pet-prego.md`). `traced` (`tank4_1_guppy_spawn`: with the newborn's same-tick update left out, the replay fails at tick 15129 on `fish[0].anim[0]`, expected 1, got 0; checked 2026-12-15).
 
 **Checked against the capture (2026-12-15, `traced`, `tank4_1_guppy_spawn`).** tank4-1_full_02's raw Breeder fields: stage 0 → 1 at board clock 864 with `+0x1d0` = 901 (the eat handler's 900 plus the same tick's increment), interval `+0x1d4` = 1058; the counter reads 1057 at clock 1020 and 0 at clock 1021, the tick the guppy appears (tick 15129). The new guppy's 7 app draws are `Fish::Init` R1–R6 plus the shadow, in that order, then sound `0x136`. An earlier sim set the counter to 900 *after* the Breeder's whole update, overwriting that tick's +1, so it spawned one tick late; the draw-order guess first written here was wrong. The sim now runs, in the Breeder's slot: behaviour (eat, slurp and stage-advance draws, counter = 900), timers (swim re-roll, spawn counter), `AddGuppyAt` + sound, then motion (bubbles, ceiling re-roll, integrate). The sim's `add_guppy_at` has no 40-shadow cap (not reached in tank 4).
 
@@ -417,11 +419,15 @@ The `+0x190 ≤ 320 → y −= 0.25` step at `0x4f4dd3` can't fire in tank 4 (`+
 | Guppy spawn | app | 6 (`Fish::Init`) + 1 (shadow) = 7, inside the Breeder's Update after the swim re-roll (`traced`, `tank4_1_guppy_spawn`; see [Spawn RNG order](#spawn-rng-order)) |
 | Die, remove, hunger | — | none |
 
-`confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim, eat and stage-advance draws `traced` (`tank4_1_clean_header`); the first spawn's draws `traced` (`tank4_1_guppy_spawn`, to tick 15129); later spawns open, since `fish` and `sounds` are still masked in `tank4_1_clean_header`).
+`confirmed` (ctor draw count from PE analysis, verified against `tank4-1_full_01` capture; purchase and level-start from `shop-bar.md` / `level-start.md`; Rhubarb from `pet-rhubarb.md`; swim, eat and stage-advance draws `traced` (`tank4_1_clean_header`); guppy spawn draws `traced`: `tank4_1_guppy_spawn` to the first spawn at tick 15129, and `tank4_1_clean_header` for all five spawns of tank4-1_full_02, with `fish` and `sounds` compared and nothing masked; the 40-shadow cap (6 draws) stays `static`).
 
 ## Deviations
 
 None. An earlier "within-tick food divergence" workaround (the harness replaced the food list and the breeder's eating and position state from the capture every tick) was removed: the drift it hid came from Breeder modelling errors (steering centre and Y bands, bite box, wall deceleration, stage-advance draws, and the missing breeder click handler), not from the guppies. `traced` (`tank4_1_clean_header`).
+
+The guppy spawn needs no artifact choice either: it depends on no heap address, uninitialised field or timing race, and all three tank4_1 replays run it with no resync and no mask (`tank4_1_guppy_spawn`, `tank4_1_clean_header`, `tank4_1_matches_original`). `traced`.
+
+Not a deviation by choice, but not built: the sim's `Board::add_guppy_at` always makes the shadow draw. It has no 40-shadow cap, so with 40 shadows on the board it would draw once more than the original (7 instead of 6). No tank-4 recording comes near 40 shadows. `static`.
 
 ## Open questions
 

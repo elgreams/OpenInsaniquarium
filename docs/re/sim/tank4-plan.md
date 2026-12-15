@@ -46,7 +46,7 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 
 4-1 uses only the Balrog (kind 3, already built) and the new shop layout. The Breeder is the core new fish type.
 
-**Spec status:** `objects/breeder.md` has the full Ghidra-analysed field table, construction (5-param ctor, 2-param ctor), Die path, death sounds, interactions (aliens, Rhubarb, Zorf, Shrapnel, Angie, missiles), and the starvation check. Open: the Update function address, food chase mechanics, guppy spawn mechanism (interval, timer fields, freeze-during-waves, RNG draws), and drawing.
+**Spec status:** `objects/breeder.md` has the full Ghidra-analysed field table, construction (5-param ctor, 2-param ctor), Die path, death sounds, interactions (aliens, Rhubarb, Zorf, Shrapnel, Angie, missiles), and the starvation check. Open at the time: the Update function address, food chase mechanics, the guppy spawn mechanism (interval, timer fields, freeze-during-waves, RNG draws) and drawing. All four have been worked out since. The spawn is now `breeder.md#guppy-spawning`, `traced` (`tank4_1_guppy_spawn`, `tank4_1_clean_header`).
 
 **Build:** Breeder type (spawn, food chase, hunger, death, guppy birth timer), the tank-4 shop layout (slot 1 replaces guppy), the reveal chain (buy carnivore → reveal ultravore → reveal weapon/egg; 4-1 skips weapon), and the level-start path (`0x005471e0`: one breeder with `+0x1a4 = 2`).
 
@@ -124,7 +124,7 @@ Open questions are listed in the spec. Head/bone drawing, the dtor and the coin-
 
 Not covered by the recording: wandering (the tank always had prey, so the 21-tick re-roll never ran), pet and Stanley damage (no Itchy, Rufus, Gash or Stanley), and BoxingGlove hits (Walter's, not the worm's).
 
-**Test:** `tank_4_bilaterus` passes. It replays with app-stream resync (the breeder's draws are still guessed), and the worm and debris lists are compared on every tick (4415 worm ticks), never re-synced. Breeders, fish, coins and money are masked, as in the other tank-4 replays. Breeder state and breeder-born guppies' divisor are taken from the capture each clean tick, because the worm steers on their widgets.
+**Test:** `tank_4_bilaterus` passes. It replays with app-stream resync (`needs_app_resync` in `tank1_1.rs`), and the worm and debris lists are compared on every tick (4415 worm ticks), never re-synced. Breeders, fish, coins and money are masked, as in the other tank-4 replays. Breeder state and breeder-born guppies' divisor are taken from the capture each clean tick, because the worm steers on their widgets. The resync was added when the Breeder's draws were still guessed. Since 2026-12-15 the Breeder, its guppy spawn included, is `traced` without resync in the `tank4_1` replays (step 2), so that reason no longer applies. Nobody has yet tested whether `tank_4_bilaterus` (or the other tank4-2/4-4/4-5 replays) passes without the resync.
 
 Sim fixes from the recording: the worm widget stays at (0, 0) until the first tick after the warp-in; followers step toward the target with `+0.02` first, then `−0.02`; the tail head's `left_of_tail` is set in its draw (`0x004e42c0`) when `−30 < tail.x − bone5.x < 36`; debris pieces start `bounced`, count launch 15 → 0 and cycle 10 cels; each final-death gore Bubble takes global draws (`rand & 3`, one re-roll on 3, then 3 more).
 
