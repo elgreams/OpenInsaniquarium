@@ -1140,6 +1140,49 @@ fn gus_feeds() {
     }
 }
 
+/// The 1-6 bonus round (`tank1-6_bonus_01`), board start to the bonus
+/// screen: the round starts by itself at level tick 160, autoplay clicks
+/// the lowest shell, the chain runs to 3. Compares the shells (spawn order,
+/// kind, position, fall, glide), `board.bonus` (chain, round total,
+/// elapsed, end counter) and the app stream (bonus-round.md).
+#[test]
+fn tank_1_6_bonus_round() {
+    if !captured("tank1-6_bonus_01") {
+        return;
+    }
+    replay_level_tank("tank1-6_bonus_01", 1, 6);
+    // End timing: the board's last tick has the end counter at 101, the
+    // next capture tick shows the bonus screen. One sim step from each of
+    // the last board ticks must open it exactly then (`old > 100`).
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../traces/original/tank1-6_bonus_01.trace.jsonl");
+    let full = Trace::open(&path).unwrap().unwrap();
+    let last = full
+        .snapshots
+        .iter()
+        .rposition(|s| s.state["board"].is_object())
+        .unwrap();
+    let screens = |i: usize| full.snapshots[i].state["pres"]["screens"].clone();
+    assert_eq!(screens(last + 1), serde_json::json!(["bonus"]));
+    for (i, opens) in [(last - 1, false), (last, true)] {
+        let tick = full.snapshots[i].tick;
+        let mut t = harness::replay::window(&full, tick, tick);
+        for s in ["app", "global"] {
+            let rng = harness::replay::rebase_rng(&full, s, tick).unwrap();
+            t.header.rng.insert(s.to_string(), rng);
+        }
+        let mut board = board_from_capture(&t).unwrap();
+        let r = board.bonus.as_ref().expect("a bonus-round board");
+        assert!(r.started && r.end >= 100 && board.coins.is_empty());
+        board.step(&[]);
+        assert_eq!(
+            board.bonus.as_ref().unwrap().done,
+            opens,
+            "bonus screen after capture tick {tick}"
+        );
+    }
+}
+
 /// `tank2-3_gus_02`: the same session, money pushed to 1500 (more guppies)
 /// and the countdown to 500: he eats three guppies and pellets until he
 /// bursts (no corpse, a diamond), and the next wave starts counting.

@@ -354,6 +354,15 @@ while captured < max_ticks and polls < max_ticks * 40 do
       bclock = bclock .. string.format(',"shot_x":%d,"shot_y":%d', i32(board + 0x3d0), i32(board + 0x3d4))
       -- Larvae caught (larva.md#caught-state).
       bclock = bclock .. string.format(',"larvae_caught":%d', i32(board + 0x4a8))
+      -- Bonus round (bonus-round.md): flag +0x2a5, started +0x2a4, mark
+      -- +0x2a8, chain kind/count +0x2ac/+0x2b0, elapsed +0x3b0, clock marks
+      -- +0x3b4/+0x3b8, limit +0x3bc, round total +0x3f4, end counter +0x3f8.
+      if (readBytes(board + 0x2a5, 1) or 0) ~= 0 then
+        bclock = bclock .. string.format(',"bonus":{"started":%d,"mark":%d,"chain_kind":%d,"chain_count":%d,"elapsed":%d,"m3b4":%d,"base_ms":%d,"limit":%d,"total":%d,"end":%d}',
+          readBytes(board + 0x2a4, 1) or 0, i32(board + 0x2a8), i32(board + 0x2ac), i32(board + 0x2b0),
+          i32(board + 0x3b0), i32(board + 0x3b4), i32(board + 0x3b8), i32(board + 0x3bc),
+          i32(board + 0x3f4), i32(board + 0x3f8))
+      end
       -- Message line (MessageWidget at +0x118; board.md#message-line):
       -- timer +0xd0, flash +0xd4, hint id +0xd8, text = std::string at +0x8c.
       local mw = u32(board + 0x118)

@@ -624,6 +624,22 @@ pub fn board_from_capture(t: &Trace) -> Result<Board, ReplayError> {
         if let Some(v) = b.get("ticks").and_then(Value::as_i64) {
             board.level_ticks = v as i32;
         }
+        // A bonus round's fields (`board+0x2a5` set; bonus-round.md).
+        if let Some(r) = b.get("bonus") {
+            let g = |k: &str| r.get(k).and_then(Value::as_i64).unwrap_or(0) as i32;
+            board.bonus = Some(insaniquarium_sim::board::BonusRound {
+                started: g("started") != 0,
+                mark: g("mark"),
+                limit: g("limit"),
+                elapsed: g("elapsed"),
+                base_ms: g("base_ms"),
+                total: g("total"),
+                end: g("end"),
+                chain_kind: g("chain_kind"),
+                chain_count: g("chain_count"),
+                done: false,
+            });
+        }
         if let Some(v) = b.get("flash").and_then(Value::as_i64) {
             board.money_flash = v as i32;
         }
@@ -1125,6 +1141,14 @@ pub fn snapshot(board: &Board) -> Snapshot {
     // Larvae caught `+0x4a8` (larva.md#caught-state): compared when the
     // capture records it (`board.larvae_caught`, since tank3-1_larva_01).
     b["larvae_caught"] = json!(board.larvae_caught);
+    // The bonus round (bonus-round.md), as `ce_capture.lua` records it.
+    if let Some(r) = &board.bonus {
+        b["bonus"] = json!({
+            "started": i32::from(r.started), "mark": r.mark, "chain_kind": r.chain_kind,
+            "chain_count": r.chain_count, "elapsed": r.elapsed, "base_ms": r.base_ms,
+            "limit": r.limit, "total": r.total, "end": r.end,
+        });
+    }
     state.insert("board".into(), b);
     state.insert(
         "larvae".into(),

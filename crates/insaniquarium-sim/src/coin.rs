@@ -200,7 +200,10 @@ impl Coin {
         } else {
             self.y += self.vy;
             if self.y >= FLOOR_Y {
+                // The floor counter `+0x19c` still ticks once, as in normal
+                // play; the bonus round then expires the shell at once.
                 self.y = FLOOR_Y;
+                self.floor_time += 1;
                 self.expire = 5;
             }
         }

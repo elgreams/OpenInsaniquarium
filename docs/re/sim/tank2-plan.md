@@ -20,6 +20,7 @@ From `SetupShop` (`0x00541200`, `sim/shop-bar.md#shop-setup`):
 
 ## Prerequisites
 
+- **Bonus round 1-6** (before the bonus screen): traced by `tank_1_6_bonus_round` (`tank1-6_bonus_01`, `sim/bonus-round.md`); the 2-6/3-6 rounds differ only in the time limit (20/25 s, `static`).
 - **Bonus screen** (tank 1 → tank 2 transition): done. `bonus_screen` replays `bonus_screen_01` exactly: BonusScreen fields (tick, price, purchased), app RNG constant, music (2, 54), the buy action (Brinkley for 20 000, shells 50 000 → 30 000, purchased flag, anim start), and the exit flow (Continue → pet screen → tank 2-1 board). All bonus-screen spec sections except Menu button, "Not Enough Shells" dialog, layout/overlay visuals and the anim counter increment are now `traced`.
 
 ## Steps
