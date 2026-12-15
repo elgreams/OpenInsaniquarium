@@ -24,3 +24,4 @@ If anything fails after the tag is pushed, don't delete or move the tag and don'
 
 - Release archives contain our binary, the two licence files, `README.md`, `CHANGELOG.md`, `dist/data-path.txt` and `dist/gameData/` (the setup placeholders) and, on Windows, the libopenmpt DLLs with their licences. Never anything from the original game (`tools/check_release.sh` enforces this).
 - Release builds never enable the app's `dev` feature (Bevy `dynamic_linking`).
+- Workflow and release scripts must not rely on `unzip`: the `windows-latest` runner's Git Bash had it for v0.1.0 but not for v0.2.0, which broke that release. Use `7z` (workflow) or Python's `zipfile` (`tools/check_release.sh`).
