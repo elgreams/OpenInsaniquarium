@@ -61,7 +61,7 @@ SetupShop tank-4 branch: shop slots, egg prices, wave kinds, re-roll formulas al
 - stage advance at `growth >= growth_needed`, with the redraw after the slurp: `r % 5 + 5` and spawn counter 900 to stage 1, spawn interval `r % 200 + 500` to stage 2;
 - the Breeder's own mouse-down (`0x004e4870`), which drops food like a click on a guppy.
 
-`traced` (`tank4_1_clean_header`, which still masks `fish` and `sounds` for the whole run: they diverge after the first guppy spawn). The breeder's guppy spawn (`0x004f4030` → `0x00546ef0`, 7 app draws, sound `0x136`) is `traced` by `tank4_1_guppy_spawn`, which compares `fish` and `sounds` up to tick 15129 only (the first guppy); the old one-tick-late spawn came from setting the counter to 900 after the tick's increment (`objects/breeder.md#spawn-rng-order`).
+`traced` (`tank4_1_clean_header`, which since 2026-12-15 compares `breeders`, `fish` and `sounds` for the whole run with no breeder or fish mask). The breeder's guppy spawn (`0x004f4030` → `0x00546ef0`, 7 app draws, sound `0x136`) is `traced` by `tank4_1_guppy_spawn` (to tick 15129, the first guppy) and by `tank4_1_clean_header` (all five spawns of the run, board clocks 1021, 2079, 3137, 4195 and 4844, and the guppies' deaths after them; the `breeders[0].mode` divergence at tick 16365 was a consequence of the late first spawn and went away with the counter fix); the old one-tick-late spawn came from setting the counter to 900 after the tick's increment (`objects/breeder.md#spawn-rng-order`).
 
 Since 2026-12-07 `tank4_1_clean_header` is no longer skipped in the full replay suite (`cargo test -q -p harness --test tank4_1 -- --test-threads=1`), so a regression in it fails the suite.
 

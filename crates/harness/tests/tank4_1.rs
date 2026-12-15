@@ -272,13 +272,12 @@ fn tank4_1_matches_original() {
 }
 
 /// Replay of `tank4-1_full_02`, captured with the game process paused during
-/// the CE header read (clean MT state array, no race condition).
-/// Verifies breeder reroll_t and damp — position-independent fields unaffected
-/// by the Draw-side velocity adjustments not yet modelled in the sim.
-/// Mode diverges due to within-tick RNG drift from unmodelled consumers.
+/// the CE header read (clean MT state array, no race condition). Breeders,
+/// fish and sounds are compared for the whole run, through the Breeder's
+/// guppy spawns (breeder.md#guppy-spawning).
 #[test]
 fn tank4_1_clean_header() {
-    replay_full_02(None, true);
+    replay_full_02(None);
 }
 
 /// `tank4-1_full_02` up to the Breeder's first guppy (tick 15129), with fish
@@ -286,13 +285,12 @@ fn tank4_1_clean_header() {
 /// (breeder.md#guppy-spawning).
 #[test]
 fn tank4_1_guppy_spawn() {
-    replay_full_02(Some(15129), false);
+    replay_full_02(Some(15129));
 }
 
 /// Replays `tank4-1_full_02` (app stream re-synced per tick), comparing
-/// ticks up to `until` if given. `mask_fish_sounds` drops the fish and
-/// sounds groups, which still diverge after the first guppy spawn.
-fn replay_full_02(until: Option<u32>, mask_fish_sounds: bool) {
+/// ticks up to `until` if given.
+fn replay_full_02(until: Option<u32>) {
     let name = "tank4-1_full_02";
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join(format!("../../traces/original/{name}.trace.jsonl"));
@@ -443,43 +441,15 @@ fn replay_full_02(until: Option<u32>, mask_fish_sounds: bool) {
     mask_rng_sounds(&mut actual, &expected);
     inferred.carry_dirty_sounds(&mut actual);
 
-    // Breeders are compared in full, with no state resync (breeder.md).
+    // Breeders, fish and sounds are compared in full, with no state resync
+    // (breeder.md).
     let mask = |s: &mut harness::trace::Snapshot| {
-        if mask_fish_sounds {
-            s.state.remove("sounds");
-            s.state.remove("fish");
-        }
-        let remove_breeders = s
-            .state
-            .get("breeders")
-            .and_then(|v| v.as_array())
-            .is_some_and(|a| a.is_empty());
-        if remove_breeders {
-            s.state.remove("breeders");
-        }
         if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
             raw.remove("grubber");
-            raw.remove("breeder");
         }
     };
-    // Find ticks where the capture has no breeders (breeder collected/hatched
-    // in the original; sim doesn't model removal yet).
-    let breeder_gone: std::collections::BTreeSet<u32> = expected
-        .snapshots
-        .iter()
-        .filter(|s| {
-            s.state
-                .get("breeders")
-                .and_then(|v| v.as_array())
-                .is_some_and(|a| a.is_empty())
-        })
-        .map(|s| s.tick)
-        .collect();
     for s in &mut actual.snapshots {
         mask(s);
-        if breeder_gone.contains(&s.tick) {
-            s.state.remove("breeders");
-        }
     }
     for s in &mut expected.snapshots {
         mask(s);

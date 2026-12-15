@@ -78,7 +78,7 @@ Inferred from the Grubber's field layout (both are direct `GameObject` subclasse
 | `+0x1b4` | int | **mode_timer** | increments 1/tick. `confirmed` |
 | `+0x1b8` | int | **reroll_timer** | 21-tick cycle. `confirmed` |
 | `+0x1d0` | int | **spawn counter** | guppy spawn counter (`0x004f4030`); set to 900 on the advance to stage 1 (`0x4e4787`), before that tick's increment (so 901 at the end of the tick). `traced` (`tank4_1_clean_header`, `tank4_1_guppy_spawn`) |
-| `+0x1d4` | int | **spawn interval** | ctor Draw #6: `r % 400 + 1000` (1000–1399); redrawn `r % 200 + 500` (500–699) on the advance to stage 2. `traced` (`tank4_1_clean_header`) up to tick 15129 |
+| `+0x1d4` | int | **spawn interval** | ctor Draw #6: `r % 400 + 1000` (1000–1399); redrawn `r % 200 + 500` (500–699) on the advance to stage 2. `traced` (`tank4_1_clean_header`: five spawns in tank4-1_full_02, at board clocks 1021, 2079, 3137, 4195, 4844) |
 | `+0x1d8` | int | **vy-damp timer** | Rhubarb sets this to 50 (`pet-rhubarb.md`) |
 
 Fields `+0x1bc`..`+0x1d0` are unidentified; they may include spawn interval and other breeding-related state.
@@ -198,13 +198,13 @@ An earlier version set the counter to `board clock − 35`, fitted to a single c
 
 The earlier claim of a `(r & 7) + 4` redraw on every advance (from two data points) is wrong.
 
-`traced` (`tank4_1_clean_header`) for the advance and its draws (stage 1 at tick 14972 of tank4-1_full_02); the guppy spawn that follows is `traced` too (`tank4_1_guppy_spawn`, below).
+`traced` (`tank4_1_clean_header`) for the advance and its draws (stage 1 at tick 14972 of tank4-1_full_02); the guppy spawns that follow are `traced` too (`tank4_1_guppy_spawn` for the first, `tank4_1_clean_header` for all five in the run, fish and sounds compared; below).
 
 ## Guppy spawning
 
 The Breeder produces baby guppies, replacing the guppy buy in tank 4. Spawn routine `0x004f4030` (no arguments; `this` = the Breeder), called from Update.
 
-Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). The Adventure path (steps 1, 2, 4, 5, 7, 9, AddGuppyAt, the `Fish::Init` draws, the sound) is `traced` by `tank4_1_guppy_spawn` (first spawn at tick 15129 of tank4-1_full_02; `fish` and `sounds` compared up to that tick only). `tank4_1_clean_header` still masks `fish` and `sounds` for its whole run, because they diverge after the first spawn, so later spawns are not traced. The warning hook, the Virtual Tank branch and the 40-shadow cap stay `static`.
+Notation in this section: the Breeder's `+0x88` is the **app** (WinFishApp), not the board. `app+0x730` = board, `app+0x7b0` = the app `MTRand` (`r`), `app+0x87c` = game mode (5 = Virtual Tank), `app+0x880` = the flag `shop-bar.md` calls the non-Adventure price table. Read in Ghidra on 2026-12-15 (disassembly of `0x004f4030`, `0x00546ef0`, `0x004eef00`, `0x004de370`, `0x004d6bd0`, `0x005382c0`, `0x00538230`, `0x00544800`). The Adventure path (steps 1, 2, 4, 5, 7, 9, AddGuppyAt, the `Fish::Init` draws, the sound) is `traced` by `tank4_1_guppy_spawn` (first spawn at tick 15129 of tank4-1_full_02; `fish` and `sounds` compared up to that tick only). `tank4_1_clean_header` compares `fish` and `sounds` for its whole run, so all five spawns in tank4-1_full_02 (board clocks 1021, 2079, 3137, 4195, 4844) are traced too. The warning hook, the Virtual Tank branch and the 40-shadow cap stay `static`.
 
 ### Where it runs in Update
 
@@ -426,7 +426,7 @@ None. An earlier "within-tick food divergence" workaround (the harness replaced 
 ## Open questions
 
 - **Update function**: full step order (the address is `0x004f4180`).
-- **Guppy spawn**: traced (`tank4_1_guppy_spawn`). Still open: what `+0xfc`/`+0x100` mean on a Breeder; the Virtual Tank branch.
+- **Guppy spawn**: traced (`tank4_1_guppy_spawn`, `tank4_1_clean_header`). Still open: what `+0xfc`/`+0x100` mean on a Breeder; the Virtual Tank branch.
 - **Drawing**: read statically (see [Drawing](#drawing)); needs frames of a Breeder (swim, turn, eat, hungry, stage-up pulse, corpse) to confirm. Which effect sets the hide point `0x5e89c0`, and what `0x004e1400` draws.
 - **Full field table**: offsets `+0x1b0`..`+0x1dc` are unidentified.
 - **Coin drop**: whether the Breeder drops coins directly (unlikely; guppies from the Breeder drop them).
