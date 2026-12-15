@@ -652,3 +652,17 @@ fn tank_4_1_breeder_fade_frames_match_original() {
     let failures = check("tank41_fade_01");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Bonus round 1-6 (`bonus-round.md#drawing-0x0053eaf0`): the intro and
+/// 3-2-1 countdown and the start (`tank16_bonus_02` frames 0–11), falling
+/// shells (`IMAGE_SHELLS` rows, `IMAGE_MONEYBAG`), the chain "+N" pop-ups,
+/// the round total and Time Remaining (`tank16_bonus_01`/`_02`), and the
+/// total's blink while the round winds down (`tank16_bonus_01` frames
+/// 30–34, `tank16_bonus_03`).
+#[test]
+fn tank_1_6_bonus_round_frames_match_original() {
+    let mut failures = check("tank16_bonus_01");
+    failures.extend(check("tank16_bonus_02"));
+    failures.extend(check("tank16_bonus_03"));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

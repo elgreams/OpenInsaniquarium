@@ -357,6 +357,8 @@ pub struct Text {
     pub y: f32,
     pub z: f32,
     pub colour: [u8; 3],
+    /// Opacity multiplier (the colour's alpha in a `SetColor` draw).
+    pub alpha: u8,
 }
 
 /// Everything one frame shows. Cels and texts share one z order.
@@ -650,6 +652,7 @@ impl Fonts {
                 y,
                 z,
                 colour,
+                alpha: 255,
             })
         };
         // Money label: rect (535, 40, 80, h), right-aligned → right edge 615
@@ -844,6 +847,7 @@ impl Fonts {
             y: 0.0,
             z,
             colour: [alpha; 3],
+            alpha: 255,
         };
         let mut out = Vec::new();
         if let Some(bg) = &self.pets_bg {
@@ -877,6 +881,7 @@ impl Fonts {
                 y: DIALOG_POS.1,
                 z: 30.0,
                 colour: [255; 3],
+                alpha: 255,
             });
         }
         out
@@ -922,6 +927,7 @@ impl Fonts {
             y: 0.0,
             z,
             colour: [255; 3],
+            alpha: 255,
         };
         let mut out = Vec::new();
         if let Some(bg) = &self.bonus_bg {
@@ -953,6 +959,7 @@ impl Fonts {
             y: y as f32,
             z,
             colour: [255; 3],
+            alpha: 255,
         };
         let mut out = vec![at(title, 0, 0, 5.0)];
         // The boss's name comes with its description (`hatch-screen.md#5`).

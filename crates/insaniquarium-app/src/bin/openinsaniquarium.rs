@@ -1003,6 +1003,7 @@ fn menu_layers(
                 y: y as f32,
                 z: 100.0 + i as f32,
                 colour: [255; 3],
+                alpha: 255,
             })
         })
         .collect()

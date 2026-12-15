@@ -187,7 +187,7 @@ fn draw_text(out: &mut Rgba, t: &Text) {
             }
             let s = img.pixels[(j as u32 * img.width + i as u32) as usize];
             let d = &mut out.pixels[(y as u32 * out.width + x as u32) as usize];
-            blend(d, s, t.colour, 255, false);
+            blend(d, s, t.colour, t.alpha, false);
         }
     }
 }
@@ -305,6 +305,7 @@ mod tests {
                     y: 0.0,
                     z: 1.0,
                     colour: [0, 0, 255],
+                    alpha: 255,
                 },
                 Text {
                     image: Arc::new(text),
@@ -312,6 +313,7 @@ mod tests {
                     y: 0.0,
                     z: 1.0,
                     colour: [10, 20, 30],
+                    alpha: 255,
                 },
             ],
         };

@@ -221,11 +221,23 @@ pub fn coin_from_raw(b: &[u8]) -> Coin {
         floor_time: rd_i32(b, 0x19c),
         multiplier: rd_i32(b, 0x1c0),
         risen: b[0x168] != 0,
-        text: None,
+        text: coin_text_from_raw(b),
         colour: if b.len() > 0x1a4 { rd_i32(b, 0x1a0) } else { 0 },
         widget_x: rd_i32(b, 0x30),
         widget_y: rd_i32(b, 0x34),
     }
+}
+
+/// A kind-16 text coin's string (`std::string` at `+0x1a4`: inline buffer
+/// `+0x1a8`, size `+0x1b8`, capacity `+0x1bc`). Only short strings
+/// (capacity 15) are inline; a longer one lives on the heap and the raw
+/// bytes don't have it.
+fn coin_text_from_raw(b: &[u8]) -> Option<String> {
+    if b.len() < 0x1c0 || rd_i32(b, 0x194) != 16 || rd_i32(b, 0x1bc) != 15 {
+        return None;
+    }
+    let n = rd_i32(b, 0x1b8).clamp(0, 15) as usize;
+    Some(String::from_utf8_lossy(&b[0x1a8..0x1a8 + n]).into_owned())
 }
 
 /// A `DeadFish` (`fish-guppy.md#dead-fish`) from its raw bytes.

@@ -578,6 +578,7 @@ impl ScreenArt {
             y: (y - ascent - 4) as f32,
             z,
             colour: [255; 3],
+            alpha: 255,
         })
     }
 
@@ -606,6 +607,7 @@ fn full(image: Arc<Rgba>, z: f32) -> Text {
         y: 0.0,
         z,
         colour: [255; 3],
+        alpha: 255,
     }
 }
 
@@ -644,6 +646,7 @@ fn title(
         y: y as f32,
         z,
         colour: [255; 3],
+        alpha: 255,
     };
     if let Some(bg) = art.image(img, "IMAGE_TITLEPAGE") {
         f.texts.push(at(bg, 0, 0, 0.0));
@@ -882,6 +885,7 @@ fn help(
                     image: a,
                     z: 1.0,
                     colour: [255; 3],
+                    alpha: 255,
                 });
             }
             f.cels.push(Cel::new(
@@ -1158,6 +1162,7 @@ fn instructions_demos(c: i32, art: &mut ScreenArt, img: &GameImages, f: &mut Fra
             y: 90.0,
             z: 1.2,
             colour: [255; 3],
+            alpha: 255,
         });
     }
     // Alien demo: Sylvester, a white flash as he is hit.
@@ -1179,6 +1184,7 @@ fn instructions_demos(c: i32, art: &mut ScreenArt, img: &GameImages, f: &mut Fra
             y: (ay + 70) as f32,
             z: 1.2,
             colour: [255; 3],
+            alpha: 255,
         });
     }
     if let Some(e) = art.image(img, "IMAGE_EGGPIECES") {
@@ -1188,6 +1194,7 @@ fn instructions_demos(c: i32, art: &mut ScreenArt, img: &GameImages, f: &mut Fra
             image: e,
             z: 1.0,
             colour: [255; 3],
+            alpha: 255,
         });
     }
 }
