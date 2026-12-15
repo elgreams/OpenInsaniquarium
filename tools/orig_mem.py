@@ -10,6 +10,7 @@ Usage: sudo python3 tools/orig_mem.py <pid> [money=N] [cd=N] [owned=all]
   kind=N     next wave's kind (+0x2bc), e.g. 10/11 for a pair wave
   owned=all  profile owns all 24 pets (+0x00..+0x17 = 1, count +0x18 = 24):
              with more than 3 owned, Adventure opens the pet screen
+  unown=I,J  the profile drops these pets (count updated)
   potion     Nostradamus (id 21): push his throw clock to 5 ticks before a potion
   alien_hp=N set the first alien's health (+0x1f0, double) to N
   petmax=N   most pets the pet screen offers (profile +0xb4; before Adventure)
@@ -60,6 +61,21 @@ for a in args:
         f.write(bytes([1] * 24))
         wr(prof + 0x18, 24)
         print("owned all 24")
+    elif a.startswith("unown="):
+        # unown=21,23: the profile no longer owns these pets (count kept in
+        # step), e.g. bonus pets for the ending's "?" eggs.
+        for i in map(int, a[6:].split(",")):
+            f.seek(prof + i)
+            f.write(b"\0")
+        f.seek(prof)
+        wr(prof + 0x18, sum(f.read(24)))
+        print("owned now", rd(prof + 0x18))
+    elif a.startswith("ending_counter="):
+        # Rewind the ending's scroll (InterludeScreen +0xa4) to replay it.
+        s = ptr(app + 0x81C)
+        if s:
+            wr(s + 0xA4, int(a[15:]))
+            print("ending counter ->", a[15:])
     elif a.startswith("petmax="):
         wr(prof + 0xB4, int(a[7:]))
         print("pet screen max", int(a[7:]))
@@ -77,6 +93,33 @@ for a in args:
         f.write(bytes.fromhex("33d2b906000000f7f1") if k == 0
                 else bytes([0xBA, k - 4, 0, 0, 0, 0x90, 0x90, 0x90, 0x90]))
         print("summon kind", k or "random")
+el = [a for a in args if a.startswith("ending_log=")]
+if el:
+    # ending_log=OUT,SECS: log "walltime counter fade" whenever the
+    # InterludeScreen counter (+0xa4) changes, after a "lost N ids" line
+    # (0x5e9080, 0x5e8fe0[]) and "owned <hex>" (story-screens.md#interlude-the-ending).
+    import time
+    out, secs = el[0][11:].split(",")
+    end = time.time() + float(secs)
+    last = None
+    with open(out, "w") as o:
+        while time.time() < end:
+            s = ptr(app + 0x81C)
+            if s:
+                if last is None:
+                    n = rd(0x5E9080)
+                    ids = [rd(0x5E8FE0 + 4 * i) for i in range(max(0, min(n, 24)))]
+                    f.seek(prof)
+                    o.write(f"lost {n} {' '.join(map(str, ids))}\nowned {f.read(24).hex()}\n")
+                c = rd(s + 0xA4)
+                if c != last:
+                    last = c
+                    f.seek(s + 0xB4)
+                    fade = struct.unpack("<f", f.read(4))[0]
+                    o.write(f"{time.time():.4f} {c} {fade:.4f}\n")
+                    o.flush()
+            time.sleep(0.003)
+    sys.exit(0)
 if not b and not any(a.startswith("capture=") for a in args):
     sys.exit(0)
 if "quiet" in args and not any(a[:3] in ("mon", "cd=", "ali", "kin", "ult", "bre", "bos", "wal", "gru") for a in args):

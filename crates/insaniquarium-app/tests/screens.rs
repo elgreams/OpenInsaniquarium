@@ -240,3 +240,140 @@ fn ending_matches_original() {
         );
     }
 }
+
+/// The ending's cast, bonus eggs, credits and loss comment against
+/// `traces/frames/ending_02` (counters 1008..7645) and `ending_02a`
+/// (6..1434): 1 s shots of the original with the window kept focused, each
+/// with the counter and fade read from memory while it was taken
+/// (`counters.txt`, `tools/ending_frames.py`). Lost: Rufus and Nimbus (the
+/// 2–3 comment); Nostradamus and Stanley not owned ("?" and eggs). A shot
+/// takes ~0.3 s, so the counter is fitted within ±10 of the logged one,
+/// stepping the fade with it. We draw no bubbles, and after the credits
+/// start (counter ~5400) the original's BubbleMgr also sends small fish
+/// across, so up to 2% (3% after 5400) of pixels may differ; the glyph-core check (both text colours) is the
+/// strict one: under 8% of text pixels on either side unmatched, a bubble
+/// over a short line ("?") being the worst.
+#[test]
+fn ending_cast_matches_original() {
+    use insaniquarium_app::framediff;
+    let Some(data) = test_data_dir() else { return };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../traces/frames");
+    if !root.join("ending_02/counters.txt").exists() {
+        eprintln!("skip: no ending_02 frames");
+        return;
+    }
+    let src = std::fs::read_to_string(data.join("properties/resources.xml")).unwrap();
+    let manifest = Manifest::parse(&src).unwrap();
+    let images = GameImages::load(&data, &manifest).unwrap();
+    let sheets = scene::sheets(&images, &manifest);
+    let mut art = ScreenArt::load(&data);
+    let mut pets = [true; 24];
+    pets[21] = false;
+    pets[22] = false;
+    let mut game = Game::title(Profile {
+        pets,
+        ..Profile::default()
+    });
+    let step = |mut f: f32, k: i32| {
+        for _ in 0..k.max(0) {
+            f += 0.01;
+            if f >= 1.0 {
+                f = -1.0;
+            }
+        }
+        for _ in 0..(-k).max(0) {
+            f = if f <= -1.0 { 0.99 } else { f - 0.01 };
+        }
+        f
+    };
+    let mut results = Vec::new();
+    for set in ["ending_02a", "ending_02"] {
+        let list = std::fs::read_to_string(root.join(set).join("counters.txt")).unwrap();
+        for line in list.lines() {
+            let mut it = line.split_whitespace();
+            let (name, c0, f0) = (
+                it.next().unwrap(),
+                it.next().unwrap().parse::<i32>().unwrap(),
+                it.next().unwrap().parse::<f32>().unwrap(),
+            );
+            let orig = framediff::load_png(&root.join(set).join(format!("{name}.png"))).unwrap();
+            let mut render_at = |k: i32| {
+                let c = (c0 + k).min(insaniquarium_sim::screens::INTERLUDE_END);
+                let mut s = InterludeScreen::new(vec![7, 15]);
+                s.counter = c;
+                s.fade = step(f0, c - c0);
+                game.screen = Screen::Interlude(Box::new(s));
+                let frame = screens::frame(&game, None, false, &mut art, &images, &sheets).unwrap();
+                render(&frame, &sheets)
+            };
+            // Another window's band over four shots, which also tore them
+            // (the screen grab, not the game): skip y 40..200 there.
+            let band = matches!(
+                (set, name),
+                ("ending_02a", "f017")
+                    | ("ending_02", "f075")
+                    | ("ending_02", "f089")
+                    | ("ending_02", "f149")
+            );
+            let skip = |_x: u32, y: u32| band && (40..200).contains(&y);
+            let (k, report) = (-10..=10)
+                .map(|k| (k, framediff::compare(&render_at(k), &orig, skip)))
+                .min_by(|a, b| a.1.bad.total_cmp(&b.1.bad))
+                .unwrap();
+            // The glyph cores, (215, 255, 255) and (150, 250, 250): every
+            // core pixel on either side must be one on the other, which
+            // catches a missing or moved line that the pixel fraction can't.
+            let ours = render_at(k);
+            let near = |p: [u8; 4], c: [u8; 3]| (0..3).all(|i| p[i].abs_diff(c[i]) <= 4);
+            let core = |p: [u8; 4]| near(p, [215, 255, 255]) || near(p, [150, 250, 250]);
+            let (mut both, mut one) = (0u32, 0u32);
+            for y in 40..440u32 {
+                for x in 0..640u32 {
+                    if skip(x, y) {
+                        continue;
+                    }
+                    let i = (y * 640 + x) as usize;
+                    match (core(ours.pixels[i]), core(orig.pixels[i])) {
+                        (true, true) => both += 1,
+                        (false, false) => {}
+                        _ => one += 1,
+                    }
+                }
+            }
+            let text = one as f32 / (both + one).max(200) as f32;
+            if std::env::var_os("ENDING_LOG").is_some() {
+                eprintln!(
+                    "{set}/{name} @ {c0}{k:+}: text {:.1}% {}",
+                    text * 100.0,
+                    report.summary()
+                );
+            }
+            if std::env::var_os("RENDER_OUT").is_some() && (report.bad >= 0.01 || text >= 0.02) {
+                let out = format!(
+                    "{}/../../target/ending-{set}-{name}-sheet.png",
+                    env!("CARGO_MANIFEST_DIR")
+                );
+                framediff::save_png(
+                    &framediff::sheet(&render_at(k), &orig, &report),
+                    std::path::Path::new(&out),
+                )
+                .unwrap();
+            }
+            results.push((format!("{set}/{name}"), c0 + k, report.bad, text));
+        }
+    }
+    let worst = results
+        .iter()
+        .max_by(|a, b| a.2.total_cmp(&b.2))
+        .unwrap()
+        .clone();
+    eprintln!("worst: {} @ {}: {:.2}%", worst.0, worst.1, worst.2 * 100.0);
+    for (name, counter, bad, text) in results {
+        assert!(
+            bad < if counter < 5400 { 0.02 } else { 0.03 } && text < 0.08,
+            "{name} at counter {counter}: {:.1}% pixels differ, {:.1}% of glyph cores",
+            bad * 100.0,
+            text * 100.0
+        );
+    }
+}

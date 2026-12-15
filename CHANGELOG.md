@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - When Stinky or Clyde picks up a coin, the pickup and its sound now happen before the pet's turn-around choice in the same tick, as in the original. Before, the order of the random draws differed, so later events in the level could come out differently from the original.
 - Shrapnel's bomb killing a Beetlemuncher is now checked against a recording of the original (it was worked out from the code only).
+- The ending's cast, the bonus pets' names or eggs, the credits and the comment on how many pets you lost are now checked against a recording of the original, shot once a second through the whole scroll (they were worked out from the code only). No drawing change was needed.
 
 ## [0.2.0] - 2026-12-15
 

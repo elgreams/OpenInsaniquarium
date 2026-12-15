@@ -5,7 +5,7 @@ Two screens tell the game's story:
 - **StoryScreen**: "The Story Of …", one of 33 character pages. A new page unlocks after each Challenge level ("Click for Story Time"). The Virtual Tank lets you browse the unlocked ones.
 - **InterludeScreen**: the ending after the boss (5-1). It scrolls "Congratulations!", a comment on how many pets died, the cast list and the credits.
 
-Status: per section. Everything here was read from code (`static`), except where noted. The ending coming up after the 5-1 hatch screen is `confirmed` (`dynamic-analysis.md`, recording notes for 5-1). Screenshots of the original (2026-12-11, local and gitignored): story pages 1–3 in `traces/frames/story_01/` (s1, s2, s3, s2b) and the ending in `traces/frames/ending_01/` (`a_hatch` = the Presto hatch screen, `b_tNN` = NN seconds after its Continue). Layout claims marked `confirmed` below were measured on them by pixel.
+Status: per section. Everything here was read from code (`static`), except where noted. The ending coming up after the 5-1 hatch screen is `confirmed` (`dynamic-analysis.md`, recording notes for 5-1). Screenshots of the original (2026-12-11, local and gitignored): story pages 1–3 in `traces/frames/story_01/` (s1, s2, s3, s2b) and the ending in `traces/frames/ending_01/` (`a_hatch` = the Presto hatch screen, `b_tNN` = NN seconds after its Continue). A second ending (2026-12-15), shot with nothing over the window, is in `traces/frames/ending_02/` (f000–f180, counters 1008–7645) and `ending_02a/` (f000–f040, counters 6–1434); each `counters.txt` gives the counter and fade read from memory while the shot was taken (`tools/ending_frames.py`, `orig_mem.py ending_log=`). Layout claims marked `confirmed` below were measured on them by pixel.
 
 Notation: `app` = WinFishApp. `profile` = `[app+0x8b8]`. `mode` = `app+0x87c` (0 Adventure, 1 Time Trial, 4 Challenge, 5 Virtual Tank). One tick is one widget `Update` (`framework/timing.md`).
 
@@ -111,7 +111,7 @@ Class `Sexy::StoryScreen`. Ctor `0x0052ee80`, vtable `0x005a1794`. Update `0x005
 
 ## Interlude: the ending
 
-Mixed; each part is tagged. The scroll, the line drawer, the intro, the dead-pet rows and "Thanks"/"We'll see you" are `traced` by `ending_matches_original` (`crates/insaniquarium-app/tests/screens.rs`, frames `ending_01` b_t05..b_t40). The cast, the bonus pets and the credits never reached the screen in that capture and stay `static`.
+Mixed; each part is tagged. The scroll, the line drawer, the intro, the dead-pet rows and "Thanks"/"We'll see you" are `traced` by `ending_matches_original` (`crates/insaniquarium-app/tests/screens.rs`, frames `ending_01` b_t05..b_t40). The cast, the bonus pets (named and "?" eggs), the credits, the 2–3 loss comment and the short-list shift are `traced` by `ending_cast_matches_original` (frames `ending_02`/`ending_02a`, 222 shots over the whole scroll, lost Rufus and Nimbus, Nostradamus and Stanley not owned).
 
 Class `Sexy::InterludeScreen`. Ghidra labels its ctor `0x005256e0` as `InterludeScreenOverlay`. Vtable `0x005a0de4`. Update `0x0051afd0`, Draw `0x00525a60`, ButtonDepress `0x005187d0`. An `InterludeScreenOverlay` child (vtable `0x005a0ca4`, draw `0x00518910`) covers the whole screen and takes no mouse input.
 
@@ -144,13 +144,15 @@ It is called when the profile is at **tank 5, level 2**, i.e. right after beatin
 6. On the tick listed for each cast portrait (table `0x5e9040`, 15 entries), play `SOUND_HEAL` (`0x5e8bf8`). This only happens after the first Draw has filled the table.
 7. Once `0x5e9084` is set and the counter reaches it, bubble params `(3, 3)`, else `(0, 0)`.
 
+**Seen on the original, second capture** (`ending_02`, 2026-12-15, `traced` by `ending_cast_matches_original`): with the window kept focused, the counter rose by 1 every 28 ms with no freeze and stopped at 7645; the fade logged from memory is the triangle wave of Update step 4 (`confirmed`). Once the credits start, the bubbles include small fish swimming across (the `(3, 3)` bubble params, Update step 7; `confirmed` by eye, not modelled, see Deviations). We draw no bubbles, so up to 2.6 % of pixels differ there; the text matches.
+
 **Seen on the original** (`traced`, `ending_01`, by `ending_matches_original`): all 24 pets owned, autoplay win. The fill is (25, 105, 195), with black bars y 0–39 and 440–479 above the text, and bubbles. "Back To Main Menu" is grey at x 474–618, y 455–463, as on the story screen. Fitting the counter to each frame gives b_t05 = 224, b_t10 = 412, b_t15 = 601, b_t20 = 790, b_t30 = 1158 and b_t40 = 1285. That is about 37.7 ticks/s, and the text moves 1 px per tick at the game's 28 ms tick. At these counters our frame differs from the original only in the bubbles (< 0.6 % of pixels). b_t40 = b_t50 = b_t60 = b_t75 is not the scroll stopping: the app lost focus (see Update). The lost pets were Niko, Itchy, Prego, Zorf, Clyde, Vert, Meryl, Wadsworth, Seymour, Shrapnel and Gumbo, 11 in all, so there is no comment. This was read off the three portrait rows and fits every pixel. What an earlier reading took for "cast rows" in b_t30 are these dead-pet rows.
 
 **Scroll** (`traced`, `ending_matches_original`). After the fill and the back bubbles, Draw translates the graphics by **(0, −counter)**: 1 px per tick, stopping when the counter stops at 7645. Every Draw resets the line cursor: y `+0xac` = 540, x `+0xa8` = 0.
 
 **Line drawer** `0x0051bf60(g, str, adv, font, just)` (`traced` for justify 0 and both fonts; justify 1/2 are `static`): first y += 35·adv, then draws `str` at the cursor. Font 0 = `FONT_LIDDIE18` in (215, 255, 255); font 1 = `FONT_LIDDIE15` in (150, 250, 250) . Justify 0: x = (650 − w)/2; 1: x = (395 − w)/2 (left column, centre ≈ 197); 2: x = (885 − w)/2 (right column, centre ≈ 442); anything else keeps the last x.
 
-**Layout** ((adv, font, just) per line; `traced` up to "We'll see you next game!", `static` from the title line on):
+**Layout** ((adv, font, just) per line; `traced` to the end: up to "We'll see you next game!" by `ending_matches_original`, the rest by `ending_cast_matches_original`):
 - "Congratulations!" (0, 0, 0); the nine intro lines font 1, just 0, adv 2, 2, 1, 2, 1, 3, 1, 2, 1. Then y += 150; call this Y.
 - Dead-pet rows, one each when lost > 0, > 5 and > 10. Each row has Angie swimming across it (`0x0051af10`), 3 px per tick, drawn with the swim cel and her halo.
   - Row 1: y Y − 50, x = 640 − 3·(counter − (Y − 535)), facing left.
@@ -165,18 +167,18 @@ It is called when the profile is at **tank 5, level 2**, i.e. right after beatin
   - It is drawn while 0 < tick ≤ counter < 1700, colourised white with alpha min(255, 5·(counter − tick)).
   - Its cel comes from a per-pet table (`0x005188f8`, pets 1–14). The ping-pong cel is used for Niko and Vert; the slow cel for Clyde, Seymour, Shrapnel and Rhubarb; the swim cel for everyone else.
   - The cels, as functions of counter c: swim (c % 20)/2; slow (c % 40)/4; ping-pong c % 20 for c % 20 < 10, else 19 − c % 20.
-- The slots: the lost list, then −1 up to 25. With 3 or fewer lost, the list moves one slot right, so the row starts at x 360 (`0x00518650`).
-- The comment on the number lost, font 1, just 0, starting from Y + 150. The adv per line: 0 lost 0, 1, 1, 1, 3, 1, 3; 1 lost 5, 1, 1, 2, 1; 2–3: 5, 1, 2, 1; 4–5: 5, 1, 2; 6–10: 7, 1. Afterwards y is set back to Y + 150, so the comment's length doesn't move what follows.
+- The slots: the lost list, then −1 up to 25. With 3 or fewer lost, the list moves one slot right, so the row starts at x 360 (`0x00518650`). `traced` (`ending_cast_matches_original`): with Rufus and Nimbus lost, memory read `0x5e9080` = 2 and the list −1, 7, 15 after the ctor, and the original draws Rufus at x 360 and Nimbus at x 240.
+- The comment on the number lost, font 1, just 0, starting from Y + 150. The adv per line: 0 lost 0, 1, 1, 1, 3, 1, 3; 1 lost 5, 1, 1, 2, 1; 2–3: 5, 1, 2, 1; 4–5: 5, 1, 2; 6–10: 7, 1. Afterwards y is set back to Y + 150, so the comment's length doesn't move what follows. The 2–3 bracket (with "%d" = 2) and the reset are `traced` (`ending_cast_matches_original`); the 0, 1, 4–5 and 6–10 brackets are `static`.
 - "Thanks for playing!" (adv 8), "We'll see you next game!" (1), "I N S A N I Q U A R I U M" (4, font 0), "Cast" (4, font 0).
-- The cast, two columns, font 1 (`static`).
+- The cast, two columns, font 1 (`traced`, `ending_cast_matches_original`: names, sprites, cels and offsets match at every 1 s shot from Guppy to Presto).
   - Lines: the left name has just 1 and adv 4; the right name has just 2 and adv 0, on the same line. The exceptions are the first pair (Guppy adv 4), Ultravore (alone, just 0, adv 5), Sylvester (adv 8), Gus, Ulysses and Bilaterus (adv 6) and Stinky (adv 7).
   - Sprites are at x 160 on the left and 400 on the right, with their top at line y − 90 for most. Others use their own offset, for example Ultravore (240, −170) and the big aliens (120/360, −180).
   - The full list with cels and rows is in `CAST` in `crates/insaniquarium-app/src/screens.rs`, written from this section's sources.
   - Bilaterus is drawn as 8 cels: seven fixed body cels at x 255..75, then the ping-pong head cel in row 2 at x 45.
   - Amp is drawn at (120, y − 75). On top of it, `IMAGE_AMPCHARGE` is drawn additive, colourised (255, 255, 200), with alpha min(255, trunc(510·|fade|)).
   - Angie uses the dead rows' heading helper at (160, y − 100), facing left.
-  - Before each bonus pair, y += 6·35. A bonus pet shows its name and sprite (x 160 / 400, y − 100) if owned (`0x00501410`, ids 20–23). Otherwise it shows "?" in font 0 and `IMAGE_EGG<name>` at (150 / 390, y − 150).
-- `0x5e9084` = y after Walter: the credits start (`static`). The lines, all just 0:
+  - Before each bonus pair, y += 6·35. A bonus pet shows its name and sprite (x 160 / 400, y − 100) if owned (`0x00501410`, ids 20–23). Otherwise it shows "?" in font 0 and `IMAGE_EGG<name>` at (150 / 390, y − 150). `traced` for both cases (Brinkley and Walter named, Nostradamus and Stanley as "?" and eggs).
+- `0x5e9084` = y after Walter: the credits start (the bubble switch is `static`). The lines, all just 0 (`traced`, `ending_cast_matches_original`):
   - "Credits": adv 7, font 0.
   - Eleven groups, each a role (adv 3, font 0) followed by 1–4 names (adv 1, font 1).
   - The closing lines: adv 7 font 1, then three lines at adv 1 in fonts 0, 1, 0.
@@ -226,7 +228,7 @@ None of this is inside a level. It only matters for a trace that spans the scree
 ## Deviations
 
 - The body texts, credits and cast names are read from the user's binary, or written in our own words. They are not copied into our repo, because they are game content.
-- **No BubbleMgrs** on either screen. Their global-RNG draws aren't made: the pre-warm, and one or two updates per tick. `UnlockStoryPage`'s random pick does draw from the global stream.
+- **No BubbleMgrs** on either screen. Their global-RNG draws aren't made: the pre-warm, and one or two updates per tick. So the ending also lacks the small fish the original's bubbles send across during the credits (`ending_02`). `UnlockStoryPage`'s random pick does draw from the global stream.
 - **The story screen can't be reached yet.** Its callers are the Challenge bonus screen and the Challenge tank select's Stories button, which we haven't built. `Game::open_story` is ready for them.
 - **The ending's layout follows the original** (the sections above). We don't emulate the focus freeze: the sim has no notion of app focus, so the counter runs while the window is inactive.
 - **The ending's portrait sounds** (`SOUND_HEAL` on the table's ticks) are not played.
@@ -235,7 +237,6 @@ None of this is inside a level. It only matters for a trace that spans the scree
 
 ## Open questions
 
-- The cast, bonus pets and credits are `static`. A recording of the ending that keeps the window focused, 1 s frames from about 35 s to 205 s (counter 1300–7645), would trace them. Frames with some bonus pets not owned would cover the eggs.
-- The comment brackets for 0–10 lost aren't traced (`ending_01` lost 11).
+- The comment brackets for 0, 1, 4–5 and 6–10 lost aren't traced (`ending_01` lost 11, `ending_02` lost 2). Dead-pet rows 2 and 3 with Angie mirrored are traced only with 11 lost.
 - What the BonusScreen's `+0x2c` tier field holds in Challenge mode.
-- Why the dead-pet list shifts down by one when fewer than 4 pets died (`0x00518650`). It may centre a short row.
+- Why the dead-pet list shifts down by one when fewer than 4 pets died (`0x00518650`). It may centre a short row (with 2 lost the row sits at x 240–360 of 0–480).
