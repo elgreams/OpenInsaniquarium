@@ -157,7 +157,9 @@ impl Breeder {
             spawn_interval: 0,
             spawn_counter: 0,
             damp_timer: 0,
-            mode_timer: 0,
+            // `Breeder::Init` presets the mode timer to 40, so a patrol mode
+            // steps on the first update (breeder.md#constructor-rng-draws).
+            mode_timer: 40,
             anim_c: 0,
             cel: 0,
             turn: 0,

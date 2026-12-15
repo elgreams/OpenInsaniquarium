@@ -1413,6 +1413,16 @@ fn tank_4_pairs() {
     }
 }
 
+/// Tank 4-3 (`tank4-3_full_01`): Stinky, Itchy, Zorf; four breeders kept.
+/// The setup's Gus wave (killed by pellets) re-rolls to pair 10; the pair 10
+/// wave (kind 7 + Balrog) re-rolls back to Gus. alien-pairs.md#5.
+#[test]
+fn tank_4_3() {
+    if captured("tank4-3_full_01") {
+        replay_level_tank("tank4-3_full_01", 4, 3);
+    }
+}
+
 /// Tank 4-5 (`tank4-5_full_01` + `tank4-5_hatch_01`, two capture chunks of
 /// one session): Stinky, Zorf, Walter; breeders kept as prey. Chunk 1: a
 /// Bilaterus wave (the level's start kind 8), then pair 11 (pushed after

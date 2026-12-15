@@ -1653,10 +1653,13 @@ impl Fish {
                 self.anim_frame += 1;
             }
         }
+        // The stab (`0x004fe740`) skips an invulnerable kind 7 too: one that
+        // submerged earlier this tick is still in the box (pet-itchy.md#attack).
         let (cx, cy) = (self.x + 40.0, self.y + 40.0);
         aliens.iter().position(|a| {
             (cx - (f64::from(a.widget_x) + 80.0)).abs() < 20.0
                 && (cy - (f64::from(a.widget_y) + 80.0)).abs() < 20.0
+                && !a.invulnerable
         })
     }
 

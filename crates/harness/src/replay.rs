@@ -2922,7 +2922,7 @@ fn artifact_plan(
         .filter(|d| d.as_array().is_some_and(|a| !a.is_empty()));
     let mut first = None;
     let mut debris_fit = None;
-    for m in masks {
+    for &m in &masks {
         let plan = ArtifactPlan {
             delay_draws: (0..n).map(|i| m & (1 << i) != 0).collect(),
             ..ArtifactPlan::default()
@@ -2935,6 +2935,49 @@ fn artifact_plan(
             first.get_or_insert(plan);
         } else if debris_want.is_some() && snapshot(&b).state.get("debris") == debris_want {
             debris_fit.get_or_insert(plan);
+        }
+    }
+    // The late click's tick can have stale-field draws of its own (gore
+    // sparks from an alien eating), so its end can't be hit with a default
+    // plan there. Search both ticks' plans; the next tick's own search picks
+    // its part again. The Breeders' rerolls tell such plans apart.
+    if let (None, None, Some(next)) = (&first, &debris_fit, then) {
+        for &m in &masks {
+            let plan = ArtifactPlan {
+                delay_draws: (0..n).map(|i| m & (1 << i) != 0).collect(),
+                ..ArtifactPlan::default()
+            };
+            let mut b1 = board.clone();
+            b1.artifacts = plan.clone();
+            b1.step(inputs);
+            b1.artifacts = ArtifactPlan::default();
+            let n2 = {
+                let mut b = b1.clone();
+                b.step(next);
+                b.artifacts.made.min(10)
+            };
+            for m2 in 1..1u32 << n2 {
+                let mut b = b1.clone();
+                b.artifacts = ArtifactPlan {
+                    delay_draws: (0..n2).map(|i| m2 & (1 << i) != 0).collect(),
+                    ..ArtifactPlan::default()
+                };
+                b.step(next);
+                // Not the sounds: the target carries the dirty tick's too.
+                if b.rng.state().1 == want
+                    && target.is_none_or(|e| {
+                        let snap = snapshot(&b);
+                        ["fish", "foods", "shots", "fish_pets", "pets", "breeders"]
+                            .iter()
+                            .all(|k| match (e.state.get(*k), snap.state.get(*k)) {
+                                (Some(x), Some(y)) => x == y,
+                                _ => true,
+                            })
+                    })
+                {
+                    return plan;
+                }
+            }
         }
     }
     debris_fit.or(first).unwrap_or_default()
