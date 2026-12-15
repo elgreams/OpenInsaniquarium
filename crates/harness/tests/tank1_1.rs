@@ -1036,6 +1036,18 @@ fn tank_3_gekko_larva() {
     }
 }
 
+/// Kind-6 missiles on Guppycrunchers (`tank3-5_grubber_missile_01`): 3-5,
+/// no pets, money pushed to 30000 and the wave kind to 6; two
+/// Guppycrunchers bought. A kind-6 volley (clock 3085) targets one
+/// Guppycruncher and kills it; a later one (3589) targets and kills the
+/// other (alien-kind6.md, guppycruncher.md#missiles).
+#[test]
+fn tank_3_grubber_missiles() {
+    if captured("tank3-5_grubber_missile_01") {
+        replay_level_tank("tank3-5_grubber_missile_01", 3, 5);
+    }
+}
+
 /// Shrapnel with a Guppycruncher on tank 3-1 (`tank3-1_shrapnel_grubber_01`):
 /// Stinky, Niko and Shrapnel; money pushed to 2000, countdown to 9000.
 /// A Guppycruncher is bought; the bomb falls past both guppies (out of
@@ -1963,6 +1975,7 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // they follow drifting droppers and Gekkos.
             if !compares_grubbers(name) {
                 s.state.remove("larvae");
+                s.state.remove("grubbers");
             }
             if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
                 if !compares_grubbers(name) {

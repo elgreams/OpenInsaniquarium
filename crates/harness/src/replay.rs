@@ -893,6 +893,18 @@ fn starcatcher_json(s: &insaniquarium_sim::starcatcher::Starcatcher) -> Value {
         "fade": [s.fade, s.fade_to_hungry], "splash": s.splash, "tvx": s.target_vx,
         "mode": s.mode, "timers": [s.chase_timer, s.reroll_timer], "anim": [s.anim, s.cel],
         "eats": s.eats, "widget": [s.widget_x, s.widget_y],
+        "targeted": s.missile.is_some(), "crosshair": s.crosshair,
+    })
+}
+
+fn grubber_json(g: &insaniquarium_sim::guppycruncher::Guppycruncher) -> Value {
+    json!({
+        "x": g.x, "y": g.y, "vx": g.vx, "vy": g.vy, "div": g.divisor, "hunger": g.hunger,
+        "fade": [g.fade, g.fade_to_hungry], "splash": g.splash, "tvx": g.target_vx,
+        "mode": g.mode, "timers": [g.chase_timer, g.reroll_timer], "anim": [g.anim, g.cel],
+        "mouth": g.mouth, "drop": [g.drop_counter, g.drop_interval],
+        "widget": [g.widget_x, g.widget_y],
+        "targeted": g.missile.is_some(), "crosshair": g.crosshair,
     })
 }
 
@@ -1187,6 +1199,10 @@ pub fn snapshot(board: &Board) -> Snapshot {
         Value::Array(board.starcatchers.iter().map(starcatcher_json).collect()),
     );
     state.insert(
+        "grubbers".into(),
+        Value::Array(board.guppycrunchers.iter().map(grubber_json).collect()),
+    );
+    state.insert(
         "breeders".into(),
         Value::Array(board.breeders.iter().map(breeder_json).collect()),
     );
@@ -1330,6 +1346,11 @@ pub fn decode_capture(t: &Trace) -> Trace {
                     .map(|b| starcatcher_json(&starcatcher_from_raw(b)))
                     .collect();
                 s.state.insert("starcatchers".into(), Value::Array(stars));
+                let grubs = raw_list(&s, "grubber")
+                    .iter()
+                    .map(|b| grubber_json(&grubber_from_raw(b)))
+                    .collect();
+                s.state.insert("grubbers".into(), Value::Array(grubs));
                 let brs: Vec<Value> = raw_list(&s, "breeder")
                     .iter()
                     .map(|b| breeder_json(&breeder_from_raw(b)))
