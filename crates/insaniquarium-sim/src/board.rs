@@ -3934,10 +3934,17 @@ impl Board {
         } else {
             Vec::new()
         };
+        self.pets[i].steer(self.has_aliens, &self.coins, self.tank == 5, &mut out);
+        if let Some(ci) = out.picked.take() {
+            // `0x004ddc40`, inside the chase: bank the coin, remove it, play
+            // its sound (an app draw, before the re-roll's).
+            let c = self.coins.remove(ci);
+            self.money = (self.money + c.value() * c.multiplier).min(9_999_999);
+            self.play_collect_sound(c.kind);
+        }
         self.pets[i].update(
             self.has_aliens,
             &self.aliens,
-            &self.coins,
             &fish,
             self.tank == 5,
             self.boss.is_some(),
@@ -3976,12 +3983,6 @@ impl Board {
         for &(a, damage) in &out.hits {
             self.aliens[a].health -= damage;
             self.play_throttled(0x130, 10, Sound::Punch);
-        }
-        if let Some(ci) = out.picked {
-            // `0x004ddc40`: bank the coin, remove it, play its sound.
-            let c = self.coins.remove(ci);
-            self.money = (self.money + c.value() * c.multiplier).min(9_999_999);
-            self.play_collect_sound(c.kind);
         }
         if let Some(sound) = out.sound {
             self.play(sound.sample_id(), sound);

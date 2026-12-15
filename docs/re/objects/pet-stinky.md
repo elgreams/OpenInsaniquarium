@@ -133,7 +133,7 @@ Field names: x `+0x158`, y `+0x160`, vx `+0x168`, vy `+0x170`, facing `+0x178`, 
    - set `+0x1bc = 0`,
    - play the collect sound: silver/gold/star use `0x005383d0`, which makes **1 app draw `Next() & 3` if not throttled**, exactly as a player click does (`coin.md`).
 
-   Only one coin is collected per tick.
+   Only one coin is collected per tick. The pickup (and its sound draw) happens here, inside the chase, so it comes **before** step 5's re-roll draws in the same tick: `traced` by `tank_3_shrapnel_gekko` (capture tick 6345, Stinky banks a silver coin at the left wall on a tick his re-roll also fires; the sim used to bank after the re-roll and drew in the wrong order). Clyde's pickup (`pet-clyde.md`) runs in the same place.
 4. (The return value is ignored for pet 0; see Update step 3.)
 
 `traced`.

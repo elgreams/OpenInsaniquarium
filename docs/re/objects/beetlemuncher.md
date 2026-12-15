@@ -244,7 +244,7 @@ Types 5–10 are always prey (`alien-sylvester.md#31-nearest-prey`). The alien c
 
 A Shrapnel bomb walks `board+0xcc` (Gekkos) after the guppies, Oscars and Ultravores and calls slot 88 (Die, argument 1) on the first one whose 70-px widget box holds the bomb centre (`pet-shrapnel.md#contact`). Die sound, then a `DeadFish` corpse of kind 7. In the sim since 2026-12-14 (the same death as starving).
 
-`static` (no capture has a bomb on a Gekko).
+`traced` (`tank_3_shrapnel_gekko`: in `tank3-2_shrapnel_gekko_01` a bomb centred at (263, 231) kills the Gekko at widget (253, 197) at capture tick 4323; the Gekko list, the corpse and the rest of the level match with no RNG resync).
 
 ## Food and clicks
 

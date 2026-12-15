@@ -73,6 +73,8 @@ Scripted version of the routine below, as used for `tank2-4_stanley_01`. First f
 5. Wait with `sleep` until `/tmp/capture.jsonl` has `CAPTURE_TICKS + 1` lines (no CE calls meanwhile). Check that the event happened by scanning the capture with a short python script, not with screenshots.
 6. `tools/record.sh quit`, then `tools/record.sh save <name>`; add the test (`replay_level_tank`) and run it.
 
+Bombs on a chosen victim: with Shrapnel in the tank, autoplay `--bomb-gekko <PID> N` pushes Shrapnel's bomb counter (only when `interval − counter > 110`, so the replay adopts the jump) while a Gekko is in the tank, up to N times; ce_capture.lua's gpos file has a `K x y hunger` line per Gekko for it to aim with. Used for `tank3-2_shrapnel_gekko_01` (one push was enough).
+
 Don't start the capture on the main menu *before* `go`: it spends its ticks on the menu (the 30 s MCP block is game time too). `tools/orig_mem.py <pid>` (sudo) prints the board's clock, countdown, money, pets and guppies at any time, even while a capture runs.
 
 ### The working routine (as used for `gash_snack_01`, `amp_zap_01`)

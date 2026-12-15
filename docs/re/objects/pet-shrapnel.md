@@ -92,7 +92,7 @@ Stinky's and Clyde's coin search skips kinds 0x11/0x12 (`pet-stinky.md#coin-chas
    1. guppies `+0xa0` → slot 88 (`Fish::Die`, argument 1)
    2. Oscars/carnivores `+0xa4` → slot 88 (1)
    3. Ultravores `+0xd4` → slot 88 (1)
-   4. Gekkos (beetlemunchers) `+0xcc` → slot 88 (1)
+   4. Gekkos (beetlemunchers) `+0xcc` → slot 88 (1) — `traced` (`tank_3_shrapnel_gekko`, capture tick 4323: the Gekko list empties, a corpse is added and the shot count rises; every list matches to the end, no RNG resync)
    5. Pentas (starcatchers) `+0xd0` → `0x004f3c60(1)`
    6. Grubbers (Guppycrunchers) `+0xc4` → `0x004f2890(1)` — `traced` (`tank_3_shrapnel_grubbers`, capture tick 8171: the Grubber list, its kind-9 corpse, the 3-1 message and the Larvae it no longer drops are compared)
    7. Breeders `+0xc0` → `0x004dd5d0(1)` — `traced` (`tank_4_shrapnel_breeder`, tick 5231: the Breeder count; the corpse appearing is `confirmed` in the capture)
@@ -101,7 +101,7 @@ Stinky's and Clyde's coin search skips kinds 0x11/0x12 (`pet-stinky.md#coin-chas
    - remove the bomb (`0x004d5510`) → **explosion** (below);
    - **one more effect shot**: `s = r % 3 + 3`, then `EffectShot(trunc x, trunc y, s)` (`0x005436f0`) at the bomb's top-left.
 
-`traced` (`zoo_c_seymour_shrapnel_gumbo`; Grubber kill `traced` via `tank_3_shrapnel_grubbers`; Breeder kill `traced` via `tank_4_shrapnel_breeder`, which replays 4-2 `tank4-2_shrapnel_01`: the bomb lands on a Breeder at tick 5231, after the Ultravores in list order). The Gekko and Penta victims are in the sim (Gekko: slot 88, a corpse from the fish; Penta: its starvation death) but `static`: no capture has a bomb on either. Until 2026-12-14 the sim skipped Gekkos, Pentas and Grubbers; the Grubber test passed only because the Grubber list and Larvae were masked.
+`traced` (`zoo_c_seymour_shrapnel_gumbo`; Grubber kill `traced` via `tank_3_shrapnel_grubbers`; Breeder kill `traced` via `tank_4_shrapnel_breeder`, which replays 4-2 `tank4-2_shrapnel_01`: the bomb lands on a Breeder at tick 5231, after the Ultravores in list order; Gekko kill `traced` via `tank_3_shrapnel_gekko`, which replays 3-2 `tank3-2_shrapnel_gekko_01`: the bomb lands on a Beetlemuncher at tick 4323). The Penta victim is in the sim (its starvation death) but `static`: no capture has a bomb on a Starcatcher (the tank-3 shop has no Starcatcher, so it needs a tank-2 recording). Until 2026-12-14 the sim skipped Gekkos, Pentas and Grubbers; the Grubber test passed only because the Grubber list and Larvae were masked.
 
 ### Explosion (`0x004d5510`, coin removal)
 

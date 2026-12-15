@@ -183,39 +183,48 @@ impl Pet {
         p
     }
 
-    /// `OtherTypePet::Update` (`0x004f2e80`), normal game.
-    /// A collected coin is reported in `out`; the board banks it and plays
-    /// its sound (which may draw RNG).
-    #[allow(clippy::too_many_arguments)]
-    pub fn update(
-        &mut self,
-        has_aliens: bool,
-        aliens: &[Alien],
-        coins: &[Coin],
-        fish: &[(i32, i32, bool)],
-        tank5: bool,
-        boss_in: bool,
-        rng: &mut MtRand,
-        out: &mut PetOut,
-    ) {
+    /// The first half of `OtherTypePet::Update` (`0x004f2e80`), normal
+    /// game: the Presto sink and, for Stinky and Clyde, the coin chase or
+    /// wander target. A coin picked up here is reported in `out`; the board
+    /// must bank it and play its sound (an app draw) **before**
+    /// [`Self::update`], because the original collects inside the chase,
+    /// ahead of the mode re-roll's draws (pet-stinky.md#update, steps 3
+    /// and 5). No RNG.
+    pub fn steer(&mut self, has_aliens: bool, coins: &[Coin], tank5: bool, out: &mut PetOut) {
         // A Presto-made pet sinks to its floor (pet-stinky.md#update, step 2;
         // ids 0, 1, 7, 14).
         if self.presto && matches!(self.id, STINKY | NIKO | RUFUS | RHUBARB) && self.y < 380.0 {
             self.vy += 0.1;
         }
         match self.id {
-            NIKO => return self.update_niko(tank5, rng, out),
-            CLYDE => return self.update_clyde(coins, tank5, rng, out),
-            RUFUS => return self.update_rufus(aliens, tank5, boss_in, rng, out),
-            RHUBARB => return self.update_rhubarb(has_aliens, fish, tank5, rng, out),
+            // On tank 5 the steering block is skipped for Stinky: no coin
+            // chase, no wander target, vx unchanged (boss.md#pets-on-tank-5).
+            STINKY if !tank5 => self.steer_stinky(has_aliens, coins, out),
+            CLYDE => self.steer_clyde(coins, tank5, out),
             _ => {}
         }
-        // On tank 5 the steering block is skipped for Stinky: no coin
-        // chase, no wander target, vx unchanged (boss.md#pets-on-tank-5).
-        if !tank5 {
-            self.steer_stinky(has_aliens, coins, out);
+    }
+
+    /// The rest of `OtherTypePet::Update` (`0x004f2e80`), normal game, after
+    /// [`Self::steer`] and the board's pickup.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(
+        &mut self,
+        has_aliens: bool,
+        aliens: &[Alien],
+        fish: &[(i32, i32, bool)],
+        tank5: bool,
+        boss_in: bool,
+        rng: &mut MtRand,
+        out: &mut PetOut,
+    ) {
+        match self.id {
+            NIKO => self.update_niko(tank5, rng, out),
+            CLYDE => self.update_clyde(rng),
+            RUFUS => self.update_rufus(aliens, tank5, boss_in, rng, out),
+            RHUBARB => self.update_rhubarb(has_aliens, fish, tank5, rng, out),
+            _ => self.stinky_tail(has_aliens, rng),
         }
-        self.stinky_tail(has_aliens, rng);
     }
 
     /// Stinky's steering (`0x004f2e80`, normal tanks).
@@ -386,7 +395,7 @@ impl Pet {
     /// whenever any coin exists (no alien check), else Stinky's wander
     /// targets; vx steps toward the target without snapping; a slow sink
     /// with an upward pulse timed by the animation counter.
-    fn update_clyde(&mut self, coins: &[Coin], tank5: bool, rng: &mut MtRand, out: &mut PetOut) {
+    fn steer_clyde(&mut self, coins: &[Coin], tank5: bool, out: &mut PetOut) {
         // No coin chase on tank 5 (boss.md#pets-on-tank-5).
         let chasing = !tank5 && !coins.is_empty() && !self.slow;
         if chasing {
@@ -400,6 +409,9 @@ impl Pet {
                 _ => {}
             }
         }
+    }
+
+    fn update_clyde(&mut self, rng: &mut MtRand) {
         self.drift_vx();
         if matches!(self.anim, 2 | 3) {
             self.vy -= if self.y >= 240.0 { 0.75 } else { 0.3 };
