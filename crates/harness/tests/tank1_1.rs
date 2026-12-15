@@ -1976,6 +1976,15 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             if !compares_grubbers(name) {
                 s.state.remove("larvae");
                 s.state.remove("grubbers");
+            } else if name.starts_with("tank3-1_shrapnel_grubber") {
+                // The recorder rewrites the Grubber's hunger to 1400 on each
+                // poll (`orig_mem.py grubber_bomb`), not every tick: the
+                // replay adopts only gaps over 100, so hunger isn't compared.
+                if let Some(serde_json::Value::Array(gs)) = s.state.get_mut("grubbers") {
+                    for g in gs.iter_mut().filter_map(serde_json::Value::as_object_mut) {
+                        g.remove("hunger");
+                    }
+                }
             }
             if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
                 if !compares_grubbers(name) {
