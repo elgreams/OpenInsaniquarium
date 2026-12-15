@@ -413,6 +413,9 @@ pub struct Fonts {
     bonus_shells: Option<(i32, Arc<Rgba>)>,
     /// The Buy button layer (only shown when an offer is active).
     bonus_buy: Option<Arc<Rgba>>,
+    /// Bonus-round overlay lines (bonus-round.md#drawing-0x0053eaf0) and
+    /// text pop-ups (kind-16 coins), keyed by font and text.
+    overlay: HashMap<(u8, String), Arc<Rgba>>,
 }
 
 impl Fonts {
@@ -468,6 +471,7 @@ impl Fonts {
             bonus_offer: None,
             bonus_shells: None,
             bonus_buy: None,
+            overlay: HashMap::new(),
         }
     }
 
@@ -499,6 +503,7 @@ impl Fonts {
             bonus_offer: None,
             bonus_shells: None,
             bonus_buy: None,
+            overlay: HashMap::new(),
         }
     }
 
@@ -529,6 +534,19 @@ impl Fonts {
             return;
         }
         let Some(b) = game.board() else { return };
+        for (font, text) in overlay_lines(b) {
+            let f = match font {
+                OVERLAY_BIG => self.hatch_fonts.as_ref().map(|f| &f[0]),
+                OVERLAY_SMALL => self.small.as_ref(),
+                _ => self.font.as_ref(),
+            };
+            if let Some(f) = f
+                && !self.overlay.contains_key(&(font, text.clone()))
+            {
+                let img = Arc::new(f.render(text.as_bytes()));
+                self.overlay.insert((font, text), img);
+            }
+        }
         if let Some(t) = quantity_text(b)
             && !self.labels.contains_key(&t)
             && let Some(f) = &self.outline12
@@ -567,7 +585,11 @@ impl Fonts {
         if self.tank_label.as_ref().is_none_or(|l| l.0 != tl)
             && let Some(f) = &self.font
         {
-            let text = format!("Tank {}-{}", b.tank, b.level);
+            let text = if b.bonus.is_some() {
+                "Bonus Round".to_string()
+            } else {
+                format!("Tank {}-{}", b.tank, b.level)
+            };
             self.tank_label = Some((tl, Arc::new(f.render(text.as_bytes()))));
         }
         let money = b.money;
@@ -695,6 +717,28 @@ impl Fonts {
                 hud_z(0.5),
                 colour,
             );
+        }
+        for (font, line, x, y, colour) in overlay_layout(b) {
+            if let Some(img) = self.overlay.get(&(font, line)) {
+                // `x` < 0: centred on the 640-wide screen; `y` is the baseline.
+                let x = if x < 0 {
+                    (640 - img.width as i32) / 2
+                } else {
+                    x
+                };
+                let ascent = match font {
+                    OVERLAY_BIG => self.hatch_fonts.as_ref().map_or(0, |f| f[0].ascent()),
+                    OVERLAY_SMALL => self.small.as_ref().map_or(0, |f| f.ascent()),
+                    _ => self.font.as_ref().map_or(0, |f| f.ascent()),
+                };
+                text(
+                    img,
+                    x as f32 - 4.0,
+                    (y - ascent) as f32 - 4.0,
+                    hud_z(0.45),
+                    colour,
+                );
+            }
         }
         if b.message.drawn()
             && let Some((_, img)) = &self.message
@@ -919,6 +963,71 @@ impl Fonts {
         out.push(at(if h.can_continue() { cont } else { wait }, x, y, 19.0));
         out
     }
+}
+
+/// Overlay fonts: `FONT_JUNGLEFEVER17OUTLINE`, `FONT_CONTINUUMBOLD12`,
+/// `FONT_JUNGLEFEVER10OUTLINE`.
+const OVERLAY_BIG: u8 = 0;
+const OVERLAY_TIME: u8 = 1;
+const OVERLAY_SMALL: u8 = 2;
+
+/// The bonus round's lines (bonus-round.md#drawing-0x0053eaf0, `static`)
+/// and its chain pop-ups (kind-16 text coins): (font, text, x or −1 for centred, baseline y,
+/// colour). Not yet frame-checked against the original.
+fn overlay_layout(b: &Board) -> Vec<(u8, String, i32, i32, [u8; 3])> {
+    let mut out = Vec::new();
+    let Some(r) = &b.bonus else {
+        return out;
+    };
+    for c in &b.pearls {
+        if let (16, Some(t)) = (c.kind, &c.text) {
+            // TODO(spec): the text colours by `+0x1a0`.
+            let colour = match c.colour {
+                3 => [200, 200, 200],
+                4 => [255, 215, 0],
+                5 => [120, 220, 255],
+                6 => [255, 180, 220],
+                7 => [255, 120, 60],
+                _ => [255, 80, 80],
+            };
+            out.push((OVERLAY_SMALL, t.clone(), c.widget_x, c.widget_y, colour));
+        }
+    }
+    if !r.started {
+        out.push((OVERLAY_BIG, "BONUS ROUND".into(), -1, 235, [255, 255, 0]));
+        out.push((
+            OVERLAY_SMALL,
+            "Collect as many shells as you can!".into(),
+            -1,
+            260,
+            [255, 255, 255],
+        ));
+        let waited = b.level_ticks - r.mark;
+        if waited < 148 {
+            let n = 3 - (waited / 36).min(2);
+            out.push((OVERLAY_BIG, n.to_string(), -1, 380, [255, 255, 255]));
+        }
+    } else if r.end >= 60 || (r.end / 10) % 2 == 0 {
+        // Hidden while the end counter is < 60 and (end / 10) is odd
+        // (`0x0053ec80`): steady in play, blinking while the round winds down.
+        out.push((OVERLAY_BIG, r.total.to_string(), 260, 265, [255, 255, 0]));
+    }
+    let t = r.remaining();
+    out.push((
+        OVERLAY_TIME,
+        format!("Time Remaining: {}:{:02}", t / 60, t % 60),
+        465,
+        470,
+        [255, 255, 255],
+    ));
+    out
+}
+
+fn overlay_lines(b: &Board) -> Vec<(u8, String)> {
+    overlay_layout(b)
+        .into_iter()
+        .map(|(f, t, ..)| (f, t))
+        .collect()
 }
 
 /// Everything the app draws for the current screen (tank or hatch).

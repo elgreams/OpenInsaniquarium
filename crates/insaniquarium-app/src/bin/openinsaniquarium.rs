@@ -135,11 +135,9 @@ fn main() {
     } else if direct {
         let level: i32 = arg("--level").and_then(|s| s.parse().ok()).unwrap_or(1);
         let mut profile = Profile::default();
+        // `--level 6` plays tank 1's bonus round.
         for l in 1..level.clamp(1, 6) {
             profile.finish_level(1, l);
-        }
-        if profile.is_bonus_round() {
-            profile.advance();
         }
         let game = Game::new(profile, app_rng, global.clone());
         (Profiles::session("Player"), game)

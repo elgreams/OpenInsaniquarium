@@ -110,7 +110,7 @@ So ten same-kind shells in a row pay base × (1 + 2 + … + 9 + 25).
   - "Collect as many shells as you can!" (y 260);
   - a row of the 5 shell icons with their values 1, 2, 5, 10, 20 (y 280, 60 px apart);
   - a 3-2-1 countdown while fewer than 148 ticks have passed (36 ticks per digit).
-- **After the start:** the round total "%d" at (260, 265). It blinks once the end counter is < 60.
+- **After the start:** the round total "%d" at (260, 265). It is skipped while the end counter `+0x3f8` is < 60 and (`+0x3f8` / 10) is odd (`0x0053ec80`), so it stays steady while shells fall and blinks every 10 ticks during the wait after the last shell, then stays on.
 - **Always:** "Time Remaining: %d:%02d" (FONT_CONTINUUMBOLD12) at (465, 470).
 
 The level label reads "Bonus Round".
