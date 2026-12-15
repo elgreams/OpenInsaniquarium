@@ -1,5 +1,5 @@
 //! The main menu, the tank's Options dialog with Leave Game?, the Game
-//! Paused dialog and the preview's end card, as whole-screen layers.
+//! Paused dialog, as whole-screen layers.
 //! Specs: `docs/re/screens/game-selector.md`, `screens/options-dialog.md`,
 //! `framework/dialog.md#game-paused-dialog-0x12`. Bevy-free.
 
@@ -105,8 +105,6 @@ pub enum Layer {
     Leave { hot: Option<(usize, Btn)> },
     /// Game Paused; Resume Game hovered or not.
     Paused(Btn),
-    /// The preview's end card.
-    PreviewEnd,
     /// NEW USER with the name typed so far; hot = 0 OK, 1 CANCEL.
     NewUser {
         text: String,
@@ -363,7 +361,6 @@ impl MenuArt {
                     (DIALOG_X, DIALOG_Y),
                 )
             }
-            Layer::PreviewEnd => (self.render_end(img)?, (0, 0)),
         };
         let v = (Arc::new(v.0), v.1);
         self.cache.insert(l.clone(), v.clone());
@@ -890,36 +887,6 @@ impl MenuArt {
             let s = hot.filter(|h| h.0 == k).map_or(Btn::Up, |h| h.1);
             self.button(img, &mut out, *r, label, s)?;
         }
-        Some(out)
-    }
-
-    fn render_end(&self, img: &GameImages) -> Option<Rgba> {
-        let f15 = self.f15.as_ref()?;
-        let f10 = self.f10.as_ref()?;
-        let mut out = img.get("IMAGE_SELECTORSCREEN")?.clone();
-        let (pw, ph) = (420, 200);
-        let mut p = self.panel(img, pw, ph, "End of the Preview", "")?;
-        let lines = [
-            "Thanks for playing the OpenInsaniquarium preview!",
-            "Tanks 1-4 and level 5-1 are playable in this build.",
-            "Tank 5 and the other modes are coming.",
-            "",
-            "Click to return to the main menu.",
-        ];
-        let mut y = 70;
-        for l in lines {
-            let x = (pw - f10.width(l.as_bytes())) / 2;
-            f10.draw(&mut p, l.as_bytes(), x, y, [255; 3]);
-            y += 22;
-        }
-        let _ = f15;
-        out.blit(
-            &p,
-            (0, 0, pw, ph),
-            ((W as i32 - pw) / 2, 140),
-            [255; 3],
-            (0, 0, W as i32, H as i32),
-        );
         Some(out)
     }
 }

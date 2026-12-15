@@ -386,7 +386,7 @@ fn step(mut sim: ResMut<Sim>, mut exit: MessageWriter<AppExit>) {
             let inputs = std::mem::take(&mut sim.pet_inputs);
             sim.game.step_pets(&inputs);
         }
-        Screen::Menu(_) | Screen::PreviewEnd => {
+        Screen::Menu(_) => {
             let inputs = std::mem::take(&mut sim.menu_inputs);
             match sim.game.step_menu(&inputs) {
                 MenuOut::StartAdventure => {
@@ -638,12 +638,6 @@ fn mouse(
                     }
                 };
                 sim.menu_inputs.extend(input);
-            }
-            return;
-        }
-        Screen::PreviewEnd => {
-            if released {
-                sim.menu_inputs.push(MenuInput::Click);
             }
             return;
         }
@@ -969,7 +963,6 @@ fn menu_layers(
                 });
             }
         }
-        Screen::PreviewEnd => layers.push(Layer::PreviewEnd),
         Screen::Tank(b) => match sim.game.options {
             Some(Options::Open) => {
                 let r = menus::options_screen_rects();

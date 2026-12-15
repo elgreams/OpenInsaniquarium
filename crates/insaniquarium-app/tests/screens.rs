@@ -85,7 +85,7 @@ fn renders_the_screens() {
             .unwrap();
         }
     }
-    game.screen = Screen::PreviewEnd;
+    game.screen = Screen::Menu(Default::default());
     assert!(screens::frame(&game, None, false, &mut art, &images, &sheets).is_none());
 }
 

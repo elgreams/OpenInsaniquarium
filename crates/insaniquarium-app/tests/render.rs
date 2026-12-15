@@ -77,7 +77,6 @@ fn renders_boss_and_minis() {
     (profile.tank, profile.level) = (5, 1);
     profile.pets[..19].fill(true);
     let mut game = Game::new(profile, MtRand::new(7), MtRand::new(8));
-    game.last_level = (5, 1);
     // Countdown 300, the warp, then the first mini 75 ticks later.
     for _ in 0..450 {
         game.step_tank(&[]);

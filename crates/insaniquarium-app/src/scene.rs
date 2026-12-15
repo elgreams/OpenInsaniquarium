@@ -951,7 +951,6 @@ pub fn frame(
         },
         // Drawn by the app from `menus` and `screens` (whole-screen layers).
         Screen::Menu(_)
-        | Screen::PreviewEnd
         | Screen::Title(_)
         | Screen::Help(_)
         | Screen::Story(_)

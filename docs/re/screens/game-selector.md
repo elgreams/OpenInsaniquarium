@@ -8,6 +8,8 @@ Status: per section. The button rects and labels are `static` (ctor). The look o
 
 `App::ShowGameSelector` @ `0x00552100`: removes any current GameSelector, kills the hatch screen if one is up (`app+0x8b8` check, `0x00514b00`), builds a `GameSelectorOverlay` (`0x0052e070`, RTTI `GameSelector` inlined) the size of the window, adds it to the widget manager and gives it focus. With no profile (`app+0x8b8 == 0`) it then opens the **new-user dialog** (`0x0054b6a0`; see [No profile](#no-profile)). `static`.
 
+**A beaten game starts again at 1-1.** The selector's constructor (`0x0052e873`) and the user dialogs' OK (`0x0054ce30`, after switching the current profile) both call `0x005013f0`: if the profile is on tank 5 and its level is above 1 (5-2, the game just beaten), `0x005013d0` puts it back at 1-1 and clears `+0x54` and has-progress. Pets, shells and the completed flag stay. So after the ending, Adventure starts a new game at 1-1, with no Instructions (the game is completed). `static`; built in `Game::show_menu`/`set_profile`, tested by `beaten_game_restarts_at_1_1_from_the_menu` (sim unit test, not against a capture).
+
 Callers seen: GAME OVER's button (dialog `0x11`, `WinFishApp` button handler `0x005527c0` → `0x0054bc30` destroy board → `0x00552100`), Leave (`0x00552230`: save, `0x0054ba40`, destroy board, `0x00552100`), the hatch and pet screens' Menu buttons. `static`. Back to Main Menu then Leave is `confirmed` (screenshot `20_menu_after_leave.png`).
 
 ## Widgets
