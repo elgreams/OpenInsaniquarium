@@ -6,7 +6,7 @@ An open-source, clean-room reimplementation of **Insaniquarium Deluxe 1.1** in R
 
 ## Status: preview
 
-**v0.1.0 is an early preview.** Adventure's first tank (levels 1-1 to 1-5, with pets) plays from the main menu; tank 1 and all 24 pets are tested tick by tick against recordings of the original. There are no saves yet, and tanks 2–5 and the other modes are still to come. See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
+**v0.2.0 is a preview.** All of Adventure plays, from the title screen through the four tanks, the final boss and the ending, with saved progress and player profiles (your players from the original are imported on the first start). Tanks 1–3, all 24 pets and the final boss are tested tick by tick against recordings of the original; tank 4 is tested too, with the random numbers re-synced. Still missing: the bonus rounds, resuming a level you left, and the other modes (Time Trial, Challenge, Virtual Tank, the screensaver). See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Playing
 
@@ -23,6 +23,8 @@ It finds the game by itself if it's in a Steam library (any drive, Flatpak too).
 If it still can't find the game, it says where it looked and what to do.
 
 The folder is the one that contains `images`, `sounds` and `properties`. On Linux, music needs libopenmpt (package `libopenmpt0` or similar); without it the game plays silently.
+
+Your players and progress are saved in `openinsaniquarium/userdata/` in your config folder (`~/.config` on Linux, `%APPDATA%` on Windows). On the first start, the players in the original game's `userdata` folder are copied there; the original's own files are never changed. To import from another folder, start once with `--import "/path/to/userdata"` before any players exist.
 
 ## Building
 

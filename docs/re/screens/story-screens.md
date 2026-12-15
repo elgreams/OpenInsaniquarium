@@ -231,7 +231,7 @@ None of this is inside a level. It only matters for a trace that spans the scree
 - **The ending's layout follows the original** (the sections above). We don't emulate the focus freeze: the sim has no notion of app focus, so the counter runs while the window is inactive.
 - **The ending's portrait sounds** (`SOUND_HEAL` on the table's ticks) are not played.
 - **Story page layout**: the two-line title, the portrait at (320, 190), the body from x 50 / y 280 and the 40 px bars match `story_01` (`confirmed`). Our app differs in the buttons: it labels id 0 "Main Menu" (the original: "Back To Main Menu", grey link style), Previous (the original: "Back") and puts "%d of 33" in the bottom bar (the original: top bar, between Back and Next).
-- Our app reaches the ending only if the game goes past `last_level`. The preview build stops at 3-5, so the ending can't be reached in normal play yet.
+- After the ending, the menu puts the profile back at 1-1 (`game-selector.md#entry-and-ownership`), as the original does.
 
 ## Open questions
 

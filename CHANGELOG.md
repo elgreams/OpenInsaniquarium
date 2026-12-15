@@ -4,29 +4,43 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Added
+## [0.2.0] - 2026-12-15
 
-- **Adventure, tanks 2 and 3** (levels 2-1 through 3-5): the preview now plays through three full tanks. Starcatchers, Guppycrunchers, Beetlemunchers, Larvae, alien kinds 6 and 7, kind-1 missiles, the Beetlemuncher's pearls, and dead fish kinds 8/9 are all drawn.
-- Shop button icons for Starcatcher, Guppycruncher, and Beetlemuncher.
-- Pet selection screen icons for pets 5–9 (Clyde through Wadsworth).
-- Tank-specific backdrops and masks for tanks 2 and 3.
-- Beetlemunchers face the way they swim and show their turning and eating frames, as in the original.
-- Larvae now wriggle through their ten animation frames instead of showing a still picture.
-- Larvae rise out of the tank, and once they're above the lower part of the tank you can click them: they fly up to the money counter and pay $150. A Larva nobody catches or eats leaves at the top.
-- **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch screen, the bonus screen, a bonus purchase, and LEAVE), in `openinsaniquarium/userdata/` in your config folder. The main menu welcomes you by name; the first start asks for a name (NEW USER), and "If this is not you, click here." switches players or makes a new one (WHO ARE YOU?).
-- **Title screen:** the game now opens on the loading bar with Stinky riding along it. Click the bar to reach the main menu.
-- **Instructions and Help:** Adventure shows the Instructions page before levels 1-1 to 1-3, and Continue starts the level. The menu's Help button and the in-game Menu → Help open the eight Help pages. Their text comes from your copy of the game.
-- **Adventure, tank 4 and the final boss** (levels 4-1 through 5-1): the preview now plays to the end of the game. Breeders (with their hungry look, the growth pulse when they reach a new stage, and their corpses), Ultravores (gold when hungry), the Bilaterus (warping in head first, then its bones), the paired alien waves, and the shop icons for the Breeder and the Ultravore are all drawn. After 4-5 the hatch screen shows the boss rising out of the egg, with its laugh. Beating the boss leads to Presto, the 5000-shell award and **the ending**. The Breeders (swimming, eating, hungry, the growth pulse, a stage-2 Breeder, the fade after eating, and corpses), the hungry Ultravore and its corpse, the Bilaterus warp-in, wave and game over, and the boss sitting on the hatch screen after 4-5 have been compared with the original's screen frame by frame and match it. The boss rising out of the egg, the Ultravore's eating and turning, and the Bilaterus stretching as it warps in are still worked out from the code only.
-- **The ending now looks like the original's.** Angie swims across a row for every five pets lost in the boss fight, and each lost pet's portrait fades in as she passes. Two columns of cast follow, with names and animated sprites (Amp's charge and Angie's halo pulse). Owned bonus pets are named, and the others show their egg. Then come the credits, between black bars. The text, the dead-pet rows and Angie's halo were compared with screenshots of the original at six points in the scroll and match them, apart from the bubbles. The cast and credits are still worked out from the code only.
-- Amp glows while he is charged, and the glow turns orange and then red with each click, as in the original. Shrapnel flashes white before he drops a bomb, and his bombs (with their lit fuse) are now drawn; they were invisible before.
-- The hatch and pet screens show the pets of tanks 2 to 4 (Clyde through Presto) with their own pictures and icons.
-- **The story pages** are in the engine but can't be reached in play yet (they need Challenge or Virtual Tank).
-- The profile dialogs (NEW USER, WHO ARE YOU? with its Rename and Delete buttons, the name notices) and the menu's welcome bubble now look and sit exactly as in the original. An empty name gets "Enter Your Name", as in the original. Progress is now also saved on Back to Main Menu before a level has started, on the bonus screen's Menu, and on Quit, as the original does.
-- WHO ARE YOU?'s **Rename** and **Delete** buttons work: Rename opens RENAME USER with the name filled in, Delete asks "Are You Sure?" and removes the player and their saved progress.
-- The eight Help pages now look as in the original: one framed block with an animated icon in each row's square, the shimmering row text, the game-mode words on page 4, and the two-column, gently waving credits on page 8.
-- **Import from the original:** on the first start, profiles, progress and high scores are imported from the original's `userdata/` folder (or the folder given with `--import`). The original's files are left untouched.
+The second preview: all of Adventure, from the title screen through the final boss and the ending, with saved progress and player profiles. It's still a preview, not a finished game: some pieces are missing (see below).
+
+You need your own copy of Insaniquarium Deluxe. This download contains no game files; OpenInsaniquarium reads the pictures, sounds and music from your install.
+
+### New since 0.1.0
+
+- **All of Adventure.** Tanks 2, 3 and 4 and the final boss (5-1) now play after tank 1, with every fish, alien and pet of those tanks: Starcatchers, Guppycrunchers, Beetlemunchers and the Larvae (click one for $150), Breeders and Ultravores, alien kinds 6 to 9 with their missiles and the Bilaterus, the paired alien waves of tank 4, and the boss with his minions and his health bar. Each tank has its own backdrop and shop. After 4-5 the hatch screen shows the boss rising out of the egg; beating him brings Presto, 5000 shells and **the ending**, with Angie swimming past the pets you lost, the cast and the credits.
+- **After the ending**, the main menu starts a new game at 1-1 as the original does. You keep your pets and shells, and the Instructions are skipped.
+- **The bonus screen** after tanks 1 to 3, where you can buy the four bonus pets with shells.
+- **Saved progress and player profiles.** Progress is saved where the original saves it (the hatch and bonus screens, a bonus purchase, Leave, Back to Main Menu, Quit), in `openinsaniquarium/userdata/` in your config folder. The first start asks for your name (NEW USER); the menu welcomes you back by name, and "If this is not you, click here." opens WHO ARE YOU? to switch players, make a new one, or rename or delete one.
+- **Import from the original:** on the first start, the players, progress and high scores in the original's `userdata/` folder are copied over (or from the folder given with `--import`). The original's files aren't changed.
+- **Title screen:** the game opens on the loading bar with Stinky riding along it; click it to reach the menu.
+- **Instructions and Help:** the Instructions page comes up before 1-1, 1-2 and 1-3, as in the original. The menu's Help button and the in-game Menu → Help open the eight Help pages, with their animated icons and the scrolling credits.
+- The hatch and pet screens show every pet, Clyde through Presto, with their own pictures, icons and descriptions.
+- Many details now look as in the original: star guppies glow, Amp glows while charged, Shrapnel flashes before he drops a bomb, Beetlemunchers turn and chew, Larvae wriggle, aliens stretch as they warp in, crosshairs sit on the fish a missile is after, and the GAME OVER and shop buttons light up as in the original.
+
+### How close it is to the original
+
+- **Tanks 1 to 3** (every level), **all 24 pets** and **the final boss** (the fight, losing it, and beating it) are tested against recordings of the original game: the same clicks give the same fish, coins, aliens and pets, tick by tick.
+- **Tank 4** (4-1, 4-2, 4-4, 4-5) is tested against recordings too, but only with the game's random numbers re-synced to the original's every tick. Without that, the guppies a Breeder gives birth to still come out a little differently. **4-3 has never been recorded**, so its alien waves are worked out from the game's code only.
+- Most of what you see was compared with the original's screen frame by frame: the fish, aliens and pets of every tank, the boss fight, the hatch and pet screens, the Help pages, the profile dialogs and the ending's text and rows. Some drawing is still worked out from the code only: the boss rising out of the egg, the Ultravore's eating and turning, the cast and credits at the end of the ending.
+- Every known difference is written down in the specs (`docs/re/`).
+
+### Known missing or different
+
+- **No bonus rounds.** After 1-5, 2-5 and 3-5 the game goes straight to the bonus screen, so you can't earn shells there yet.
+- **No level resume.** Leaving a level saves your progress, but the level starts over next time (the original resumes it).
+- Time Trial, Challenge, Virtual Tank, Hall of Fame and the screensaver aren't in this build. The story pages are built but can't be reached yet (they come with Challenge).
+- Options: the volume sliders and checkboxes don't do anything yet.
+- The main menu's mermaid doesn't blink or move her tail, and its trophy and hint fade are missing. The WHO ARE YOU? list doesn't scroll (eight players at most).
+- Linux and Windows only (x86-64). On Linux, music needs libopenmpt from your distribution (e.g. `libopenmpt0`); without it the game is silent but plays. The Windows download includes libopenmpt.
 
 ### Fixed
+
+Most of these are about fish and pets that are new in this release; they were fixed while it was being made.
 
 - Alien missiles now target Guppycrunchers, Starcatchers and Beetlemunchers as well as guppies, as in the original, and show the crosshair on them. A missile hitting one kills it, and a missile whose target dies another way goes off. Aliens that fire missiles keep firing while only those fish are left.
 - Beetlemunchers steer toward Larvae like the original: the chase thresholds, step sizes and speed caps, and the prey distance, are now read from the game's code (`beetlemuncher.md#prey-chase`, `#find-prey`). Before, a Beetlemuncher could drift away from a Larva it should have caught.
@@ -76,4 +90,5 @@ You need your own copy of Insaniquarium Deluxe. This download contains no game f
 - The main menu's mermaid doesn't blink or move her tail, and the menu has no "Welcome back" bubble.
 - Linux and Windows only (x86-64). On Linux, music needs libopenmpt from your distribution (e.g. `libopenmpt0`); without it the game is silent but plays. The Windows download includes libopenmpt.
 
+[0.2.0]: https://github.com/elgreams/OpenInsaniquarium/releases/tag/v0.2.0
 [0.1.0]: https://github.com/elgreams/OpenInsaniquarium/releases/tag/v0.1.0
