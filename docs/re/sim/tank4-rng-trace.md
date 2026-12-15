@@ -10,6 +10,8 @@ The sim produces `growth_needed=7` at tick 2299 instead of the capture's 8. The 
 
 `confirmed` (computed from the MT state array in the capture header; the 10-draw count is derived, not read from Ghidra).
 
+**Superseded:** the ctor has 6 draws (see the 2026-11-20 correction below), and the replay now needs no app-stream resync (see [Fix](#fix)).
+
 ## Capture timeline (`confirmed`)
 
 | Tick | App MTI (after) | Event |
@@ -133,13 +135,11 @@ The sim's accumulated MTI drift (N) comes from the level-start breeder ctor: the
 
 ## Fix
 
-`confirmed` (ctor draw count verified by PE analysis of `Breeder::Init`; app-stream resync validated by the `tank4_1_matches_original` test).
+`traced` (`tank4_1_matches_original`: since 2026-12-15 it replays `tank4-1_full_01` from the header's app stream, rebased to the level start, with no app-stream resync and no masks; ctor draw count also read in Ghidra, `Breeder::Init`).
 
 **Ctor draws (done):** the breeder constructor has **6** app-RNG draws (5 in `Breeder::Init` + 1 in the 5-param ctor body), confirmed by PE analysis. All 6 draws are now implemented in the sim (`breeder.rs::init`). See `breeder.md#constructor-rng-draws`.
 
-**Per-tick app-stream resync (done):** the CE header MT array race condition means the header's mt[] values are corrupted (the array was read non-atomically while the game thread ran). The mti tracking is correct but the tempered values diverge. The `tank4_1_matches_original` test resyncs the app RNG each tick and verifies breeder state at the field level: `reroll_timer` (pure 21-tick cycle) and `damp_timer` (0 throughout, no Rhubarb). RNG-value-dependent fields (mode, growth_needed, position) are masked.
-
-**Long-term:** re-capture tank4-1 with the game paused during the header read (stop process, read state, resume). With a clean MT array, the app resync becomes unnecessary and all breeder fields can be verified.
+**Per-tick app-stream resync (removed 2026-12-15):** the replay used to re-sync the app stream every tick and mask everything RNG-dependent, on the theory that the CE header's MT array was torn by a non-atomic read. That theory was wrong: with the Breeder model fixed (steering, bite box, wall deceleration, re-roll and spawn-counter order, `objects/breeder.md`), `tank4_1_matches_original` passes with the app stream run from the header alone, comparing every modelled field (breeders, fish, pets, coins, sounds, aliens, board) over ticks 1363..=9110 (7579 snapshots). The drift the resync hid came from the sim, not from the capture. `traced`.
 
 ## Open questions
 

@@ -1,17 +1,14 @@
-//! Replay test for tank 4-1 (breeder level).
+//! Replay tests for tank 4-1 (breeder level).
 //!
-//! Uses per-tick app-stream resync because the CE capture header's MT state
-//! array is corrupted by a race condition (readBytes of 2500 bytes is not
-//! atomic while the game thread runs). The mti tracking is correct, so
-//! per-tick resync recovers the exact RNG state.
-//!
-//! See `docs/re/sim/tank4-rng-trace.md` for the full analysis.
+//! The app stream is never re-synced: it runs from the capture header's MT
+//! state, rebased to the level start, and every modelled field is compared
+//! (`docs/re/sim/tank4-rng-trace.md`, `objects/breeder.md`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use harness::replay::{
-    after_gaps, app_states, board_from_capture, by_board_clock, debris_ticks, decode_capture,
+    after_gaps, board_from_capture, by_board_clock, debris_ticks, decode_capture,
     demo_board_inputs_mapped, demo_tick_map, deviation_resyncs, global_states, mask_rng_sounds,
     original_tick, rebase_rng, torn_snapshots, window, without_debris_shots,
 };
@@ -19,9 +16,9 @@ use harness::trace::{Trace, diff};
 
 static BIG_REPLAY: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Full replay of `tank4-1_full_01` with per-tick app-stream resync.
-/// Verifies that `draw_reroll` ordering and all modelled state match the
-/// capture tick-by-tick.
+/// Full replay of `tank4-1_full_01`, no app-stream resync and no masks:
+/// the Breeder, its guppies, the pets, coins and sounds match the capture
+/// tick by tick.
 #[test]
 fn tank4_1_matches_original() {
     let name = "tank4-1_full_01";
@@ -73,7 +70,6 @@ fn tank4_1_matches_original() {
 
     // Per-tick RNG states for global and app streams.
     let global_orig = global_states(&full);
-    let app_orig = app_states(&full);
 
     // Rebase RNG to the starting tick.
     let rng0: Vec<_> = ["app", "global"]
@@ -103,15 +99,6 @@ fn tank4_1_matches_original() {
         })
         .collect();
     drop(global_orig);
-    let app_resync: BTreeMap<u32, _> = raw
-        .snapshots
-        .iter()
-        .filter_map(|s| {
-            let t = tick0 + clock(s)? - base;
-            Some((t as u32, app_orig.get(&s.tick)?.clone()))
-        })
-        .collect();
-    drop(app_orig);
 
     let mut t = by_board_clock(&raw);
     drop(raw);
@@ -170,73 +157,17 @@ fn tank4_1_matches_original() {
         sh
     };
 
-    let mut actual = harness::replay::replay_resync_app(
+    let mut actual = harness::replay::replay_resync_global(
         board,
         &expected,
         &inferred.inputs,
         &resync,
         &inferred.dirty,
         &global,
-        &app_resync,
     )
     .unwrap();
     mask_rng_sounds(&mut actual, &expected);
     inferred.carry_dirty_sounds(&mut actual);
-
-    // With app-stream resync active, mask state that diverges due to
-    // intra-tick RNG drift from unmodelled objects.
-    let mask = |s: &mut harness::trace::Snapshot| {
-        s.state.remove("sounds");
-        s.state.remove("coins");
-        s.state.remove("counts");
-        s.state.remove("pearls");
-        s.state.remove("foods");
-        s.state.remove("dead_fish");
-        s.state.remove("message");
-        s.state.remove("shots");
-        s.state.remove("aliens");
-        s.state.remove("dead_aliens");
-        s.state.remove("waves");
-        s.state.remove("warps");
-        s.state.remove("missiles");
-        s.state.remove("fish");
-        s.state.remove("carnivores");
-        s.state.remove("fish_pets");
-        s.state.remove("board");
-        // Breeder: the CE header MT array race condition means app-resync
-        // gives correct mti but wrong RNG values, so mode/growth_needed
-        // diverge; position cascades from mode changes via swim_modes, and
-        // eat timing from position, shifting hunger/fade/growth/stage.
-        // Only reroll_timer (pure 0→20→reset, no RNG) and damp_timer
-        // (0 in this capture, no Rhubarb) are verifiable without a clean
-        // header. See tank4-rng-trace.md.
-        if let Some(serde_json::Value::Array(brs)) = s.state.get_mut("breeders") {
-            for br in brs {
-                if let Some(obj) = br.as_object_mut() {
-                    let reroll_t = obj.remove("reroll_t");
-                    let damp = obj.remove("damp");
-                    obj.clear();
-                    if let Some(v) = reroll_t {
-                        obj.insert("reroll_t".into(), v);
-                    }
-                    if let Some(v) = damp {
-                        obj.insert("damp".into(), v);
-                    }
-                }
-            }
-        }
-        if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
-            raw.remove("grubber");
-            raw.remove("breeder");
-        }
-    };
-    for s in &mut actual.snapshots {
-        mask(s);
-    }
-    let mut expected = expected;
-    for s in &mut expected.snapshots {
-        mask(s);
-    }
 
     eprintln!(
         "{name}: ticks {from}..={to}, {} inputs, {} masked, {} resyncs",
@@ -288,7 +219,7 @@ fn tank4_1_guppy_spawn() {
     replay_full_02(Some(15129));
 }
 
-/// Replays `tank4-1_full_02` (app stream re-synced per tick), comparing
+/// Replays `tank4-1_full_02` (no app-stream resync), comparing
 /// ticks up to `until` if given.
 fn replay_full_02(until: Option<u32>) {
     let name = "tank4-1_full_02";
@@ -335,7 +266,6 @@ fn replay_full_02(until: Option<u32>) {
     let resync_orig = deviation_resyncs(&full, &originals);
 
     let global_orig = global_states(&full);
-    let app_orig = app_states(&full);
 
     let rng0: Vec<_> = ["app", "global"]
         .iter()
@@ -362,15 +292,6 @@ fn replay_full_02(until: Option<u32>) {
         })
         .collect();
     drop(global_orig);
-    let app_resync: BTreeMap<u32, _> = raw
-        .snapshots
-        .iter()
-        .filter_map(|s| {
-            let t = tick0 + clock(s)? - base;
-            Some((t as u32, app_orig.get(&s.tick)?.clone()))
-        })
-        .collect();
-    drop(app_orig);
 
     let mut t = by_board_clock(&raw);
     drop(raw);
@@ -428,32 +349,17 @@ fn replay_full_02(until: Option<u32>) {
         sh
     };
 
-    let mut actual = harness::replay::replay_resync_app(
+    let mut actual = harness::replay::replay_resync_global(
         board,
         &expected,
         &inferred.inputs,
         &resync,
         &inferred.dirty,
         &global,
-        &app_resync,
     )
     .unwrap();
     mask_rng_sounds(&mut actual, &expected);
     inferred.carry_dirty_sounds(&mut actual);
-
-    // Breeders, fish and sounds are compared in full, with no state resync
-    // (breeder.md).
-    let mask = |s: &mut harness::trace::Snapshot| {
-        if let Some(raw) = s.state.get_mut("raw").and_then(|v| v.as_object_mut()) {
-            raw.remove("grubber");
-        }
-    };
-    for s in &mut actual.snapshots {
-        mask(s);
-    }
-    for s in &mut expected.snapshots {
-        mask(s);
-    }
 
     eprintln!(
         "{name}: ticks {from}..={to}, {} inputs, {} masked, {} resyncs",

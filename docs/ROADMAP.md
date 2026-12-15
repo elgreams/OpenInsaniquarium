@@ -70,7 +70,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 - [x] Guppycruncher and Larva (`guppycruncher.md`, `larva.md`): update, chase, bite, eat, death, Larva drop and click traced (`tank_3_larva_click`, `tank_3_shrapnel_grubbers`, `tank_3_angie_revivals`, `tank_3_grubber_missiles`).
 - [x] Beetlemuncher (`beetlemuncher.md`): chase, find-prey, bite, eat, coin, starvation traced with no RNG resync (`tank_3_gekko_larva`).
 - [x] Ultravore (`ultravore.md`): spawn, bite boxes, prey chase, pets on it traced (`tank_4_2_ultravore`, `tank_4_pets`, `tank_4_shrapnel_breeder`, `tank_4_walter_ultra`, `tank_4_gumbo_lure`). Some sections static; eat, turn and fade drawing static.
-- [ ] Breeder (`breeder.md`): purchase, swim, eat, stage advance traced (`tank4_1_clean_header`, `tank_4_pairs`). Its first guppy spawn (`0x004f4030` → `0x00546ef0`, tick 15129 of `tank4-1_full_02`) is traced by `tank4_1_guppy_spawn` (`fish` and `sounds` compared up to that tick). `tank4_1_clean_header` compares `fish`, `sounds` and `breeders` for the whole run (five spawns), with no breeder or fish mask. **Open:** `tank4_1_matches_original` passes only with per-tick app-stream resync.
+- [ ] Breeder (`breeder.md`): purchase, swim, eat, stage advance traced (`tank4_1_clean_header`, `tank_4_pairs`). Its first guppy spawn (`0x004f4030` → `0x00546ef0`, tick 15129 of `tank4-1_full_02`) is traced by `tank4_1_guppy_spawn` (`fish` and `sounds` compared up to that tick). `tank4_1_clean_header` compares `fish`, `sounds` and `breeders` for the whole run (five spawns), with no breeder or fish mask. `tank4_1_matches_original` replays `tank4-1_full_01` with no app-stream resync and no masks.
 
 **Aliens, missiles, boss**
 - [x] Kinds 1–3 (`alien-sylvester.md`), Gus (kind 4), Destructor (kind 5) and its missiles, kinds 6 and 7: traced (tank 1–3 replays, `gus_*`, `destructor_missiles`, `tank_3_3`, `tank_3_4`, `kind7_panic_dive`). Stanley's shoot-down traced.
@@ -86,7 +86,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 
 **Store and levels**
 - [x] Tanks 1–3: every level replayed (1-1 … 3-5). Shop traced on 1-1/1-2, 2-1 and the 2-3 slots; other layouts static (`sim/shop-bar.md`).
-- [ ] Tank 4 and 5-1: 4-1, 4-2, 4-4, 4-5 and 5-1 replayed, but the tank-4 replays need per-tick app-stream resync. **4-3 has never been recorded** (its wave kinds and re-roll are static). Level-to-level transitions: 1-1 → 1-2 → 1-3 confirmed, 5-1 → 5-2 traced, the rest static (`hatch-screen.md`).
+- [ ] Tank 4 and 5-1: 4-1, 4-2, 4-4, 4-5 and 5-1 replayed, but the tank-4 replays other than 4-1 (`tank4_1.rs`) still need per-tick app-stream resync. **4-3 has never been recorded** (its wave kinds and re-roll are static). Level-to-level transitions: 1-1 → 1-2 → 1-3 confirmed, 5-1 → 5-2 traced, the rest static (`hatch-screen.md`).
 - [ ] **Bonus rounds** (level 6 of tanks 1–3, `Board::Update` `0x00547b6e`) are not built: the app skips straight to the bonus screen (`Game::next_level`).
 
 **Screens**
@@ -106,7 +106,7 @@ Status 2026-12-15. The app (`openinsaniquarium`) plays Adventure from the title 
 - [ ] The WHO ARE YOU? list doesn't scroll (8 rows at most); the edit box's caret doesn't blink.
 - [ ] Board saves (`adv1.dat`, Continue Game?) aren't written or read.
 
-**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds, 4-3, the Breeder's guppy spawn and the app-stream resync on tank 4 are the gaps.
+**Exit:** Adventure is playable start to finish; trace tests cover every fish, alien, and pet. *Not met yet:* bonus rounds, 4-3, and the app-stream resync on the tank-4 replays after 4-1 are the gaps.
 
 ## M5 — Other modes
 
