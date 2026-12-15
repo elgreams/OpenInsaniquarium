@@ -11,7 +11,7 @@ Releases are built by `.github/workflows/release.yml` from a `v*` tag into a **d
    - `cargo clippy --workspace --all-targets -- -D warnings`
    - the full suite with the game data and traces present: `cargo test --release --workspace -- --test-threads=1`
    - `python3 tools/spec_confidence.py --check`
-4. **Local dry run**: `cargo build --release --bin openinsaniquarium`, package it like the workflow does, run `tools/check_release.sh` on the archive, then run the packaged binary from a clean directory with no `INSANIQUARIUM_DATA`: first-run setup → main menu → 1-1 → pause/resume → back to the menu → quit.
+4. **Local dry run**: `bash tools/package_release.sh` builds the release binary, packages it like the workflow's Linux step into `target/package/openinsaniquarium-<version>-linux-x86_64.tar.gz` and runs `tools/check_release.sh` on it. Then unpack it and run the packaged binary from a clean directory with no `INSANIQUARIUM_DATA`: first-run setup → main menu → 1-1 → pause/resume → back to the menu → quit.
 5. **CI dry run** (optional): run the Release workflow by hand (`gh workflow run release.yml --ref <branch>`). It builds both archives and runs the asset check, and uploads them as workflow artifacts, without making a release.
 6. **Commit** the version bump and changelog; push `main`.
 7. **Tag**: `git tag -a vX.Y.Z -m "OpenInsaniquarium vX.Y.Z"` then `git push origin vX.Y.Z`.
