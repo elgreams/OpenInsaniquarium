@@ -8,7 +8,9 @@ set -euo pipefail
 status=0
 for a in "$@"; do
   case "$a" in
-    *.zip) list=$(unzip -Z1 "$a") ;;
+    # python3, not unzip: the Windows runner's Git Bash has no unzip.
+    # tr: Windows Python prints \r\n, which would hide names from the $ anchors.
+    *.zip) list=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$a" | tr -d '\r') ;;
     *.tar.gz|*.tgz) list=$(tar -tzf "$a") ;;
     *) echo "unknown archive type: $a"; exit 2 ;;
   esac

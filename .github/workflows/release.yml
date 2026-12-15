@@ -56,7 +56,9 @@ jobs:
             cp target/${{ matrix.target }}/release/openinsaniquarium.exe "$DIR"/
             # libopenmpt for music (BSD-3-Clause), from its official build.
             curl -sSfL -o openmpt.zip "https://lib.openmpt.org/files/libopenmpt/dev/libopenmpt-${OPENMPT}+release.dev.windows.vs2022.zip"
-            mkdir openmpt && cd openmpt && unzip -q ../openmpt.zip && cd ..
+            # Git Bash on windows-latest has no unzip; 7z is there.
+            7z x -oopenmpt openmpt.zip >/dev/null
+            ls openmpt/bin/amd64/*.dll >/dev/null || { find openmpt -maxdepth 3; exit 1; }
             cp openmpt/bin/amd64/*.dll "$DIR"/
             mkdir "$DIR/licenses-libopenmpt"
             cp openmpt/LICENSE.txt "$DIR/licenses-libopenmpt/"
