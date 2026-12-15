@@ -771,6 +771,18 @@ impl Board {
         }
     }
 
+    /// `0x005392a0`: guppies, carnivores, Starcatchers, Ultravores,
+    /// Guppycrunchers, Beetlemunchers or Breeders (board.md, "No fish left").
+    fn has_fish(&self) -> bool {
+        !(self.guppies.is_empty()
+            && self.carnivores.is_empty()
+            && self.starcatchers.is_empty()
+            && self.ultravores.is_empty()
+            && self.guppycrunchers.is_empty()
+            && self.beetlemunchers.is_empty()
+            && self.breeders.is_empty())
+    }
+
     /// Amp's zap (`0x004fb680`, pet-amp.md#the-zap): every live guppy dies
     /// (a corpse that updates this tick) and drops a $200 kind-5 coin (up
     /// to the cap), with a spark each; a free guppy if the tank is empty.
@@ -790,7 +802,7 @@ impl Board {
             self.add_effect_shot(g.x as i32, g.y as i32, s);
         }
         // TODO(spec): id-21 pets the zap also takes.
-        if self.guppies.is_empty() && self.carnivores.is_empty() {
+        if !self.has_fish() {
             self.add_random_guppy();
         }
         self.play(0x119, Sound::Eel1);
@@ -3990,15 +4002,9 @@ impl Board {
         // tutorial's second-chance dialog, or game over. (Coins still on the
         // board are banked first in the original via `0x0053c2d0`; that only
         // matters once coin values on-screen are tracked separately.)
-        // TODO(spec): other fish kinds and pets count as fish (`0x005392a0`).
         if self.tank == 5 {
             self.update_boss_fight();
-        } else if self.guppies.is_empty()
-            && self.carnivores.is_empty()
-            && self.starcatchers.is_empty()
-            && self.breeders.is_empty()
-            && self.dialog.is_none()
-        {
+        } else if !self.has_fish() && self.dialog.is_none() {
             self.paused = true;
             self.dialog = Some(if self.tutorial {
                 Dialog::LastFishDied

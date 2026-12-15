@@ -151,7 +151,7 @@ A direct jump to `0x004d9570`:
 
 Called by Update (rising past the top, or caught and off-screen) and by the Beetlemuncher's bite check (when a Beetlemuncher eats the Larva).
 
-`static` (slot 75 is `jmp 0x004d9570`; the remove function decoded).
+`traced` for the Beetlemuncher bite (`tank_3_gekko_larva`: Larvae removed on the original's tick, no resync) and for escapes and banking (`tank_3_larva_click`). Slot 75 is `jmp 0x004d9570`.
 
 ## Drawing (slot 26 @ `0x004d7ea0`)
 
@@ -186,7 +186,7 @@ Serialises, in order:
 - **Shrapnel**: bombs iterate `board+0xc8` but the Larva has no die function, so Shrapnel likely does not affect Larvae. `static`.
 - **Aliens**: Larvae are not prey (type `0x1d` is not in the 5-10 range for `NearestPrey`).
 
-`static` (Shrapnel interaction also `static`).
+`traced` for the Beetlemuncher (`tank_3_gekko_larva`) and player clicks (`tank_3_larva_click`). The Shrapnel and alien lines are `static`.
 
 ## RNG summary
 

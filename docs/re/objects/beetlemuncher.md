@@ -49,7 +49,7 @@ Shared and unchanged: 22 Update, 26 Draw, 55 mouse-down, 75 "eaten" (calls slot 
 
 Everything else comes from `Fish::Init` (`fish-guppy.md#construction`): x bounds [10, 540], divisor ∈ {2.0, 1.8, 1.6}, `+0x1a8` (growth needed), initial swim mode, hunger-warning threshold `+0xa4` = 300.
 
-`static` (field values verified from `Gekko::Init` bytecode at `0x004d72b0`).
+`traced` (`tank_3_gekko_larva`: the bought Gekko's fields are compared from its first tick; values from `Gekko::Init` at `0x004d72b0`).
 
 ## Construction (`Gekko::Gekko(x, y)` @ `0x004ef9a0`)
 
@@ -64,7 +64,7 @@ So the constructor costs **7 app draws** (Fish::Init R1–R6, then the interval 
 
 Note: unlike Oscar, the Gekko does **not** overwrite hunger. It keeps `Fish::Init`'s R3 hunger value (`r % 200 + 400`, 400..599).
 
-`static` (Init bytecode at `0x004d72b0` decoded directly from the PE; type 7, stage 7, coin interval `r%250+200`, floor 360, ceiling 105 all verified).
+`traced` (`tank_3_gekko_larva` compares the new Gekko from its first tick, with no resync; type 7, stage 7, coin interval `r%250+200`, floor 360, ceiling 105 from the Init bytecode at `0x004d72b0`).
 
 ## Spawn (`Board::BuyBeetlemuncher` @ `0x00545080`)
 
@@ -84,7 +84,7 @@ Called from the shop (slot 8, `sim/shop-bar.md`).
 
 **Splash-in.** Falls from y = 40.0 at vy 23..27, with vy × 0.9 per tick while `+0x208 > 0`. Bubbles while `+0x208 ≥ 31` and vy > 0: stage 7 is not 0 and type 7 is not 6, so the two-bubble branch: gate `r % n`, then 4 draws (`%60`, `%60`, `%40`, `%40`).
 
-`static` (BuyBeetlemuncher bytecode at `0x00545080` fully decoded: alloc 0x230, x `r%520+20`, y `r%265+105`, Gekko ctor (7 draws), vy `r%5+23`, y=40.0 from `0x005965d8`, damp `r%10+45`, AddGameObject(1) to `+0xcc`, shadow, RebuildZOrder; 12 app draws total verified).
+`traced` (`tank_3_gekko_larva`: the purchase at tick 3616 matches the original's 12 app draws and the new Gekko's position, vy and damp). Bytecode at `0x00545080`: alloc 0x230, x `r%520+20`, y `r%265+105`, Gekko ctor (7 draws), vy `r%5+23`, y=40.0 from `0x005965d8`, damp `r%10+45`, AddGameObject(1) to `+0xcc`, shadow, RebuildZOrder.
 
 ## Per-tick update (`Fish::Update` with these overrides)
 
@@ -99,7 +99,7 @@ Called from the shop (slot 8, `sim/shop-bar.md`).
 
 Gekkos are in `+0xcc`, which `RebuildZOrder` places after Larvæ and before Ultravores. They update after guppies, carnivores and Larvæ, and before Ultravores and Breeders.
 
-`static`.
+`traced` (`tank_3_gekko_larva`, every Gekko field compared each tick for ~1950 ticks with no resync).
 
 ### Gekko hunger (slot 82 @ `0x004e1550`, shared with Oscar)
 
@@ -113,58 +113,52 @@ Identical to `carnivore.md#carnivore-hunger`:
 
 A Gekko dies on the tick its hunger reaches 0. An unfed Gekko lives for its starting hunger (400–599 ticks from `Fish::Init`), and starts hunting at hunger 499 (1–100 ticks after purchase). With aliens present, hunger is frozen but hunting continues.
 
-`static`.
+`traced` (`tank_3_gekko_larva`: hunting from hunger 499, starvation at hunger 0 at tick 5566). The alien-present branch (hunger frozen) is `static`: no alien came while the Gekko lived.
 
 ### Find prey (slot 85 @ `0x004ea3f0`)
 
 If `+0xf0 ≠ 0`: runs the food-finder `0x004ea010` instead. That's never the case for a normal Gekko.
 
-Otherwise, iterate the **Larva list `board+0xc8`** in list order, with `best = 100 000 000` and `prey = none`. For each Larva `l`:
+Otherwise, with `best = 100 000 000`, `prey = none` and the Gekko's **widget centre** `(cx, cy) = (wx + w/2, wy + h/2)` (ints; 80×80, so `wx + 40`, `wy + 40`), the distance helper `0x004d7370` scores an object at widget `(ox, oy)` as `d = (ox − cx + 20)² + (oy − cy + 20)²` (int) and takes it when `d < best`:
 
-- `dx = trunc((l.wx + 40) − (x + 40.0))` and `dy = trunc((l.wy + 40) − (y + 40.0))`.
-- `d = dx·dx + dy·dy` (int).
-- If `d < best` and `l` is alive (`+0x174 == 0` — the Larva's alive flag, `static`): `best = d`, `prey = l`.
+1. The **Larva list `board+0xc8`** in list order, skipping caught Larvae (byte `+0x174`).
+2. Then the **coin list `board+0xa8`**, only coins of kind `+0x194 == 0x12` that aren't collected (`+0x198 == 0`). No level in Adventure makes such a coin (`coin.md`), so in practice only Larvae are prey.
 
-Prey is the nearest Larva; on a tie the first in list order wins. **No RNG.**
+Ties keep the earlier object. After both loops, if `best < 10 000` (within 100 px): `0x004d6b00(150)` (does nothing: byte `+0x104` is 0, as for the Carnivore) and `+0xf8 = 100`. **No RNG.**
 
-`static` (function entry verified; Larva filter `+0x174 == 0` confirmed — this is the caught flag from `larva.md#fields`, 0 = rising/alive).
+`traced` for the Larva loop and the `+0xf8` write (`tank_3_gekko_larva`, which compares the Gekko's `timers` every tick). The kind-0x12 coin loop is `static` (no capture has such a coin). The old reading (float `x + 40`/`y + 40` against Larva `+40`) was wrong; it was a guess from the decompiler output.
 
 ### Prey chase (slot 84 @ `0x004d73a0`)
 
 1. `prey = FindPrey()` (slot 85). Runs every tick the chase runs.
-2. `fx = trunc(x + 40.0)`, `fy = trunc(y + 45.0)` (ints). (`+0xf0 ≠ 0` would add 20 to fy; never for Gekkos.)
+2. `fx = trunc(x + 40.0)`, `fy = trunc(y + 45.0 + k)` (ints), with `k = 0x004d7090()`: 20 when `+0xf0` is set and isn't 6, else 0 (always 0 for Gekkos).
 3. If `mode_timer (+0x1b0) < 3`: skip to step 6.
 4. Else if there is no prey: return false.
-5. Else steer: `mode_timer = 0`; `tx = prey.wx + 40`, `ty = prey.wy + 40` (target Larva centre). Constants depend on **hunger > 300** ("peckish") or **≤ 300** ("hungry"):
+5. Else steer: `mode_timer = 0`. With `(lx, ly)` the prey's **widget** position, the constants depend on **hunger > 300** ("peckish") or **≤ 300** ("hungry"). A step only applies while the velocity is strictly inside the cap on that side (`vx > −cap` to decrease, `vx < cap` to increase; same for vy):
 
-   **x** (first matching row; step applies only while vx is strictly inside the cap):
-
-   | Condition | peckish | hungry |
-   |---|---|---|
-   | `fx > tx + 40` | `vx −= 1.3` | `vx −= 1.3` |
-   | `fx < tx − 32` | `vx += 1.3` | `vx += 1.3` |
-   | `fx > tx + 38` | `vx −= 0.2` | `vx −= 0.2` |
-   | `fx < tx − 30` | `vx += 0.2` | `vx += 0.2` |
-   | `fx > tx` | `vx −= 0.1` | `vx −= 0.05` |
-   | `fx < tx` | `vx += 0.1` | `vx += 0.05` |
-   | cap | 4.0 | 4.0 |
-
-   **y** (first matching row; decreases need `vy > −3.0`, increases need `vy < 3.0`):
+   **x** (first matching row):
 
    | Condition | peckish | hungry |
    |---|---|---|
-   | `fy > ty + 6` | `vy −= 0.5` | `vy −= 1.3` |
-   | `fy < ty − 6` | `vy += 1.3` | `vy += 1.3` |
-   | `fy > ty` | `vy −= 0.5` | `vy −= 0.5` |
-   | `fy < ty` | `vy += 0.5` | `vy += 0.5` |
+   | `fx > lx + 40` | `vx −= 1.0` | `vx −= 1.3` |
+   | `fx < lx + 32` | `vx += 1.0` | `vx += 1.3` |
+   | `fx > lx + 38` | `vx −= 0.1` | `vx −= 0.2` |
+   | `fx < lx + 34` | `vx += 0.1` | `vx += 0.2` |
+   | `fx > lx + 36` | `vx −= 0.05` | `vx −= 0.05` |
+   | `fx < lx + 36` | `vx += 0.05` | `vx += 0.05` |
+   | cap | 3.0 | 4.0 |
+
+   **y**, peckish (cap 3.0): `fy > ly + 39` → `vy −= 1.0`; `fy < ly + 33` → `vy += 1.0`; `fy > ly + 36` → `vy −= 0.5`; `fy < ly + 36` → `vy += 0.5`.
+
+   **y**, hungry (cap 4.0): `fy > ly + 36` → `vy −= 1.3`; `fy < ly + 36` → `vy += 1.3`.
 
    Then speed bucket `+0x1bc` += 1 if < 5.
 6. If there is prey: run the **bite check** (slot 86).
 7. Return "chasing" iff there is prey.
 
-Steering happens every 3rd tick. The Gekko aims (x + 40, y + 45) at the Larva's centre. **No RNG.**
+Steering happens every 3rd tick and aims `(x + 40, y + 45)` at the Larva's widget + 36. **No RNG.** Constants: `0x005965a0` = 3.0, `0x005965b0` = −3.0, `0x00596588` = 4.0, `0x00596598` = −4.0, `0x00596590` = 1.3, `0x00596580` = 0.2, `0x005c3cd0` = 0.1, `0x005c3c90` = 0.05, `0x005c3c20` = 0.5, `0x00596690` = 45.0.
 
-`static` (chase function bytecode at `0x004d73a0` decoded; steering constants from FPU constant references in `.rdata`; x thresholds 40/32/38/30 and y thresholds ±6 reconstructed from the comparison patterns).
+`traced` (`tank_3_gekko_larva`: both the peckish and the hungry branch run, with no resync). Read from the disassembly on 2026-12-14; the previous table (thresholds around a Larva centre `+40`, peckish 1.3 steps, cap 4 everywhere) was a misreading and made the Gekko drift from tick 4087 of `tank3-2_gekko_larva_01`.
 
 ### Bite check (slot 86 @ `0x004ea590`)
 
@@ -176,7 +170,7 @@ Otherwise, iterate the **Larva list** in order, skipping caught ones (byte `+0x1
 
 So **at most one Larva is eaten per Gekko per tick**, first in list order. **No RNG** here; the eat (slot 77) may draw.
 
-`static` (`0x004ea590` and the box helper `0x004d7740` read from the disassembly, 2026-12-14; boxes from the int-vs-double compares, `0x005965d8` = 40.0). The old guessed boxes ate a Larva in tank3-2_rhubarb_gekko_01 at tick 4921 that the original kept; with these boxes the Larva lists match up to tick 5344, after which the uncompared Gekkos drift and the resync replays stop comparing Larvae.
+`traced` (`tank_3_gekko_larva`: the Gekko eats Larvae at ticks 4156 and 4653 of `tank3-2_gekko_larva_01` on the same tick as the original, with no resync; the mouth timer `+0x1c8` is compared as `anim[4]`). Read from the disassembly of `0x004ea590` and `0x004d7740` (2026-12-14); `0x005965d8` = 40.0. The old guessed boxes ate a Larva in tank3-2_rhubarb_gekko_01 at tick 4921 that the original kept.
 
 ## Eat (slot 77 @ `0x004e1950`)
 
@@ -194,7 +188,7 @@ Called with the eaten object as argument.
 
 Draws per eat: 1 (chomp or slurp).
 
-`static` (Eat bytecode at `0x004e1950` decoded; hunger +700 cap 1000 verified from the `add [esi+0x9c], 0x2bc` and `cmp eax, 0x3e8` instructions).
+`traced` (`tank_3_gekko_larva`: hunger +700 at ticks 4156 and 4653, and the CHOMP draw keeps the app stream in step). Bytecode at `0x004e1950`; the Food (SLURP) branch is `static`.
 
 ## Coin drop (slot 81 @ `0x004fbe80`)
 
@@ -208,7 +202,7 @@ Kind 6 = **$500** (`coin.md`, `Coin::GetValue` @ `0x004d53a0`). The coin falls n
 
 The interval is `Gekko::Init` R7: `r % 250 + 200`. So **one $500 coin every 200–449 ticks** (5.6–12.6 s) of alien-free time, fixed per Gekko.
 
-`static` (CoinDrop bytecode decoded; kind 6, vy -1.0 at `0x005c3d80`, interval path verified).
+`traced` (`tank_3_gekko_larva`: kind-6 coins from tick 3816, compared in the coin list). Bytecode: kind 6, vy -1.0 at `0x005c3d80`.
 
 ## Death
 
@@ -220,7 +214,7 @@ The interval is `Gekko::Init` R7: `r % 250 + 200`. So **one $500 coin every 200�
 
 **No RNG.**
 
-`static`.
+`traced` (`tank_3_gekko_larva`: the Gekko starves at tick 5566 and its kind-7 corpse matches in `dead_fish`).
 
 ### Gekko remove (slot 87 @ `0x004d9e60`)
 
@@ -232,7 +226,7 @@ Used by both starvation (argument `false`) and being eaten (argument `true`, via
 
 **No death messages** (unlike Oscar's 1-3 hint chain).
 
-`static`.
+`traced` for the starvation path (argument `false`, `tank_3_gekko_larva`); the `true` path is `static`.
 
 ### Eaten by an alien
 
@@ -248,7 +242,7 @@ A Shrapnel bomb iterates `board+0xcc` (Gekkos) and calls slot 88 (Die) on each i
 
 ## Food and clicks
 
-- **Food:** Gekkos never look at the food list (unless `+0xf0` is set, which it isn't for normal ones). FindPrey reads only `board+0xc8` (Larvæ).
+- **Food:** Gekkos never look at the food list (unless `+0xf0` is set, which it isn't for normal ones). FindPrey reads the Larvae `board+0xc8` and kind-0x12 coins, never food.
 - **Clicks:** `+0x55` is 0, so the widget manager doesn't deliver mouse events. Clicks pass through.
 
 `static`.

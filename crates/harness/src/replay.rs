@@ -1130,6 +1130,10 @@ pub fn snapshot(board: &Board) -> Snapshot {
         Value::Array(board.carnivores.iter().map(fish_json).collect()),
     );
     state.insert(
+        "gekkos".into(),
+        Value::Array(board.beetlemunchers.iter().map(fish_json).collect()),
+    );
+    state.insert(
         "ultravores".into(),
         Value::Array(board.ultravores.iter().map(fish_json).collect()),
     );
@@ -1259,6 +1263,16 @@ pub fn decode_capture(t: &Trace) -> Trace {
                     .collect();
                 s.state
                     .insert("carnivores".into(), Value::Array(carnivores));
+                // Beetlemunchers (`+0xcc`) decode like any Fish.
+                let gekkos = raw_list(&s, "gekko")
+                    .iter()
+                    .map(|b| {
+                        let mut f = fish_from_raw(b);
+                        f.kind = FishKind::Beetlemuncher;
+                        fish_json(&f)
+                    })
+                    .collect();
+                s.state.insert("gekkos".into(), Value::Array(gekkos));
                 if raw_ultra {
                     let ultravores = raw_list(&s, "ultra")
                         .iter()

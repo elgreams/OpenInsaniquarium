@@ -1133,7 +1133,7 @@ impl Fish {
             let Some(pi) = prey else { return false };
             self.mode_timer = 0;
             let l = &w.larvae[pi];
-            self.steer_to_larva(fx, fy, l.widget_x + 40, l.widget_y + 40);
+            self.steer_to_larva(fx, fy, l.widget_x, l.widget_y);
             if self.anim_frame < 5 {
                 self.anim_frame += 1;
             }
@@ -1143,75 +1143,79 @@ impl Fish {
         true
     }
 
-    /// Find prey (slot 85 @ `0x004ea3f0`): the nearest uncaught Larva.
-    fn find_larva(&self, larvae: &[Larva]) -> Option<usize> {
+    /// Find prey (slot 85 @ `0x004ea3f0`): the nearest uncaught Larva,
+    /// measured in widget ints from the Gekko's widget centre to the
+    /// Larva's widget + 20. See beetlemuncher.md#find-prey.
+    fn find_larva(&mut self, larvae: &[Larva]) -> Option<usize> {
+        let (cx, cy) = (self.widget_x + 40, self.widget_y + 40);
         let mut best = 100_000_000;
         let mut found = None;
         for (i, l) in larvae.iter().enumerate() {
             if l.caught {
                 continue;
             }
-            let dx = (f64::from(l.widget_x + 40) - (self.x + 40.0)) as i32;
-            let dy = (f64::from(l.widget_y + 40) - (self.y + 45.0)) as i32;
+            let dx = l.widget_x - cx + 20;
+            let dy = l.widget_y - cy + 20;
             let d = dx.wrapping_mul(dx).wrapping_add(dy.wrapping_mul(dy));
             if d < best {
                 best = d;
                 found = Some(i);
             }
         }
+        if best < 10_000 {
+            self.timer_f8 = 100;
+        }
         found
     }
 
-    /// Gekko steering (beetlemuncher.md#prey-chase): different thresholds
-    /// and constants from the Carnivore's.
-    fn steer_to_larva(&mut self, fx: i32, fy: i32, tx: i32, ty: i32) {
+    /// Gekko steering (beetlemuncher.md#prey-chase): `fx`/`fy` against the
+    /// Larva's widget position `lx`/`ly`. Peckish (hunger > 300) steps are
+    /// 1.0/0.1/0.05 with cap 3; hungry ones 1.3/0.2/0.05 with cap 4, and the
+    /// hungry y axis has a single ±1.3 step.
+    fn steer_to_larva(&mut self, fx: i32, fy: i32, lx: i32, ly: i32) {
         let hungry = self.hunger <= 300;
-        let fine = if hungry { 0.05 } else { 0.1 };
-        let cap = 4.0;
-        let (dec, inc) = if fx > tx + 40 {
-            (Some(1.3), None)
-        } else if fx < tx - 32 {
-            (None, Some(1.3))
-        } else if fx > tx + 38 {
-            (Some(0.2), None)
-        } else if fx < tx - 30 {
-            (None, Some(0.2))
-        } else if fx > tx {
-            (Some(fine), None)
-        } else if fx < tx {
-            (None, Some(fine))
+        let (big, mid, cap) = if hungry {
+            (1.3, 0.2, 4.0)
         } else {
-            (None, None)
+            (1.0, 0.1, 3.0)
         };
-        if let Some(d) = dec
-            && -cap < self.vx
-        {
-            self.vx -= d;
-        }
-        if let Some(i) = inc
-            && cap > self.vx
-        {
-            self.vx += i;
-        }
-        let (fd, fu, nd, nu) = if hungry {
-            (1.3, 1.3, 0.5, 0.5)
+        let dx = if fx > lx + 40 {
+            -big
+        } else if fx < lx + 32 {
+            big
+        } else if fx > lx + 38 {
+            -mid
+        } else if fx < lx + 34 {
+            mid
+        } else if fx > lx + 36 {
+            -0.05
+        } else if fx < lx + 36 {
+            0.05
         } else {
-            (0.5, 1.3, 0.5, 0.5)
+            0.0
         };
-        if fy > ty + 6 {
-            if -3.0 < self.vy {
-                self.vy -= fd;
+        if (dx < 0.0 && -cap < self.vx) || (dx > 0.0 && self.vx < cap) {
+            self.vx += dx;
+        }
+        let dy = if hungry {
+            match fy.cmp(&(ly + 36)) {
+                std::cmp::Ordering::Greater => -1.3,
+                std::cmp::Ordering::Less => 1.3,
+                std::cmp::Ordering::Equal => 0.0,
             }
-        } else if fy < ty - 6 {
-            if 3.0 > self.vy {
-                self.vy += fu;
-            }
-        } else if fy > ty {
-            if -3.0 < self.vy {
-                self.vy -= nd;
-            }
-        } else if fy < ty && 3.0 > self.vy {
-            self.vy += nu;
+        } else if fy > ly + 39 {
+            -1.0
+        } else if fy < ly + 33 {
+            1.0
+        } else if fy > ly + 36 {
+            -0.5
+        } else if fy < ly + 36 {
+            0.5
+        } else {
+            0.0
+        };
+        if (dy < 0.0 && -cap < self.vy) || (dy > 0.0 && self.vy < cap) {
+            self.vy += dy;
         }
     }
 

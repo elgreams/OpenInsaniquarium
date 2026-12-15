@@ -82,6 +82,8 @@ The first tank 3 level. Shop has guppy ($100), food quality ($200), food quantit
 
 **Test:** `tank_3_2` (or `tank_3_2_beetlemuncher`) replays exactly.
 
+**Done for the economy chain:** `traced` (`tank_3_gekko_larva`, 2026-12-14). `tank3-2_gekko_larva_01` (Stinky and Niko, money pushed to 6000, countdown held at 9000, no Larva clicks) buys a Guppycruncher at tick 3597 and a Beetlemuncher at 3616 (the reveal chain and both purchases). The Gekko eats Larvae at ticks 4156 and 4653, drops kind-6 coins from 3816, and starves at 5566. The replay matches every compared list, Gekkos and Larvae included, over 5549 snapshots with no RNG resync. Getting there took three fixes, all read from the disassembly: the Gekko's chase steering (`beetlemuncher.md#prey-chase`), its prey distance (`#find-prey`), and the empty-tank check counting Guppycrunchers, Beetlemunchers and Ultravores (`board.md`, "No fish left"). The sim had raised GAME OVER at tick 4893, when the last guppy died while the Gekko still lived. The 3-2 wave is still only covered by `tank_3_2`, which has no Gekko.
+
 ### 4. Alien kind 6 and kind-1 missiles
 
 `traced` (`tank_3_4`).

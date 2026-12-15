@@ -74,6 +74,8 @@ Per logic tick (28 ms, see `framework/timing.md`):
 - `tank_1_2_from_demo`: the last guppy eaten at update 7012, the dialog at 7013 with the countdown one lower and one more draw;
 - `tank_1_4_from_start`.
 
+"Fish" here means any of seven lists: guppies `+0xa0`, carnivores `+0xa4` and Starcatchers `+0xd0`, then, through `0x004e3ed0`/`0x004e3f00`/`0x004e3f30`/`0x004e3f60`, Ultravores `+0xd4`, Guppycrunchers `+0xc4`, Beetlemunchers `+0xcc` and Breeders `+0xc0`. Pets don't count. This is `traced` for the Beetlemuncher by `tank_3_gekko_larva`: the last guppy dies at tick 4892 while the Gekko lives, and the board keeps running. For Ultravores and Guppycrunchers it is `static` (list offsets read from the helpers' disassembly).
+
 Removal during iteration is safe: `WidgetContainer` keeps the iteration cursor in the container (`+0x18/+0x1c`) plus a "removed current" flag (`+0x14`).
 
 `traced` (paused-board behaviour and the dialog-raising tick are covered by the 1-2 replays).

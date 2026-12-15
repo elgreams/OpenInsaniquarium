@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Beetlemunchers steer toward Larvae like the original: the chase thresholds, step sizes and speed caps, and the prey distance, are now read from the game's code (`beetlemuncher.md#prey-chase`, `#find-prey`). Before, a Beetlemuncher could drift away from a Larva it should have caught.
+- The tank is no longer "empty" (GAME OVER) while a Guppycruncher, Beetlemuncher or Ultravore is still alive, and Amp's zap no longer adds a free guppy when one of those (or a Starcatcher or Breeder) is left.
 - Seymour, Shrapnel, Blip, Nimbus, Gash, Amp and Rhubarb are drawn with their own sprites. Before, they showed as Vert or Stinky.
 - Stretched sprites (aliens warping in) are filtered bilinearly, as in the original.
 - Beetlemunchers only eat a Larva once their mouth is over it, as in the original; before, they snapped one up from a little too far away.

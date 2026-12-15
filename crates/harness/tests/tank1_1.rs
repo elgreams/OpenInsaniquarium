@@ -1023,6 +1023,19 @@ fn tank_3_larva_click() {
     }
 }
 
+/// A Beetlemuncher eating Larvae on tank 3-2 (`tank3-2_gekko_larva_01`):
+/// Stinky and Niko, money pushed to 6000, countdown to 9000; one
+/// Guppycruncher and one Beetlemuncher bought, no Larva clicked. The Gekko
+/// eats two Larvae (ticks 4156 and 4653, hunger +700) and starves at 5566.
+/// No per-tick RNG resync: compares the Larvae and the Gekko
+/// (beetlemuncher.md#bite-check, #prey-chase, #gekko-hunger).
+#[test]
+fn tank_3_gekko_larva() {
+    if captured("tank3-2_gekko_larva_01") {
+        replay_level_tank("tank3-2_gekko_larva_01", 3, 2);
+    }
+}
+
 /// Shrapnel with a Guppycruncher on tank 3-1 (`tank3-1_shrapnel_grubber_01`):
 /// Stinky, Niko and Shrapnel; money pushed to 2000, countdown to 9000.
 /// A Guppycruncher is bought; the bomb falls past both guppies (out of
@@ -1930,6 +1943,7 @@ fn replay_level_full(name: &str, tank: i32, level: i32, from_demo: bool, chunk: 
             // RNG drift; carnivores eating those fish also diverge.
             s.state.remove("fish");
             s.state.remove("carnivores");
+            s.state.remove("gekkos");
             s.state.remove("fish_pets");
             // Money diverges because coin/pearl collection timing shifts
             // when unmodelled objects change Stinky's path.
