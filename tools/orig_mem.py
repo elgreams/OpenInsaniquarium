@@ -143,6 +143,28 @@ if "bomb" in args:
             wr(o + 0x220, iv - 5)
             print(f"shrapnel bomb counter -> {iv - 5}/{iv}")
             break
+for a in args:
+    # Amp (pet 16): amp_clock=D sets his charge clock to threshold - D
+    # (D <= 0: charged); amp_clicks=N his clicks while charged (+0x260);
+    # amp_zapped sets the clock to -20 as a zap does, without the zap.
+    # shrap_counter=D sets Shrapnel's (pet 11) bomb counter to interval - D.
+    if not b or not a.startswith(("amp_", "shrap_")):
+        continue
+    for p in vec(ptr(b + 0xB4)):
+        o = ptr(p)
+        pet = rd(o + 0x234)
+        if pet == 16 and a.startswith("amp_clock="):
+            wr(o + 0x220, rd(o + 0x224) - int(a[10:]))
+            print("amp clock ->", rd(o + 0x220), "/", rd(o + 0x224))
+        elif pet == 16 and a.startswith("amp_clicks="):
+            wr(o + 0x260, int(a[11:]))
+            print("amp clicks ->", a[11:])
+        elif pet == 16 and a == "amp_zapped":
+            wr(o + 0x220, -20)
+            print("amp clock -> -20")
+        elif pet == 11 and a.startswith("shrap_counter="):
+            wr(o + 0x220, rd(o + 0x224) - int(a[14:]))
+            print("shrapnel counter ->", rd(o + 0x220), "/", rd(o + 0x224))
 if "quiet" in args:
     sys.exit(0)
 # capture=TICKS: run a full trace capture (bypass CE).
