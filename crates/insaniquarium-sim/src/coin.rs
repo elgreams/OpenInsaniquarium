@@ -172,7 +172,8 @@ impl Coin {
         if self.anim > 79 {
             self.anim = 0;
         }
-        self.cel = (self.anim / 2) % 10;
+        // Bonus shells use the 20-column IMAGE_SHELLS sheet (0x004f5136).
+        self.cel = (self.anim / 2) % 20;
         if self.expire != 0 {
             if self.collected {
                 self.expire = 0;

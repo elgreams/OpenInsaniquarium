@@ -186,6 +186,9 @@ pub const SHEETS: &[&str] = &[
     "IMAGE_EGGNOSTRADAMUS",
     "IMAGE_EGGSTANLEY",
     "IMAGE_EGGWALTER",
+    // Bonus round shells (bonus-round.md#shells-coin-in-bonus-mode).
+    "IMAGE_SHELLS",
+    "IMAGE_MONEYBAG",
 ];
 
 /// A sheet cels are cut from: the image, one cel's size and the grid
@@ -253,6 +256,7 @@ pub fn sheets(images: &GameImages, manifest: &Manifest) -> Sheets {
             "IMAGE_SMOKETINY" | "IMAGE_SMOKESMALL" | "IMAGE_SMOKEMISSILE" => (20, 1),
             "IMAGE_EXPLOSION" | "IMAGE_EXPLOSIONSMALL" | "IMAGE_EXPLOSIONTINY" => (10, 1),
             "IMAGE_CHOMP" => (5, 1),
+            "IMAGE_SHELLS" => (20, 4),
             _ => (cols, rows),
         };
         let (cel, grid) = if ten_across {
@@ -2880,6 +2884,22 @@ fn tank_cels(b: &Board, cursor: Option<(i32, i32)>, down: bool) -> Vec<Cel> {
         shot_cels(s, b.laser, 2.8 + i as f32 * 0.001, &mut cels);
     }
     for (i, c) in b.coins.iter().enumerate() {
+        // Bonus round (bonus-round.md#shells-coin-in-bonus-mode, static):
+        // `IMAGE_SHELLS` rows silver 0, gold 1, diamond 2, pearl 3 at
+        // (+20, +20); the treasure is `IMAGE_MONEYBAG` at (+18, +18).
+        if b.bonus.is_some() {
+            let z = 3.0 + i as f32 * 0.001;
+            let (sheet, cel, row, d) = match c.kind {
+                1 | 8 => ("IMAGE_SHELLS", c.cel, 0, 20),
+                2 | 9 => ("IMAGE_SHELLS", c.cel, 1, 20),
+                4 | 5 | 11 | 12 => ("IMAGE_SHELLS", c.cel, 2, 20),
+                6 | 13 => ("IMAGE_SHELLS", c.cel, 3, 20),
+                7 | 14 => ("IMAGE_MONEYBAG", 0, 0, 18),
+                _ => continue,
+            };
+            cels.push(Cel::new(sheet, cel, row, c.widget_x + d, c.widget_y + d, z));
+            continue;
+        }
         // Coin draw `0x004dd7a0`, normal game (coin.md#drawing): `IMAGE_MONEY`
         // rows silver 0, gold 1, star 2, diamond 3, treasure chest 4 (kind 7);
         // kind 6 (the Beetlemuncher's pearl) is the whole `IMAGE_PEARL`.

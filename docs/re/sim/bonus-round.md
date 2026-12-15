@@ -57,7 +57,7 @@ Draw order per spawn: one app draw for n, then for each shell app, app, global, 
 ## Shells (Coin in bonus mode)
 
 `static`. `0x004d5360` is true in bonus mode (mode 5, or `board+0x2a5`). In `Coin::Update` (`0x004f5050`) it changes:
-- **Cel:** `(anim / 2) % 20` (`/ 4` with Seymour) for the regular kinds, same as normal.
+- **Cel:** for kinds 1, 2, 4, 5, 6, 7 (and 8, 9, 11–14) it is `(anim / 2) % 20` (`/ 4` with Seymour, the global flag `[app+0x730]+0x16c`), not `% 10` as in normal play (`0x004f5136`). The coin draw (`0x004dd7a0`) in bonus mode uses `IMAGE_SHELLS` (global `0x5e8d7c`, 640×128, 20 columns × 4 rows) at the coin position + (20, 20): kinds 1/8 row 0, 2/9 row 1, 4/5/11/12 row 2, 6/13 row 3, cel `+0x174`. Kinds 7/14 draw the whole `IMAGE_MONEYBAG` (global `0x5e8d88`, 36×44) at + (18, 18).
 - **Fall:** Seymour's 0.8 is checked first. Otherwise the coin falls by its own speed `+0x188` instead of 1.5.
 - **Floor:** at y ≥ 370 the coin is clamped and `expire = 5` is set at once. So a missed shell vanishes 5 ticks after landing, unpaid.
 - **Collected glide:** shells fly to the round total at (290, 315) (the total's draw point (260, 265) + (30, 50)), not to the bank. `flight` counts up from 1. The step count is 5 if (from − target)² ≤ 22500 (within 150 px), else 15. When `flight ≥ steps` the coin is removed and banked. Otherwise each axis is `((steps − f) × from + f × target) / steps` in integer arithmetic.
